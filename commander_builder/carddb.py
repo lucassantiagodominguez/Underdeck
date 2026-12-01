@@ -1,0 +1,149 @@
+"""Card database backed by Scryfall's "Oracle Cards" bulk file (one entry per card)."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import time
+import unicodedata
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+USER_AGENT = "commander-builder/0.1"
+CACHE_DIR = Path(os.environ.get("COMMANDER_BUILDER_CACHE", Path.home() / ".commander-builder"))
+BULK_META = "https://api.scryfall.com/bulk-data/oracle-cards"
+MAX_AGE_DAYS = 7
+
+
+def http_get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: int = 120) -> bytes:
+    h = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    h.update(headers or {})
+    req = urllib.request.Request(url, data=data, headers=h)
+    last = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as e:  # network hiccup: back off and retry
+            last = e
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"No se pudo descargar {url}: {last}")
+
+
+def normalize(name: str) -> str:
+    """Key used to match names across Deckbox / Archidekt / Scryfall."""
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return " ".join(n.lower().replace("’", "'").split())
+
+
+@dataclass
+class Card:
+    name: str
+    mana_cost: str
+    cmc: float
+    type_line: str
+    oracle_text: str
+    color_identity: frozenset
+    keywords: tuple
+    legal: bool
+    game_changer: bool
+    edhrec_rank: int | None
+    produced_mana: tuple
+    power: str | None = None
+    toughness: str | None = None
+    price_usd: float | None = None
+    tags: dict = field(default_factory=dict)  # filled by roles.tag_card
+
+    @property
+    def is_land(self) -> bool:
+        return "Land" in self.type_line.split("//")[0]
+
+    @property
+    def is_creature(self) -> bool:
+        return "Creature" in self.type_line
+
+    def can_be_commander(self) -> bool:
+        front = self.type_line.split("//")[0]
+        return ("Legendary" in front and ("Creature" in front or "Spacecraft" in front)) or \
+            "can be your commander" in self.oracle_text
+
+    @property
+    def text(self) -> str:
+        return self.oracle_text.lower()
+
+
+def _card_from_json(d: dict) -> Card:
+    faces = d.get("card_faces") or []
+    text = d.get("oracle_text") or "\n//\n".join(f.get("oracle_text", "") for f in faces)
+    mana = d.get("mana_cost") or (faces[0].get("mana_cost", "") if faces else "")
+    price = (d.get("prices") or {}).get("usd")
+    return Card(
+        name=d["name"],
+        mana_cost=mana,
+        cmc=float(d.get("cmc") or 0),
+        type_line=d.get("type_line", ""),
+        oracle_text=text,
+        color_identity=frozenset(d.get("color_identity", [])),
+        keywords=tuple(d.get("keywords", [])),
+        legal=(d.get("legalities") or {}).get("commander") == "legal",
+        game_changer=bool(d.get("game_changer")),
+        edhrec_rank=d.get("edhrec_rank"),
+        produced_mana=tuple(d.get("produced_mana") or ()),
+        power=d.get("power") or (faces[0].get("power") if faces else None),
+        toughness=d.get("toughness") or (faces[0].get("toughness") if faces else None),
+        price_usd=float(price) if price else None,
+    )
+
+
+class CardDB:
+    def __init__(self, cards: list[Card]):
+        self.cards = cards
+        self.by_key: dict[str, Card] = {}
+        for c in cards:
+            self.by_key.setdefault(normalize(c.name), c)
+            if "//" in c.name:  # allow lookup by front face name ("Fable of the Mirror-Breaker")
+                for part in c.name.split("//"):
+                    self.by_key.setdefault(normalize(part), c)
+
+    def get(self, name: str) -> Card | None:
+        return self.by_key.get(normalize(name))
+
+    @classmethod
+    def load(cls, path: Path | None = None, refresh: bool = False, log=print) -> "CardDB":
+        path = path or ensure_bulk(refresh=refresh, log=log)
+        cards = []
+        opener = gzip.open if str(path).endswith(".gz") else open
+        with opener(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip().rstrip(",")
+                if not line.startswith("{"):
+                    continue
+                d = json.loads(line)
+                if d.get("layout") in ("token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar"):
+                    continue
+                if d.get("set_type") == "alchemy" or d["name"].startswith("A-"):
+                    continue
+                cards.append(_card_from_json(d))
+        return cls(cards)
+
+
+def ensure_bulk(refresh: bool = False, log=print) -> Path:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    target = CACHE_DIR / "oracle-cards.jsonl.gz"
+    fresh = target.exists() and (time.time() - target.stat().st_mtime) < MAX_AGE_DAYS * 86400
+    if fresh and not refresh:
+        return target
+    try:
+        meta = json.loads(http_get(BULK_META))
+        url = meta.get("jsonl_download_uri") or meta.get("download_uri")
+        log("Descargando base de cartas de Scryfall…")
+        tmp = target.with_suffix(".tmp")
+        tmp.write_bytes(http_get(url, timeout=600))
+        tmp.replace(target)
+    except Exception as e:
+        if target.exists():
+            log(f"No se pudo actualizar Scryfall ({e}); uso la copia local.")
+        else:
+            raise
+    return target

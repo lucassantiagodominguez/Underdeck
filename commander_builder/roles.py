@@ -1,0 +1,272 @@
+"""Functional tagging of cards from their Oracle text (no popularity data involved).
+
+Every card gets:
+  card.tags["roles"]  -> set of roles: land, ramp, draw, removal, counter, wipe, tutor, protection, recursion, wincon
+  card.tags["themes"] -> {theme: {"enabler": bool, "payoff": bool}}
+  card.tags["power"]  -> heuristic efficiency score (0..~10)
+"""
+from __future__ import annotations
+
+import re
+
+from .carddb import Card
+
+R = lambda p: re.compile(p, re.I | re.S)  # noqa: E731
+
+# ---------------------------------------------------------------- roles
+ROLE_PATTERNS = {
+    "ramp": [
+        R(r"\{t\}(, [^:]*)?: add (\{[wubrgc]\}|one mana|two mana|three mana|mana|\{c\}\{c\}|an amount)"),
+        R(r"search your library for (up to (two|three|x) |an? )?(basic )?(land|forest|plains|island|swamp|mountain)[^.]*?onto the battlefield"),
+        R(r"you may play (an|two) additional lands?"),
+        R(r"put (a|up to (one|two)) (basic )?land cards? from your hand onto the battlefield"),
+        R(r"create (a|two|three) treasure tokens?"),
+        R(r"spells you cast cost \{[12]\} less"),
+        R(r"add one mana of any color"),
+    ],
+    "draw": [
+        R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
+        R(r"draw cards equal to"),
+        R(r"whenever [^.]*, (you may )?draw a card"),
+        R(r"at the beginning of [^.]*, (you may )?draw (a|an additional) card"),
+        R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
+        R(r"look at the top (\w+) cards of your library\. put (two|three|\w+) of them into your hand"),
+        R(r"\{[^}]*\}[^:]*: draw a card"),
+    ],
+    "removal": [
+        R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)"),
+        R(r"deals? (\d+|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
+        R(r"target (player|opponent) sacrifices"),
+        R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
+        R(r"fights? (target|another target|up to one target)"),
+        R(r"target creature gets -\d+/-\d+|target creature gets -x/-x"),
+        R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)[^.]*to (its|their) owner'?s'? (hand|library)"),
+        R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
+    ],
+    "counter": [R(r"counter target (\w+ )?(spell|ability|activated|triggered)")],
+    "wipe": [
+        R(r"(destroy|exile) all (other )?(nonland permanents|creatures|artifacts|enchantments|permanents|nonland|attacking)"),
+        R(r"all (other )?creatures get -(\d+|x)/-(\d+|x)"),
+        R(r"deals? (\d+|x) damage to each (creature|other creature|creature and each planeswalker)"),
+        R(r"return all (nonland permanents|creatures|other creatures|nonland)[^.]* to (their|its) owners'? hands?"),
+        R(r"each (player|opponent) sacrifices (all|that many|x|two|three)"),
+        R(r"each creature (gets|deals damage)"),
+        R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
+    ],
+    "tutor": [R(r"search your library for (a|an|up to (one|two)) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*card")],
+    "protection": [
+        R(r"(creatures|permanents|other creatures) you control (gain|have) (hexproof|indestructible|shroud|protection)"),
+        R(r"phase out"),
+        R(r"target (creature|permanent) you control gains? (hexproof|indestructible|protection|shroud)"),
+        R(r"your commander (has|gains) (hexproof|indestructible|protection|ward)"),
+    ],
+    "recursion": [
+        R(r"return (target|up to \w+ target|a|all) [^.]*cards? from your graveyard to (your hand|the battlefield)"),
+        R(r"from your graveyard (to|onto) the battlefield"),
+        R(r"you may (cast|play) [^.]* from your graveyard"),
+    ],
+    "wincon": [
+        R(r"you win the game"),
+        R(r"(each|target) opponent loses (\d+|x|that much|half) life"),
+        R(r"each opponent loses life equal"),
+        R(r"(deals?|that much) damage to each opponent"),
+        R(r"double (the damage|the power|all damage)|deals double"),
+        R(r"additional combat phase"),
+        R(r"creatures you control (gain [^.]*? and )?get \+(\d+|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),
+        R(r"whenever [^.]*creatures? [^.]*(dies|die)[^.]*(loses? \d+ life|deals? \d+ damage)"),
+        R(r"\binfect\b|poison counter"),
+        R(r"can't be blocked"),
+    ],
+}
+
+
+# ---------------------------------------------------------------- themes (enabler, payoff)
+THEMES = {
+    "tokens": (r"create (a|an|one|two|three|four|five|x|that many|\w+) [^.]*tokens?|populate|amass",
+               r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many"),
+    "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices",
+                    r"whenever [^.]*?(a|another|one or more) (nontoken )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice"),
+    "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
+                 r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
+    "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
+                     r"whenever you cast (an|your first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
+    "creature_spells": (r"^$",  # enabler = being a creature, checked via type line
+                        r"whenever you cast a (\w+ )?creature spell|creature spells you cast cost|whenever you cast a (\w+ )?creature|creature spells you cast have"),
+    "graveyard": (r"mill|surveil|put the top [^.]* cards? of your library into your graveyard|discard|dredge|self-mill",
+                  r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves) your graveyard"),
+    "reanimator": (r"mill|discard|entomb|put [^.]* into your graveyard",
+                   r"return target creature card from (a|your) graveyard to the battlefield|put target creature card from a graveyard onto the battlefield|reanimate"),
+    "artifacts": (r"create [^.]*(treasure|clue|food|blood|map|powerstone|thopter|servo|construct|artifact) tokens?|artifact creature|\bartifact\b",
+                  r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|artifacts you control|affinity for artifacts|improvise|metalcraft"),
+    "enchantments": (r"\benchantment\b|\baura\b",
+                     r"whenever (an|another) enchantment (you control )?enters|constellation|for each enchantment you control|enchantments you control|whenever you cast an enchantment"),
+    "lifegain": (r"you gain (\d+|x|that much) life|lifelink|gain life equal",
+                 r"whenever you gain life|if you would gain life|for each 1 life you gained|life total becomes"),
+    "landfall": (r"play an additional land|search your library for [^.]*lands?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (target|a) land card",
+                 r"landfall|whenever a land (you control )?enters|for each land you control|lands you control"),
+    "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
+              r"when [^.]* enters|whenever (a|another) (creature|nontoken creature) (you control )?enters"),
+    "voltron": (r"equip|\baura\b|equipped creature|enchanted creature|double strike",
+                r"equipped creature gets|enchanted creature gets|commander damage|for each (aura|equipment) attached|whenever (an aura|an equipment) (you control )?(enters|becomes attached)|attach"),
+    "attack": (r"haste|myriad|melee|battle cry|additional combat",
+               r"whenever (one or more creatures|a creature|~|this creature|you) (you control )?attacks?|whenever you attack|whenever [^.]* deals combat damage to (a|an opponent|a player)"),
+    "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
+                     r"whenever (you|a player|an opponent) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
+    "discard": (r"discards?|madness|wheel|each player discards",
+                r"whenever (a player|an opponent|you) discards?|madness|for each card discarded"),
+    "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of",
+                 r"\{x\}|costs? \{x\}|spend only|activate only as a sorcery"),
+    "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
+             r"spells your opponents cast cost|players can't"),
+    "goad_politics": (r"\bgoad|monarch|initiative|vote|council's dilemma|each opponent may",
+                      r"\bgoad|monarch|whenever a goaded|vote"),
+}
+THEMES_RE = {t: (R(e), R(p)) for t, (e, p) in THEMES.items()}
+
+CREATURE_TYPE_RE = re.compile(r"—\s*([^/]+)")
+
+
+def creature_types(card: Card) -> set[str]:
+    m = CREATURE_TYPE_RE.search(card.type_line.split("//")[0])
+    return set(m.group(1).split()) if m and "Creature" in card.type_line else set()
+
+
+def _text(card: Card) -> str:
+    # remove reminder text, replace card name with ~ so patterns about "this" match
+    t = re.sub(r"\([^)]*\)", "", card.oracle_text)
+    for part in card.name.split(" // "):
+        t = t.replace(part, "~")
+    return t.lower()
+
+
+def tag_card(card: Card) -> Card:
+    if card.tags:
+        return card
+    text = _text(card)
+    roles = set()
+    if card.is_land:
+        roles.add("land")
+        # lands that ramp (Ancient Tomb, Cabal Coffers…) or draw (utility lands)
+        if re.search(r"add \{c\}\{c\}|add \{[wubrg]\} for each|add \{b\} for each", text):
+            roles.add("ramp")
+    else:
+        for role, pats in ROLE_PATTERNS.items():
+            if any(p.search(text) for p in pats):
+                roles.add(role)
+        if "Overload" in card.keywords and roles & {"removal"}:
+            roles.add("wipe")
+        if "ramp" in roles and card.cmc > 5:
+            roles.discard("ramp")
+        if card.power and card.power.isdigit() and int(card.power) >= 6 and card.is_creature:
+            roles.add("wincon")
+    themes = {}
+    for t, (en, pay) in THEMES_RE.items():
+        if t == "spellslinger":
+            e = "Instant" in card.type_line or "Sorcery" in card.type_line
+        elif t == "creature_spells":
+            e = card.is_creature and card.cmc <= 4
+        else:
+            e = bool(en.search(text))
+        p = bool(pay.search(text))
+        if e or p:
+            themes[t] = {"enabler": e, "payoff": p}
+    card.tags = {"roles": roles, "themes": themes, "power": power_score(card, text, roles), "types": creature_types(card)}
+    return card
+
+
+def power_score(card: Card, text: str, roles: set) -> float:
+    """Card quality heuristic from what the card does and what it costs (0..10). No popularity."""
+    if card.is_land:
+        return 5.0
+    s = 4.0
+    cmc = card.cmc
+    s += max(0.0, 3.0 - cmc) * 0.6          # cheap is good
+    s -= max(0.0, cmc - 5) * 0.5            # expensive needs to be worth it
+    if "Instant" in card.type_line or "flash" in card.keywords:
+        s += 0.8
+    if re.search(r"\bwhenever\b|at the beginning of", text):
+        s += 0.8                             # repeatable value
+    if re.search(r"for each|\bx\b|double", text):
+        s += 0.5                             # scales in multiplayer
+    if re.search(r"each opponent|each other player", text):
+        s += 0.5
+    if re.search(r"draw (two|three|four|x)", text):
+        s += 0.6
+    if re.search(r"choose (one|two)|choose one or more", text):
+        s += 0.4
+    if re.search(r"you may pay \{0\}|without paying its mana cost|free", text):
+        s += 0.4
+    s += 0.35 * len(roles - {"wincon"})       # multi-role cards are efficient
+    if "wincon" in roles:
+        s += 1.0
+    if card.game_changer:
+        s += 1.5
+    if re.search(r"target (blue|black|red|green|white) |if (it's|it is|that spell is) (blue|black|red|green|white)|target (nonblack|nonartifact) creature with", text):
+        s -= 1.2  # narrow / color-hoser interaction
+    if re.search(r"\bdefender\b|can't attack or block|enters tapped", text) and not card.is_land:
+        s -= 0.5
+    return round(max(0.0, min(10.0, s)), 2)
+
+
+# --------------------------------------------------------- commander profile
+def commander_profile(commander: Card, partner: Card | None = None) -> dict:
+    """What the commander wants: themes with weights and whether it is an enabler or payoff."""
+    prof: dict[str, dict] = {}
+    for c in filter(None, (commander, partner)):
+        tag_card(c)
+        for t, v in c.tags["themes"].items():
+            p = prof.setdefault(t, {"enabler": 0.0, "payoff": 0.0})
+            p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
+            p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
+    # spellslinger "enabler" for a commander just means it's an instant: ignore
+    for t in ("spellslinger", "creature_spells"):
+        if t in prof and not prof[t]["payoff"]:
+            prof.pop(t)
+    # typal: commander that cares about its own creature types
+    typal = set()
+    for c in filter(None, (commander, partner)):
+        for ty in creature_types(c):
+            if re.search(rf"\b{re.escape(ty.lower())}s?\b", _text(c)) or "creature type" in c.text:
+                typal.add(ty)
+    return {"themes": prof, "typal": typal, "commander": commander.name}
+
+
+def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
+    """How well a card plugs into the commander's plan. Returns (score, reasons)."""
+    tag_card(card)
+    score = 0.0
+    reasons = []
+    for t, w in profile["themes"].items():
+        ct = card.tags["themes"].get(t)
+        if not ct:
+            continue
+        # enablers feed a payoff commander, payoffs reward an enabler commander
+        s = 0.0
+        if ct["enabler"]:
+            s += w["payoff"] + 0.4 * w["enabler"]
+        if ct["payoff"]:
+            s += w["enabler"] + 0.6 * w["payoff"]
+        if s:
+            score += s
+            reasons.append(t)
+    if profile["typal"] and card.tags["types"] & profile["typal"]:
+        score += 2.0
+        reasons.append("typal:" + "/".join(sorted(card.tags["types"] & profile["typal"])))
+    return round(score, 2), reasons
+
+
+THEME_LABEL = {
+    "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
+    "creature_spells": "castear criaturas", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
+    "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
+    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande",
+    "stax": "stax", "goad_politics": "política/goad",
+    "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
+    "protection": "protección", "tutor": "tutor", "recursion": "recursión",
+}
+
+
+def label(tag: str) -> str:
+    if tag.startswith("typal:"):
+        return "tribal " + tag[6:]
+    return THEME_LABEL.get(tag, tag)

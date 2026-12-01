@@ -1,0 +1,111 @@
+"""Plain-text / Markdown reports for both modes (used by the CLI and the GUI)."""
+from __future__ import annotations
+
+from .engine import ROLE_LABEL, ROLE_ORDER, DeckResult
+from .roles import label
+
+
+def J(tags):
+    return ", ".join(label(t) for t in tags)
+
+
+def _curve(curve) -> str:
+    return "  ".join(f"{k if k < 7 else '7+'}:{curve.get(k, 0)}" for k in range(0, 8))
+
+
+GROUPS = [("Land", "Tierras"), ("Creature", "Criaturas"), ("Planeswalker", "Planeswalkers"), ("Battle", "Batallas"),
+          ("Instant", "Instantáneos"), ("Sorcery", "Conjuros"), ("Artifact", "Artefactos"), ("Enchantment", "Encantamientos")]
+
+
+def group_of(card) -> str:
+    front = card.type_line.split("//")[0]
+    return next((g for t, g in GROUPS if t in front), "Otros")
+
+
+def build_report(res: DeckResult) -> str:
+    L = []
+    L.append(f"# {' + '.join(c.name for c in res.commanders)} · Bracket {res.bracket}")
+    L.append(f"{res.size} cartas · tierras {res.role_counts['land']} · curva {_curve(res.curve)}")
+    L.append("")
+    L.append("## Roles")
+    for r in ROLE_ORDER:
+        mark = "✓" if res.role_counts[r] >= res.targets[r] else "⚠"
+        L.append(f"- {mark} {ROLE_LABEL[r]}: {res.role_counts[r]} / {res.targets[r]}")
+    if res.violations:
+        L.append("\n## ⚠ No cumple el bracket")
+        L += [f"- {v}" for v in res.violations]
+    if res.combos:
+        L.append("\n## Combos incluidos")
+        L += [f"- {c.short()}" for c in res.combos]
+    if res.notes:
+        L.append("\n## Notas")
+        L += [f"- {n}" for n in res.notes]
+    under = [p for p in res.picks if p.underdog]
+    if under:
+        L.append(f"\n## ⭐ Underdogs ({len(under)})")
+        L.append("Cartas poco jugadas en general que acá rinden por sinergia:")
+        for p in sorted(under, key=lambda p: -p.score)[:25]:
+            L.append(f"- {p.card.name} — {J(p.reasons)}")
+    L.append("\n## Lista")
+    groups = {}
+    for p in res.picks:
+        g = group_of(p.card)
+        groups.setdefault(g, []).append(p)
+    for g, ps in sorted(groups.items()):
+        L.append(f"\n### {g} ({len(ps)})")
+        for p in sorted(ps, key=lambda p: (p.card.cmc, p.card.name)):
+            star = " ⭐" if p.underdog else ""
+            if p.card.is_land:
+                L.append(f"- {p.card.name}" + (f"  ·  {J(p.reasons)}" if p.reasons else ""))
+            else:
+                L.append(f"- {p.card.name}{star}  ·  {p.score:.1f}  ·  {J(p.reasons) or '-'}")
+    if res.basics:
+        L.append("\n### Básicas")
+        L += [f"- {n} {b}" for b, n in sorted(res.basics.items()) if n]
+    if res.upgrades:
+        L.append("\n## Mejoras que no tenés")
+        for p in res.upgrades:
+            L.append(f"- {p.card.name} ({p.score:.1f}) — {J(p.reasons)}")
+    return "\n".join(L)
+
+
+def analysis_report(a: dict) -> str:
+    L = []
+    cm = " + ".join(c.name for c in a["commanders"])
+    L.append(f"# Análisis: {cm}")
+    L.append(f"{a['size']} cartas · {a['lands']} tierras · CMC promedio {a['avg_cmc']:.2f} · curva {_curve(a['curve'])}")
+    L.append(f"Bracket estimado: **{a['bracket_estimate']}**")
+    themes = J(a["profile"]["themes"]) or "sin tema claro"
+    if a["profile"]["typal"]:
+        themes += " · typal " + "/".join(sorted(a["profile"]["typal"]))
+    L.append(f"Plan del comandante detectado: {themes}")
+    if a["unknown"]:
+        L.append(f"\n⚠ No reconocí: {', '.join(a['unknown'])}")
+    if a["illegal"]:
+        L.append(f"⚠ Fuera de identidad o ilegales: {', '.join(a['illegal'])}")
+    L.append("\n## Fortalezas")
+    L += [f"- {s}" for s in a["strengths"]] or ["- (nada destacado)"]
+    L.append("\n## Debilidades")
+    L += [f"- {s}" for s in a["weaknesses"]] or ["- (nada grave)"]
+    L.append("\n## Roles")
+    for r in ROLE_ORDER:
+        L.append(f"- {ROLE_LABEL[r]}: {a['role_counts'][r]} / {a['targets'][r]}")
+    for b in (3, 4):
+        if a["violations"][b]:
+            L.append(f"\n## Para Bracket {b} habría que sacar")
+            L += [f"- {v}" for v in a["violations"][b]]
+    if a["combos"]:
+        L.append("\n## Combos en el mazo")
+        L += [f"- {c.short()}" for c in a["combos"]]
+    if a["almost"]:
+        L.append("\n## Combos a una carta (y la tenés)")
+        L += [f"- Agregá {', '.join(c.missing)}: {c.short()}" for c in a["almost"]]
+    if a["swaps"]:
+        L.append("\n## Cambios sugeridos desde tu colección")
+        for weak, cand in a["swaps"]:
+            star = " ⭐" if cand.underdog else ""
+            L.append(f"- Sacá **{weak.card.name}** ({weak.score:.1f}) → poné **{cand.card.name}**{star} ({cand.score:.1f}; {J(cand.reasons)})")
+    L.append("\n## Cartas más flojas")
+    for p in sorted((p for p in a["picks"] if not p.card.is_land), key=lambda p: p.score)[:10]:
+        L.append(f"- {p.card.name} ({p.score:.1f}) — {J(p.reasons) or 'sin rol ni sinergia detectada'}")
+    return "\n".join(L)
