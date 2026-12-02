@@ -109,9 +109,21 @@ def _img(d: dict, faces: list, i: int) -> str:
     return (uris or {}).get("normal", "")
 
 
+# every creature type seen in the card pool (filled when the database loads; used to read commanders)
+CREATURE_TYPES: set[str] = set()
+NOT_CREATURE_TYPES = {"Equipment", "Food", "Time", "Saga", "Eye", "Vehicle", "Treasure", "Clue", "Aura", "Shrine", "Gate",
+                      "Blood", "Map", "Powerstone", "Incubator", "Lord", "Card", "Token", "Attraction", "Contraption",
+                      "The", "Background", "Wolverine"}
+
+
 class CardDB:
     def __init__(self, cards: list[Card]):
         self.cards = cards
+        for c in cards:
+            front = c.type_line.split("//")[0]
+            if "Creature" in front and "—" in front:
+                CREATURE_TYPES.update(front.split("—", 1)[1].split())
+        CREATURE_TYPES.difference_update(NOT_CREATURE_TYPES)
         self.by_key: dict[str, Card] = {}
         for c in cards:  # exact names first…
             self.by_key.setdefault(normalize(c.name), c)

@@ -119,6 +119,8 @@ class Engine:
             reasons = reasons + ["haymaker"]
         if cheat_fits(card, cheat):
             b = bomb_score(card) + (1.0 if is_haymaker(card) else 0.0)
+            if cheat.get("fixed_pt"):  # it comes back as a fixed-size body: only its abilities matter
+                b = 1.0 if re.search(r"when [^.]*enters|whenever [^.]*(attacks|deals combat damage)|other [^.]* you control get", card.text) else 0.3
             if card.cmc <= 3 and not is_haymaker(card):
                 b *= 0.4  # small creatures are fine, but they aren't why you cheat things into play
             # the commander pays for it: give back the "expensive" penalty and reward big effects
@@ -130,7 +132,9 @@ class Engine:
                 paid = max(0.0, cmc - 5) * 0.5
             bonus = round(paid + b, 2)
             syn += 1.0
-            if b >= 1.2 and (card.cmc >= 5 or is_haymaker(card)):
+            if cheat.get("fixed_pt"):
+                reasons = reasons + ["recur_target"]
+            elif b >= 1.2 and (card.cmc >= 5 or is_haymaker(card)):
                 reasons = reasons + ["cheat"]
             elif cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3:
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
@@ -503,11 +507,18 @@ class Engine:
             weaknesses.append(f"Curva alta: promedio {avg:.2f}")
         on_plan = sum(p.synergy > 0 for p in nonland)
         (strengths if on_plan >= len(nonland) * 0.5 else weaknesses).append(
-            f"{on_plan}/{len(nonland)} cartas trabajan con el plan del comandante ({', '.join(label(t) for t in profile['themes']) or 'sin tema claro'})")
+            f"{on_plan}/{len(nonland)} cartas trabajan con el plan del comandante ({', '.join([label(t) for t in profile['themes']] + ['tribal ' + '/'.join(sorted(profile['typal']))] * bool(profile['typal'])) or 'sin tema claro'})")
         if combos:
             strengths.append(f"{len(combos)} combo(s) en el mazo")
         cheat = profile.get("cheat")
-        if cheat:
+        if cheat and cheat.get("fixed_pt"):
+            who = cheat["by"].split(",")[0]
+            fit = [p for p in nonland if cheat_fits(p.card, cheat)]
+            kinds = "/".join(sorted(cheat["types"])) or "criaturas"
+            (strengths if len(fit) >= 20 else weaknesses).append(
+                f"{who} revive criaturas {kinds} del cementerio: tenés {len(fit)} en el mazo"
+                + ("" if len(fit) >= 20 else " (conviene 20 o más)") + ".")
+        elif cheat:
             who = cheat["by"].split(",")[0]
             fit = [p for p in nonland if cheat_fits(p.card, cheat)]
             bombs = [p for p in fit if "cheat" in p.reasons]
@@ -585,8 +596,8 @@ class Engine:
         out = []
         if not roles - {"wincon"}:
             out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…).")
-        if p.synergy <= 0 and profile["themes"] and (b < 5 or not roles - {"wincon"}):
-            out.append("No encaja con el plan que detecté para el comandante (" + ", ".join(label(t) for t in profile["themes"]) + ").")
+        if p.synergy <= 0 and (profile["themes"] or profile["typal"]) and (b < 5 or not roles - {"wincon"}):
+            out.append("No encaja con el plan que detecté para el comandante (" + ", ".join([label(t) for t in profile["themes"]] + ["tribal " + "/".join(sorted(profile["typal"]))] * bool(profile["typal"])) + ").")
         cmc = effective_cmc(c, c.tags["roles"])
         cheat = profile.get("cheat")
         if cheat_fits(c, cheat):

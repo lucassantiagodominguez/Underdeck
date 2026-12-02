@@ -197,6 +197,9 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     roles = roles if roles is not None else (card.tags.get("roles") or set())
     if roles - {"wincon"} and re.search(r"rather than pay (this spell's|its) mana cost", card.oracle_text, re.I):
         return min(card.cmc, 1.0)
+    if re.search(r"(this spell|it) costs \{1\} less to cast for each|costs \{x\} less to cast, where x|^convoke|\bdelve\b|\bimprovise\b|affinity for",
+                 card.oracle_text, re.I | re.M) or "Convoke" in card.keywords or "Delve" in card.keywords or "Affinity" in card.keywords:
+        return max(min(card.cmc, 2.0), card.cmc - 5)  # usually much cheaper in a real game
     return card.cmc + 2 * card.mana_cost.count("{X}")
 
 
@@ -249,17 +252,55 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
         if t in prof and not prof[t]["payoff"]:
             prof.pop(t)
     # typal: commander that cares about its own creature types
-    typal = set()
+    typal: set[str] = set()
+    weight: dict[str, float] = {}
+    from .carddb import CREATURE_TYPES
     for c in filter(None, (commander, partner)):
+        tx = _text(c)
+        # 1) the commander's own types, when its text talks about them
         for ty in creature_types(c):
-            if re.search(rf"\b{re.escape(ty.lower())}s?\b", _text(c)) or "creature type" in c.text:
-                typal.add(ty)
-        # tokens the commander makes and then cares about (Atla: eggs that die)
-        for tok in re.findall(r"create an? [^.]*?(\w+) creature token", c.text):
-            if re.search(rf"whenever an? {tok}s? you control", c.text):
-                typal.add(tok.capitalize())
-    return {"themes": prof, "typal": typal, "commander": commander.name,
+            if re.search(rf"\b{re.escape(ty.lower())}s?\b", tx) or "creature type" in c.text:
+                weight[ty] = 2.0
+        # 2) any creature type the text cares about ("Rabbits you control", "other Dogs", "Pirate spells")
+        for word in set(re.findall(r"[a-z]+", tx)):
+            ty = _singular(word).capitalize()
+            if ty not in CREATURE_TYPES or len(ty) < 3:
+                continue
+            t = _plural_re(ty.lower())
+            if re.search(rf"\b{t} you control|other {t}|\b{t} (creature )?(spells?|cards?)|non-?{t}\b|number of {t}|"
+                         rf"each {t}\b|target {t}\b|an? {t} you control|whenever (an?|one or more) (other )?{t}|"
+                         rf"\b{t} (get|gets|have|has|gain|deal|attack)|"
+                         rf"\b{t}(,|,? or|,? and) [a-z, /]*?(creature )?(cards?|spells?|you control|creatures)\b|"
+                         rf"sacrifice an? {t}\b|\b{t} offering|amass {t}|(was|is) an? {t}\b|number of [a-z, /]*\b{t}", tx):
+                weight[ty] = max(weight.get(ty, 0), 2.0)
+            elif re.search(rf"create [^.]*\b{t}\b[^.]*?creature tokens?", tx):
+                weight[ty] = max(weight.get(ty, 0), 1.0)  # makes them, doesn't care much
+    typal = {t for t, w in weight.items() if w >= 1.0}
+    return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name,
             "cheat": cheat_profile([c for c in (commander, partner) if c])}
+
+
+IRREGULAR = {"elves": "elf", "dwarves": "dwarf", "wolves": "wolf", "werewolves": "werewolf", "fungi": "fungus",
+             "mice": "mouse", "octopi": "octopus", "djinn": "djinn", "sphinxes": "sphinx", "foxes": "fox",
+             "allies": "ally", "zombies": "zombie", "faeries": "faerie"}
+
+
+def _singular(w: str) -> str:
+    if w in IRREGULAR:
+        return IRREGULAR[w]
+    from .carddb import CREATURE_TYPES
+    for cut in (0, 1, 2):
+        base = w[:-cut] if cut else w
+        if cut and not w.endswith("s"):
+            break
+        if base.capitalize() in CREATURE_TYPES:
+            return base
+    return w
+
+
+def _plural_re(t: str) -> str:
+    plurals = {t, t + "s", t + "es"} | {k for k, v in IRREGULAR.items() if v == t}
+    return "(?:" + "|".join(sorted(map(re.escape, plurals), key=len, reverse=True)) + ")"
 
 
 # ------------------------------------------------- commanders that put creatures into play for free
@@ -284,7 +325,8 @@ def cheat_profile(cmds: list) -> dict | None:
             words = re.findall(r"[a-z]+", m.group(1) or "")
             types = {w.capitalize() for w in words if w not in ("a", "an", "or", "and", "non", "nonland", "nonlegendary", "legendary")}
             pw = re.search(r"power (\d+) or greater", m.group(0))
-            return {"kind": kind, "by": c.name, "types": types, "min_power": int(pw.group(1)) if pw else 0}
+            fixed = bool(re.search(r"base power and toughness \d+/\d+", t[m.start(): m.end() + 160]))
+            return {"kind": kind, "by": c.name, "types": types, "min_power": int(pw.group(1)) if pw else 0, "fixed_pt": fixed}
     return None
 
 
@@ -350,10 +392,24 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if s:
             score += s
             reasons.append(t)
-    if profile["typal"] and card.tags["types"] & profile["typal"]:
-        score += 2.0
-        reasons.append("typal:" + "/".join(sorted(card.tags["types"] & profile["typal"])))
+    if profile["typal"]:
+        typ = profile["typal"]
+        own = card.tags["types"] & typ
+        tw = profile.get("typal_weight", {})
+        if own or (card.is_creature and ("Changeling" in card.keywords or "all creature types" in card.text)):
+            score += max((tw.get(t, 2.0) for t in (own or typ)), default=2.0)
+            reasons.append("typal:" + "/".join(sorted(own or typ)))
+        elif any(re.search(rf"\b(non-?)?{re.escape(t.lower())}s?\b", _text(card)) for t in typ):
+            score += 1.8 if max(tw.values(), default=2.0) >= 2 else 0.8  # "Pirates you control get…", "isn't a Pirate"
+            reasons.append("typal:" + "/".join(sorted(typ)))
+        elif TYPAL_SUPPORT_RE.search(card.text):
+            score += 1.5 if max(tw.values(), default=2.0) >= 2 else 0.5  # Herald's Horn, Kindred Dominance…
+            reasons.append("typal_support")
     return round(score, 2), reasons
+
+
+TYPAL_SUPPORT_RE = re.compile(r"choose a creature type|creature type of your choice|chosen (creature )?type|"
+                              r"share a creature type|shares a creature type")
 
 
 THEME_LABEL = {
@@ -364,7 +420,7 @@ THEME_LABEL = {
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante",
 }
 
 
