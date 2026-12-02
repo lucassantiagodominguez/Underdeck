@@ -8,6 +8,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font: 14px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 button, input, textarea { font: inherit; color: inherit; }
 .hidden { display: none !important; }
+[hidden] { display: none !important; }
 .muted { color: var(--muted); } .small { font-size: 12px; }
 
 .topbar { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
