@@ -19,7 +19,7 @@
       <h2>1 · Tu colección</h2>
       <ul id="sources" class="sources"></ul>
       <div class="row">
-        <input id="deckboxUrl" placeholder="Link de Deckbox (deckbox.org/sets/…)">
+        <input id="deckboxUrl" placeholder="Link de Deckbox o Archidekt">
         <button id="deckboxBtn" class="btn">Importar</button>
       </div>
       <label class="btn ghost full">
@@ -50,6 +50,7 @@
       <div class="segmented">
         <button data-b="3" class="active">3 · Upgraded</button>
         <button data-b="4">4 · Optimized</button>
+        <button data-b="5">5 · cEDH</button>
       </div>
       <p id="bracketHelp" class="muted small"></p>
       <button id="buildBtn" class="btn primary full big">Armar mazo con mi colección</button>
@@ -59,6 +60,7 @@
   <!-- ============ MAIN ============ -->
   <main class="main">
     <nav class="tabs">
+      <button data-tab="recs">Comandantes</button>
       <button data-tab="deck" class="active">Mazo</button>
       <button data-tab="combos">Combos <span id="comboCount" class="pill hidden"></span></button>
       <button data-tab="upgrades">Mejoras</button>
@@ -66,6 +68,15 @@
     </nav>
 
     <div id="status" class="status hidden"><div class="spinner"></div><span></span></div>
+
+    <section id="tab-recs" class="tab">
+      <div class="toolbar" style="margin-top:0">
+        <span class="muted">¿Qué comandante tuyo da el mazo más competitivo con tu colección, según el bracket elegido a la izquierda?</span>
+        <span class="spacer"></span>
+        <button id="recBtn" class="btn primary">Recomendar comandantes</button>
+      </div>
+      <div id="recsView"><div class="empty"><div class="empty-icon">👑</div><p>Elegí el bracket y tocá <b>Recomendar comandantes</b>. Tarda un minuto: evalúa cada comandante (y parejas de partners) contra toda tu colección.</p></div></div>
+    </section>
 
     <section id="tab-deck" class="tab active">
       <div id="deckEmpty" class="empty">
@@ -81,6 +92,11 @@
     <section id="tab-upgrades" class="tab"><div id="upgradesView"></div></section>
 
     <section id="tab-analyze" class="tab">
+      <div class="box" style="margin-bottom:14px">
+        <h4>Tus mazos de Archidekt</h4>
+        <div class="row"><input id="folderUrl" placeholder="Link de tu carpeta de Archidekt (archidekt.com/folders/…) o de un mazo"><button id="folderBtn" class="btn">Ver mazos</button></div>
+        <div id="deckPicker" class="deck-picker"></div>
+      </div>
       <div class="analyze-input">
         <textarea id="deckText" placeholder="Pegá acá la lista del mazo (formato «1 Sol Ring»). Exportala desde Archidekt o Moxfield como texto. Si el comandante está en la lista se detecta solo; si no, elegilo a la izquierda."></textarea>
         <button id="analyzeBtn" class="btn primary">Analizar mazo</button>

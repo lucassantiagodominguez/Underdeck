@@ -13,15 +13,16 @@ Necesitás Python 3.10+.
 
 Se abre una ventana (o tu navegador, si la ventana nativa no está disponible). La primera vez descarga la base de cartas de Scryfall (~25 MB, se actualiza sola cada 7 días).
 
-1. **Tu colección**: pegá el link de tu colección pública de Deckbox y tocá *Importar* (lee todas las páginas, tarda un par de minutos; después queda guardada y la podés re-leer con ⟳). También podés subir CSV/TXT de Archidekt, Moxfield o una lista `1 Sol Ring`. Si una carta está en dos fuentes se cuenta una vez.
+1. **Tu colección**: pegá el link de tu colección pública de Deckbox o de Archidekt y tocá *Importar* (lee todas las páginas, tarda un par de minutos; después queda guardada y la podés re-leer con ⟳). También podés subir CSV/TXT de Archidekt, Moxfield o una lista `1 Sol Ring`. Si una carta está en dos fuentes se cuenta una vez.
 2. **Comandante**: buscalo por nombre (con imagen; por defecto muestra solo los que tenés). Partner opcional.
 3. **Bracket** 3 o 4 y **Armar mazo**.
 
 Pestañas:
+- **Comandantes**: rankea tus comandantes (y parejas de partners) según lo competitivo que queda el mazo con tu colección, en el bracket elegido. Dos listas: los conocidos/probados (en cEDH, con resultados reales de torneos de EDHTop16) y los ⭐ underdogs.
 - **Mazo**: las cartas con su imagen, agrupadas por tipo. Pasá el mouse para verla grande, clic para ver por qué entró. Filtros por rol, ⭐ underdogs y Game Changers. Copiar lista (para Archidekt/Moxfield) y descargar reporte.
 - **Combos**: cada combo con las imágenes de las piezas, en qué zona tiene que estar cada una, qué logra, qué necesitás antes, maná necesario y el paso a paso.
 - **Mejoras**: cartas que no tenés y que más subirían el mazo.
-- **Analizar un mazo**: pegás una lista y te da bracket estimado, fortalezas, debilidades, combos (y los que te faltan por una carta que ya tenés) y cambios sugeridos con imágenes.
+- **Analizar un mazo**: pegás el link de tu carpeta de Archidekt y elegís un mazo con un clic, o pegás una lista y te da bracket estimado, fortalezas, debilidades, combos (y los que te faltan por una carta que ya tenés) y cambios sugeridos con imágenes.
 
 Línea de comandos (opcional):
 
@@ -47,12 +48,15 @@ python -m commander_builder -c coleccion.csv -b 4 analyze mi_mazo.txt
 
 - **Bracket 3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas, máx. 3 tutores.
 - **Bracket 4**: solo la banlist.
+- **Bracket 5 (cEDH, acotado a tu colección)**: mismas reglas que 4, pero el puntaje premia maná rápido, tutores, interacción barata/gratis, Game Changers y combos compactos; 27–30 tierras y casi nada de 5+ de maná.
 
 ## Fuentes de datos
 
 - [Scryfall](https://scryfall.com) – datos de cartas, legalidad y lista de Game Changers.
 - [Commander Spellbook](https://commanderspellbook.com) – combos.
 - EDHREC (vía el ranking que publica Scryfall) – solo para marcar ⭐ underdogs, nunca para elegir.
+- [EDHTop16](https://edhtop16.com) – resultados de torneos cEDH, solo para el ranking de comandantes.
+- [Archidekt](https://archidekt.com) y [Deckbox](https://deckbox.org) – tu colección y tus mazos (públicos).
 
 ## Estructura
 
@@ -66,6 +70,9 @@ commander_builder/
   engine.py      modo A (armar) y modo B (analizar)
   report.py      reportes
   deckbox.py     leer colección pública de Deckbox por link
+  archidekt.py   leer colección, carpetas y mazos de Archidekt por link
+  recommend.py   ranking de comandantes
+  cedh_meta.py   datos de torneos (EDHTop16)
   api.py, app.py servidor local + ventana (pywebview)
   ui/            interfaz (HTML/CSS/JS)
   cli.py         línea de comandos

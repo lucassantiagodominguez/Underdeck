@@ -9,7 +9,7 @@ from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos
-from .roles import commander_profile, label, synergy, tag_card
+from .roles import cedh_power, commander_profile, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -19,7 +19,11 @@ ROLE_LABEL = {
 TARGETS = {
     3: {"ramp": 10, "interaction": 9, "draw": 10, "wipe": 3, "wincon": 4, "protection": 2, "tutor": 2},
     4: {"ramp": 11, "interaction": 10, "draw": 10, "wipe": 2, "wincon": 4, "protection": 3, "tutor": 4},
+    5: {"ramp": 14, "interaction": 12, "draw": 8, "wipe": 0, "wincon": 3, "protection": 2, "tutor": 7},
 }
+BASE_LANDS = {3: 37, 4: 36, 5: 30}
+MIN_LANDS = {3: 32, 4: 32, 5: 27}
+MAX_TOP = {3: 6, 4: 5, 5: 2}  # cards with mana value 6+
 BASIC_FOR = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "Forest"}
 UNDERDOG_RANK = 3000  # global EDHREC rank above which a card is considered "under the radar"
 
@@ -72,6 +76,7 @@ class DeckResult:
 
 class Engine:
     def __init__(self, db: CardDB, collection: Collection | None = None, log=print):
+        self.bracket = 3
         self.db = db
         self.col = collection
         self.log = log
@@ -81,7 +86,10 @@ class Engine:
         tag_card(card)
         syn, reasons = synergy(card, profile)
         roles = roles_of(card) - {"land"}
-        total = card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
+        if self.bracket >= 5:
+            total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0)
+        else:
+            total = card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
 
     def _commanders(self, name: str, partner: str | None):
@@ -105,6 +113,7 @@ class Engine:
     def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True) -> DeckResult:
         if self.col is None or not len(self.col):
             raise ValueError("Primero cargá tu colección.")
+        self.bracket = bracket
         cmds, identity = self._commanders(commander, partner)
         profile = commander_profile(*cmds)
         rules = br.RULES[bracket]
@@ -142,14 +151,17 @@ class Engine:
         # 1) combos among the best candidates
         combos: list[Combo] = []
         try:
-            cand = [p.card.name for p in spells[:560]] + [p.card.name for p in lands[:40]]
+            cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
             found = find_combos(cand, [c.name for c in cmds])["included"]
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite]
             def combo_value(c: Combo):
                 pieces = [picks_all[n] for n in c.cards if n in picks_all]
-                return (c.wins, -c.size, sum(p.score for p in pieces) / max(1, len(pieces)), -c.mana_value_needed)
+                avg = sum(p.score for p in pieces) / max(1, len(pieces))
+                if bracket >= 5:  # cEDH: cheapest, most compact wins first
+                    return (c.wins, -c.mana_value_needed - 2 * c.size, avg)
+                return (c.wins, -c.size, avg, -c.mana_value_needed)
             ok.sort(key=combo_value, reverse=True)
-            max_combos = 2 if bracket >= 4 else 1
+            max_combos = {3: 1, 4: 2, 5: 3}[bracket]
             used = 0
             for c in ok:
                 pieces = [picks_all[n] for n in c.cards if n in picks_all and n not in chosen]
@@ -165,7 +177,7 @@ class Engine:
             self.log(f"No pude consultar Commander Spellbook ({e}). Sigo sin combos.")
 
         # 2) land count from the expected curve
-        n_lands = 37 if bracket == 3 else 36
+        n_lands = BASE_LANDS[bracket]
 
         # 3) fill role quotas
         def count(role):
@@ -184,14 +196,14 @@ class Engine:
             for p in sorted((p for p in spells if role in roles_of(p.card)), key=key, reverse=True):
                 if need <= 0:
                     break
-                if role in ("protection", "tutor", "wincon") and p.score < 6.5:
+                if role in ("protection", "tutor", "wincon") and p.score < 6.5 and bracket < 5:
                     break  # don't force weak cards just to fill a minor quota
                 if can_add(p):
                     add(p, ROLE_LABEL[role])
                     need -= 1
 
         # 4) fill remaining slots by score, watching the top of the curve
-        max_top = 6 if bracket == 3 else 5
+        max_top = MAX_TOP[bracket]
         slots = 100 - len(cmds) - n_lands
         def filler_value(p: Pick) -> float:
             # roles already above target are worth less (avoid 20 ramp pieces)
@@ -209,14 +221,17 @@ class Engine:
         nonlands = list(chosen.values())
         avg = sum(p.card.cmc for p in nonlands) / max(1, len(nonlands))
         ramp_n = count("ramp")
-        n_lands = (37 if bracket == 3 else 36) - (avg < 3.0) - (avg < 2.5) - (ramp_n >= 12)
-        n_lands = max(32, n_lands)
+        n_lands = BASE_LANDS[bracket] - (avg < 3.0) - (avg < 2.5) - (ramp_n >= 12) - (ramp_n >= 15)
+        n_lands = max(MIN_LANDS[bracket], n_lands)
         slots = 100 - len(cmds) - n_lands
         while len(chosen) > slots:  # drop weakest non-forced filler
             weakest = min((p for p in chosen.values() if p.forced_by in ("sinergia", "calidad")), key=lambda p: p.score, default=None)
             if weakest is None:
                 weakest = min(chosen.values(), key=lambda p: p.score)
             del chosen[weakest.card.name]
+            state["gc"] -= weakest.card.game_changer
+            state["et"] -= br.is_extra_turn(weakest.card)
+            state["tutor"] -= "tutor" in weakest.card.tags["roles"]
         for p in spells:  # top up if we freed space
             if len(chosen) >= slots:
                 break
@@ -259,6 +274,7 @@ class Engine:
 
     def _manabase(self, lands: list[Pick], identity, n_lands: int, spells: list[Pick], can_add):
         colors = set(identity)
+        fast = self.bracket >= 4
         def land_value(p: Pick) -> float:
             c = p.card
             t = c.text
@@ -267,18 +283,18 @@ class Engine:
             fetch = re.search(r"search your library for (a|an) [^.]*(land|plains|island|swamp|mountain|forest)", t)
             v = 0.0
             if len(colors) >= 2:
-                v += 1.5 * min(len(prod), len(colors)) - 0.8  # a basic is worth ~0.7 here
+                v += 1.0 * min(len(prod), 3) - 0.7  # a basic gives ~0.3 here
                 if fetch:
-                    v += 1.5 if "basic" not in t else 0.3
+                    v += 1.8 if "basic" not in t else 0.0
             else:
                 v += -1.0 if not utility else 0.0  # mono-color: basics are as good as most duals
             tapped = re.search(r"enters (the battlefield )?tapped", t)
             if tapped:
-                v -= 0.4 if "unless" in t else 2.0
+                v -= (0.5 if "unless" in t else 2.5) + (1.5 if fast else 0)
             if re.search(r"sacrifice it unless|return a land you control", t):
-                v -= 1.0
-            if re.search(r"\{1\}, \{t\}: add one mana of any color", t):
-                v -= 1.5  # filter lands like Unknown Shores
+                v -= 1.5
+            if re.search(r"\{1\}, \{t\}: add one mana of any color|spend this mana only", t):
+                v -= 1.5  # filter lands / restricted mana
             if re.search(r"deals 1 damage to you|pay 1 life", t):
                 v -= 0.2
             if utility:
@@ -334,6 +350,7 @@ class Engine:
 
     # ------------------------------------------------------------------ MODE B
     def analyze(self, deck: Counter, commander: str | None = None, bracket: int = 3, partner: str | None = None) -> dict:
+        self.bracket = bracket
         names = [n for n in deck]
         resolved = {}
         unknown = []

@@ -8,7 +8,7 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from . import deckbox
+from . import archidekt, deckbox
 from .carddb import CACHE_DIR, Card, CardDB
 from .collection import Collection, parse_csv, parse_text
 from .combos import Combo
@@ -68,8 +68,11 @@ class AppState:
         self.sources: list[dict] = []
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
+        self.extra: dict = {}
         try:
-            self.sources = json.loads(SETTINGS.read_text())["sources"]
+            saved = json.loads(SETTINGS.read_text())
+            self.sources = saved.get("sources", [])
+            self.extra = saved.get("extra", {})
         except Exception:
             self.sources = []
 
@@ -85,7 +88,7 @@ class AppState:
 
     def save(self):
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        SETTINGS.write_text(json.dumps({"sources": self.sources}, ensure_ascii=False, indent=1))
+        SETTINGS.write_text(json.dumps({"sources": self.sources, "extra": self.extra}, ensure_ascii=False, indent=1))
 
     def rebuild_collection(self):
         if not self.db:
@@ -101,6 +104,8 @@ class AppState:
     def _source_counts(self, s: dict) -> Counter | None:
         if s["type"] == "deckbox":
             return deckbox.cached(s["url"])
+        if s["type"] == "archidekt":
+            return archidekt.cached_collection(s["url"])
         p = Path(s["path"])
         if not p.exists():
             return None
@@ -132,6 +137,7 @@ class AppState:
             "distinct": len(col) if col else 0,
             "total": sum(col.qty.values()) if col else 0,
             "unknown": sorted(col.unknown)[:50] if col else [],
+            "archidekt_folder": self.extra.get("archidekt_folder", ""),
         }
 
     def add_deckbox(self, url: str) -> str:
@@ -146,8 +152,46 @@ class AppState:
             return {"cards": sum(counts.values())}
         return self.start_job(job)
 
-    def refresh_deckbox(self, idx: int) -> str:
-        return self.add_deckbox(self.sources[idx]["url"])
+    def add_link(self, url: str) -> str:
+        if "archidekt.com" in url:
+            return self.add_archidekt(url)
+        return self.add_deckbox(url)
+
+    def add_archidekt(self, url: str) -> str:
+        k, cid = archidekt.kind(url)
+        if k != "collection":
+            raise ValueError("Ese link es de un mazo o carpeta. Para la colección usá el link de tu colección; los mazos se cargan en «Analizar un mazo».")
+        def job(log):
+            counts = archidekt.fetch_collection(url, progress=lambda d, t: log(f"Leyendo Archidekt: página {d} de {t}"))
+            with self.lock:
+                self.sources = [s for s in self.sources if not (s["type"] == "archidekt" and archidekt.kind(s["url"])[1] == cid)]
+                self.sources.append({"type": "archidekt", "url": url, "name": f"Archidekt #{cid}"})
+                self.save()
+                self.rebuild_collection()
+            return {"cards": sum(counts.values())}
+        return self.start_job(job)
+
+    def refresh_link(self, idx: int) -> str:
+        return self.add_link(self.sources[idx]["url"])
+
+    def recommend(self, bracket: int, owned: bool) -> str:
+        from .recommend import recommend
+        def job(log):
+            return recommend(Engine(self.db, self.col, log=log), bracket, owned_only=owned, log=log)
+        return self.start_job(job)
+
+    def archidekt_decks(self, url: str) -> list[dict]:
+        decks = archidekt.list_decks(url)
+        self.settings_set("archidekt_folder", url)
+        return decks
+
+    def archidekt_deck(self, deck_id: str) -> dict:
+        d = archidekt.fetch_deck(deck_id)
+        return {"name": d["name"], "commanders": d["commanders"], "text": d["text"], "url": d["url"]}
+
+    def settings_set(self, key, value):
+        self.extra[key] = value
+        self.save()
 
     def add_file(self, name: str, content: str) -> dict:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)

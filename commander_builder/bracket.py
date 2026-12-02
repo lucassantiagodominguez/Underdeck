@@ -3,6 +3,7 @@
 Bracket 3 "Upgraded": max 3 Game Changers, no mass land denial, no chained extra turns
                       (we allow at most 1 extra-turn card), no two-card infinite combos.
 Bracket 4 "Optimized": anything legal in Commander.
+Bracket 5 "cEDH": same rules as 4; the builder optimizes for speed (fast mana, tutors, cheap interaction, compact combos).
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ EXTRA_TURN_RE = re.compile(r"take an extra turn|takes an extra turn", re.I)
 RULES = {
     3: {"max_game_changers": 3, "allow_mld": False, "max_extra_turn_cards": 1, "allow_two_card_combos": False, "max_tutors": 3},
     4: {"max_game_changers": 99, "allow_mld": True, "max_extra_turn_cards": 99, "allow_two_card_combos": True, "max_tutors": 99},
+    5: {"max_game_changers": 99, "allow_mld": True, "max_extra_turn_cards": 99, "allow_two_card_combos": True, "max_tutors": 99},
 }
 
 
@@ -59,9 +61,19 @@ def check_deck(cards: list[Card], combos: list[Combo], bracket: int) -> list[str
 
 
 def estimate(cards: list[Card], combos: list[Combo]) -> int:
-    """Lowest of brackets 3/4 the deck fits in (2 if it's clearly below 3)."""
+    """Lowest bracket (2-5) the deck plausibly belongs to."""
+    from .roles import is_fast_mana, tag_card
     if not check_deck(cards, combos, 3):
         gcs = sum(c.game_changer for c in cards)
         has_combo = any(c.infinite for c in combos)
         return 3 if gcs or has_combo else 2
+    nonland = [c for c in cards if not c.is_land]
+    for c in nonland:
+        tag_card(c)
+    fast = sum(is_fast_mana(c) for c in cards)
+    tutors = sum("tutor" in c.tags["roles"] for c in nonland)
+    avg = sum(c.cmc for c in nonland) / max(1, len(nonland))
+    compact_win = any(c.wins and c.size <= 3 and c.mana_value_needed <= 6 for c in combos)
+    if fast >= 7 and tutors >= 5 and avg <= 2.4 and compact_win:
+        return 5
     return 4

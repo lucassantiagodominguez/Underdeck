@@ -34,13 +34,13 @@ ROLE_PATTERNS = {
         R(r"\{[^}]*\}[^:]*: draw a card"),
     ],
     "removal": [
-        R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)"),
+        R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
         R(r"deals? (\d+|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
         R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
         R(r"fights? (target|another target|up to one target)"),
         R(r"target creature gets -\d+/-\d+|target creature gets -x/-x"),
-        R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)[^.]*to (its|their) owner'?s'? (hand|library)"),
+        R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
         R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
     ],
     "counter": [R(r"counter target (\w+ )?(spell|ability|activated|triggered)")],
@@ -92,6 +92,8 @@ THEMES = {
                      r"whenever you cast (an|your first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
     "creature_spells": (r"^$",  # enabler = being a creature, checked via type line
                         r"whenever you cast a (\w+ )?creature spell|creature spells you cast cost|whenever you cast a (\w+ )?creature|creature spells you cast have"),
+    "legends": (r"^$",  # enabler = being legendary, checked via type line
+                r"legendary (creature|permanent|spell)s? (you control|card)|other legendary|for each [^.]*legendary|\bhistoric\b|legendary permanent card"),
     "graveyard": (r"mill|surveil|put the top [^.]* cards? of your library into your graveyard|discard|dredge|self-mill",
                   r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves) your graveyard"),
     "reanimator": (r"mill|discard|entomb|put [^.]* into your graveyard",
@@ -163,6 +165,8 @@ def tag_card(card: Card) -> Card:
     for t, (en, pay) in THEMES_RE.items():
         if t == "spellslinger":
             e = "Instant" in card.type_line or "Sorcery" in card.type_line
+        elif t == "legends":
+            e = "Legendary" in card.type_line.split("//")[0]
         elif t == "creature_spells":
             e = card.is_creature and card.cmc <= 4
         else:
@@ -174,12 +178,20 @@ def tag_card(card: Card) -> Card:
     return card
 
 
+def effective_cmc(card: Card, roles: set | None = None) -> float:
+    """X spells are never really cheap (count X as 2); useful free spells (Force of Will…) count as 1."""
+    roles = roles if roles is not None else (card.tags.get("roles") or set())
+    if roles - {"wincon"} and re.search(r"rather than pay (this spell's|its) mana cost", card.oracle_text, re.I):
+        return min(card.cmc, 1.0)
+    return card.cmc + 2 * card.mana_cost.count("{X}")
+
+
 def power_score(card: Card, text: str, roles: set) -> float:
     """Card quality heuristic from what the card does and what it costs (0..10). No popularity."""
     if card.is_land:
         return 5.0
     s = 4.0
-    cmc = card.cmc
+    cmc = effective_cmc(card, roles)
     s += max(0.0, 3.0 - cmc) * 0.6          # cheap is good
     s -= max(0.0, cmc - 5) * 0.5            # expensive needs to be worth it
     if "Instant" in card.type_line or "flash" in card.keywords:
@@ -219,7 +231,7 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
-    for t in ("spellslinger", "creature_spells"):
+    for t in ("spellslinger", "creature_spells", "legends"):
         if t in prof and not prof[t]["payoff"]:
             prof.pop(t)
     # typal: commander that cares about its own creature types
@@ -257,7 +269,7 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
 
 THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
-    "creature_spells": "castear criaturas", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
+    "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
     "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande",
     "stax": "stax", "goad_politics": "política/goad",
@@ -270,3 +282,51 @@ def label(tag: str) -> str:
     if tag.startswith("typal:"):
         return "tribal " + tag[6:]
     return THEME_LABEL.get(tag, tag)
+
+
+FAST_MANA_RE = re.compile(r"add \{[wubrgc]\}\{[wubrgc]\}|add three mana|add (one|two|three) mana of any|add \{[wubrgc]\}\{[wubrgc]\}\{[wubrgc]\}", re.I)
+FREE_RE = re.compile(r"rather than pay (this spell's|its) mana cost|without paying (its|their) mana cost|you may pay \{0\}|if you control (a|an) [^,]*, you may cast", re.I)
+
+
+def is_fast_mana(card: Card) -> bool:
+    """Mana that accelerates on turns 1-2: 0-1 mana rocks/dorks/rituals, 2-mana rocks making 2+, ramping lands."""
+    tag_card(card)
+    if "ramp" not in card.tags["roles"]:
+        return False
+    if card.is_land:
+        return True
+    if card.cmc <= 1:
+        return True
+    return card.cmc == 2 and "Artifact" in card.type_line and bool(re.search(r"add \{[wubrgc]\}\{[wubrgc]\}|add (two|three) mana", card.text))
+
+
+def cedh_power(card: Card) -> float:
+    """Efficiency for cEDH: speed and card quality matter more than synergy."""
+    tag_card(card)
+    t = card.text
+    roles = card.tags["roles"]
+    s = card.tags["power"]
+    if card.is_land:
+        return s + (2.0 if "ramp" in roles else 0)
+    cmc = effective_cmc(card)
+    s += max(0.0, 2 - cmc) * 0.9
+    s -= max(0.0, cmc - 3) * 1.1
+    if FREE_RE.search(t):
+        s += 2.0 if roles - {"wincon"} else -1.0  # free is only good if the card does something relevant
+    if "tutor" in roles:
+        s += 1.5 if cmc <= 2 else 0.6
+    if "ramp" in roles and cmc <= 1:
+        s += 2.0
+    elif "ramp" in roles and cmc == 2:
+        s += 1.0
+    if FAST_MANA_RE.search(t) and "Sorcery" not in card.type_line:
+        s += 0.8
+    if ("counter" in roles or "removal" in roles) and cmc <= 2 and ("Instant" in card.type_line or "flash" in card.keywords):
+        s += 1.2
+    if re.search(r"spells your opponents cast cost|players can't|opponents can't (cast|search|draw)|each opponent can't", t):
+        s += 0.8  # stax / hate pieces
+    if "wipe" in roles:
+        s -= 1.0
+    if card.game_changer:
+        s += 2.0  # WotC's list of the most powerful cards: exactly what cEDH wants
+    return round(s, 2)

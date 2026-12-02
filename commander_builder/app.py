@@ -62,10 +62,16 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             if STATE.db is None and u.path != "/api/state":
                 return self._json({"error": "La base de cartas todavía se está cargando."}, 400)
-            if u.path == "/api/deckbox":
-                return self._json({"job": STATE.add_deckbox(b["url"])})
-            if u.path == "/api/deckbox/refresh":
-                return self._json({"job": STATE.refresh_deckbox(int(b["index"]))})
+            if u.path == "/api/link":
+                return self._json({"job": STATE.add_link(b["url"])})
+            if u.path == "/api/link/refresh":
+                return self._json({"job": STATE.refresh_link(int(b["index"]))})
+            if u.path == "/api/recommend":
+                return self._json({"job": STATE.recommend(int(b.get("bracket", 4)), bool(b.get("owned", True)))})
+            if u.path == "/api/archidekt/decks":
+                return self._json(STATE.archidekt_decks(b["url"]))
+            if u.path == "/api/archidekt/deck":
+                return self._json(STATE.archidekt_deck(str(b["id"])))
             if u.path == "/api/file":
                 return self._json(STATE.add_file(b["name"], b["content"]))
             if u.path == "/api/source/remove":

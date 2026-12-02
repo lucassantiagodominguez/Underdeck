@@ -8,6 +8,7 @@ const S = { bracket: 3, commander: null, partner: null, deck: null, analysis: nu
 const BRACKET_HELP = {
   3: "Hasta 3 Game Changers, sin destrucción masiva de tierras, sin combos infinitos de 2 cartas, máx. 1 turno extra y 3 tutores.",
   4: "Sin restricciones más allá de la banlist: todo lo más fuerte que tengas.",
+  5: "cEDH con tu colección: prioriza maná rápido, tutores, interacción barata y combos compactos. Menos tierras (27–30).",
 };
 
 async function api(path, body) {
@@ -47,9 +48,9 @@ async function refreshState() {
   const st = await api("/api/state");
   $("#colSummary").textContent = st.loading ? st.loading : `Colección: ${st.total.toLocaleString("es")} cartas · ${st.distinct.toLocaleString("es")} distintas`;
   $("#sources").innerHTML = st.sources.map((s, i) => `
-    <li><span>${s.type === "deckbox" ? "📦" : "📄"}</span><span class="name" title="${esc(s.url || s.path)}">${esc(s.name)}</span>
+    <li><span>${s.type === "deckbox" ? "📦" : s.type === "archidekt" ? "🗂" : "📄"}</span><span class="name" title="${esc(s.url || s.path)}">${esc(s.name)}</span>
       <span class="n">${(s.cards || 0).toLocaleString("es")}</span>
-      ${s.type === "deckbox" ? `<button class="icon-btn" title="Volver a leer de Deckbox" data-refresh="${i}">⟳</button>` : ""}
+      ${s.type !== "file" ? `<button class="icon-btn" title="Volver a leer" data-refresh="${i}">⟳</button>` : ""}
       <button class="icon-btn" title="Quitar" data-remove="${i}">✕</button></li>`).join("")
     || `<li class="muted small">Todavía no cargaste nada.</li>`;
   const ub = $("#unknownBox");
@@ -76,12 +77,12 @@ async function colJob(promise) {
 }
 $("#deckboxBtn").onclick = () => {
   const url = $("#deckboxUrl").value.trim();
-  if (!url) return toast("Pegá el link de tu colección de Deckbox", true);
-  colJob(api("/api/deckbox", { url })); $("#deckboxUrl").value = "";
+  if (!url) return toast("Pegá el link de tu colección de Deckbox o Archidekt", true);
+  colJob(api("/api/link", { url })); $("#deckboxUrl").value = "";
 };
 $("#sources").onclick = async (e) => {
   const r = e.target.dataset.refresh, d = e.target.dataset.remove;
-  if (r !== undefined) colJob(api("/api/deckbox/refresh", { index: +r }));
+  if (r !== undefined) colJob(api("/api/link/refresh", { index: +r }));
   if (d !== undefined) { await api("/api/source/remove", { index: +d }); refreshState(); }
 };
 $("#fileInput").onchange = async (e) => {
@@ -337,10 +338,80 @@ function renderAnalysis() {
   $("#dlAnalysis").onclick = () => download(`Análisis ${a.commanders[0].name.split(",")[0]}.md`, a.report);
 }
 
+/* ===================== commander recommendations ===================== */
+function setCommander(names) {
+  S.commander = names[0]; S.partner = names[1] || null;
+  $("#cmdInput").value = names[0];
+  $("#partnerInput").value = names[1] || "";
+  if (names[1]) $("#partnerBox").classList.remove("hidden");
+  const c = CARDS.get(names[0]);
+  $("#cmdPreview").innerHTML = c && c.image ? `<img src="${c.image}">` : "";
+}
+function recCard(r) {
+  r.commanders.forEach((c) => { if (!CARDS.has(c.name)) CARDS.set(c.name, { name: c.name, image: c.image }); });
+  r.key_cards.forEach((c) => { if (!CARDS.has(c.name)) CARDS.set(c.name, { name: c.name, image: c.image, underdog: c.underdog }); });
+  const m = r.meta;
+  const ROLE = { ramp: "ramp", interaction: "interacción", draw: "robo", wipe: "wipes", wincon: "wincons", protection: "protección", tutor: "tutores" };
+  return `<div class="rec">
+    <div class="imgs">${r.commanders.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}">`).join("")}</div>
+    <div>
+      <h4><span class="tier ${r.tier}">${r.tier}</span>${esc(r.name)} ${pips(r.identity)}</h4>
+      <div class="meta">Puntaje ${r.score.toFixed(0)} · calidad media ${r.quality} · ${r.on_plan} cartas en el plan · ${r.fast_mana} de maná rápido · ${r.tutors} tutores</div>
+      ${m ? `<div class="meta">🏆 Torneos (6 meses): ${m.entries} mazos, ${m.top_cuts} top cuts (${(100 * m.top_cuts / Math.max(1, m.entries)).toFixed(0)}%)</div>` : ""}
+      <div class="chips">${r.themes.slice(0, 4).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+      ${r.combos.length ? `<div class="meta">♾ ${esc(r.combos[0].cards.join(" + "))}</div>` : ""}
+      ${r.weak_roles.length ? `<div class="meta" style="color:var(--warn)">Te falta: ${r.weak_roles.map((x) => ROLE[x] || x).join(", ")}</div>` : ""}
+      <div class="keys">${r.key_cards.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}" title="${esc(c.name)}">`).join("")}</div>
+      <div class="actions"><button class="btn sm" data-build='${esc(JSON.stringify(r.commanders.map((c) => c.name)))}'>Armar este mazo</button></div>
+    </div></div>`;
+}
+$("#recBtn").onclick = async () => {
+  const btn = $("#recBtn"); btn.disabled = true;
+  try {
+    const { job } = await api("/api/recommend", { bracket: S.bracket, owned: true });
+    status("Evaluando comandantes…");
+    const r = await waitJob(job, status);
+    const provenTitle = r.bracket >= 5 ? "🏆 Probados en torneos" : "👑 Los más jugados";
+    const provenHelp = r.bracket >= 5 ? (r.meta_available ? "Comandantes con resultados reales en torneos cEDH (EDHTop16), ponderados por lo que podés armar con tu colección." : "No pude bajar datos de torneos; se ordenan solo por tu colección.")
+      : "Comandantes conocidos, ordenados por lo fuerte que te queda el mazo con tu colección.";
+    $("#recsView").innerHTML = `<div class="rec-cols">
+      <div><h3>${provenTitle}</h3><p class="muted small">${provenHelp}</p>${r.proven.map(recCard).join("") || '<p class="muted">Nada para mostrar.</p>'}</div>
+      <div><h3>⭐ Underdogs</h3><p class="muted small">${r.bracket >= 5 ? "Casi sin presencia en torneos, pero tu colección los hace fuertes." : "Comandantes poco jugados que con tus cartas quedan fuertes."}</p>${r.underdogs.map(recCard).join("") || '<p class="muted">Nada para mostrar.</p>'}</div>
+    </div>`;
+    $$("[data-build]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); setCommander(JSON.parse(b.dataset.build)); $("#buildBtn").click(); });
+  } catch (e) { toast(e.message, true); }
+  status(); btn.disabled = false;
+};
+
+/* ===================== Archidekt decks ===================== */
+async function loadFolder(url) {
+  const box = $("#deckPicker"); box.innerHTML = '<span class="muted small">Cargando mazos…</span>';
+  try {
+    const decks = await api("/api/archidekt/decks", { url });
+    box.innerHTML = decks.map((d) => `<div class="deck-pick" data-deck="${d.id}">${d.image ? `<img src="${d.image}" onerror="this.remove()">` : ""}
+      <div><div class="t">${esc(d.name)}</div><div class="f">${esc(d.folder || "")}</div></div></div>`).join("") || '<span class="muted small">No hay mazos de Commander ahí.</span>';
+  } catch (e) { box.innerHTML = ""; toast(e.message, true); }
+}
+$("#folderBtn").onclick = () => { const u = $("#folderUrl").value.trim(); if (u) loadFolder(u); };
+$("#deckPicker").onclick = async (e) => {
+  const d = e.target.closest("[data-deck]"); if (!d) return;
+  status("Bajando el mazo de Archidekt…");
+  try {
+    const deck = await api("/api/archidekt/deck", { id: d.dataset.deck });
+    $("#deckText").value = deck.text;
+    if (deck.commanders.length) setCommander(deck.commanders);
+    $("#analyzeBtn").click();
+  } catch (err) { toast(err.message, true); status(); }
+};
+
 /* ===================== boot ===================== */
 (async function boot() {
   for (;;) {
-    try { const st = await refreshState(); if (!st.loading) break; } catch {}
+    try {
+      const st = await refreshState();
+      if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
+      if (!st.loading) { if (st.archidekt_folder) loadFolder(st.archidekt_folder); break; }
+    } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }
 })();
