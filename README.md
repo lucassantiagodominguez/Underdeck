@@ -2,7 +2,9 @@
 
 *Tu colección, tus underdogs, tu mazo.*
 
-App de escritorio para armar y analizar mazos de Commander **con tu propia colección**, apuntando a Bracket 3, 4 o 5 (cEDH).
+App (web y escritorio) para armar y analizar mazos de Commander **con tu propia colección**, apuntando a Bracket 3, 4 o 5 (cEDH).
+
+📖 **Documentación completa:** [guía de uso](docs/GUIA.md) · [cómo funciona por dentro](docs/TECNICO.md)
 
 La idea central: elegir cartas por **lo que hacen** (texto Oracle, rol, sinergia con el comandante, eficiencia), no por cuánta gente las juega. Por eso aparecen *underdogs* (⭐): cartas con poca presencia en EDHREC que en ese mazo puntual rinden.
 
@@ -37,7 +39,7 @@ python -m commander_builder -c coleccion.csv -b 4 analyze mi_mazo.txt
 
 **https://lucassantiagodominguez.github.io/Underdeck/** — se abre desde cualquier celu o PC, sin instalar nada. El motor corre entero en tu navegador (Python vía Pyodide); la base de cartas de Scryfall, los combos de Commander Spellbook y los torneos de EDHTop16 se actualizan solos cada lunes.
 
-Diferencias con la app de escritorio: las páginas web no pueden leer links de Deckbox ni de Archidekt, así que la colección se carga subiendo el CSV exportado (queda guardada en ese navegador) y los mazos se analizan pegando la lista.
+Diferencias con la app de escritorio: las páginas web no pueden leer links de Deckbox ni de Archidekt por sí solas. La colección se carga subiendo o pegando el CSV (queda guardada en ese navegador) y los mazos se analizan pegando la lista. Con el [puente gratuito de Cloudflare](web_src/PUENTE.md) también lee los links.
 
 La primera carga baja unos 25 MB. Para tenerla como app: en Chrome, ⋮ → «Agregar a la pantalla principal».
 
@@ -63,13 +65,13 @@ En el análisis, «Explicar por qué la juego» guarda tu motivo para esa carta 
 | Plan del comandante | Detecta temas del comandante (tokens, sacrificio, +1/+1, landfall, castear criaturas, instants/sorceries, cementerio, artefactos, tribal, etc.) y si es *enabler* o *payoff*. |
 | Sinergia | Una carta suma si alimenta al comandante (enabler para un payoff) o si cobra lo que el comandante genera (payoff para un enabler). |
 | Eficiencia | Costo vs. efecto, velocidad instantánea, efectos repetibles, escala en multijugador, cartas multi-rol. |
-| Combos | Busca en Commander Spellbook todos los combos que existen entre tus cartas, incluso los oscuros. |
+| Combos | Busca en toda tu colección los ~125.000 combos de Commander Spellbook, incluso los oscuros, y los ordena: que ganen; comandante + 1 carta; 2 cartas; 3 cartas; baratos de armar. |
 | Cupos | Llena primero los mínimos de cada rol y después el resto por puntaje, con rendimientos decrecientes para no pasarse de un rol. |
 | Tierras | Cantidad según la curva y el ramp; prioriza duales que entran sin tapear y tierras con utilidad para el plan. Completa con básicas según los símbolos de maná. |
 
 ### Brackets
 
-- **Bracket 3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas, máx. 3 tutores.
+- **Bracket 3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas ni de turnos infinitos, máx. 3 tutores.
 - **Bracket 4**: solo la banlist.
 - **Bracket 5 (cEDH, acotado a tu colección)**: mismas reglas que 4, pero el puntaje premia maná rápido, tutores, interacción barata/gratis, Game Changers y combos compactos; 27–30 tierras y casi nada de 5+ de maná.
 
@@ -96,7 +98,12 @@ commander_builder/
   archidekt.py   leer colección, carpetas y mazos de Archidekt por link
   recommend.py   ranking de comandantes
   cedh_meta.py   datos de torneos (EDHTop16)
+  motives.py     interpreta tus motivos para jugar una carta
+  router.py      rutas /api/* (escritorio y web)
   api.py, app.py servidor local + ventana (pywebview)
   ui/            interfaz (HTML/CSS/JS)
   cli.py         línea de comandos
+web_src/         versión web (Pyodide en un worker) y puente de Cloudflare
+tools/           build_web.py (arma el sitio), fetch_combos.py
+docs/            GUIA.md y TECNICO.md
 ```

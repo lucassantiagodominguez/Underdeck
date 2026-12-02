@@ -1,0 +1,121 @@
+# Underdeck: guía de uso
+
+Underdeck arma y analiza mazos de Commander usando **tu colección**. Elige las cartas por lo que hacen (texto Oracle, rol en el mazo, sinergia con el comandante y eficiencia), no por cuánta gente las juega. Por eso aparecen *underdogs* (⭐): cartas poco populares que en ese mazo rinden.
+
+No usa IA paga ni servicios con costo. Todo el "razonamiento" son reglas escritas en el código.
+
+---
+
+## 1. Dónde se usa
+
+| Versión | Cómo se abre | Lee links de Deckbox/Archidekt |
+|---|---|---|
+| **Web** (celu o PC) | https://lucassantiagodominguez.github.io/Underdeck/ | Solo con el puente de Cloudflare (ver 7) |
+| **Escritorio** (Windows/Mac) | `iniciar_windows.bat` / `iniciar_mac.command` (necesita Python 3.10+) | Sí, directo |
+| **PC sirviendo al celu** | `iniciar_para_celu_windows.bat` / `iniciar_para_celu_mac.command`, abrir en el celu la dirección que muestra | Sí |
+| **Todo en Android** | Termux + `bash iniciar_android.sh` | Sí |
+
+La web corre el mismo motor que la app de escritorio, dentro del navegador. La primera vez baja unos 30 MB (motor, cartas, combos); después queda guardada. Tu colección queda guardada **solo en ese navegador**: no se sube a ningún servidor.
+
+Para tenerla como app en el celu: Chrome → ⋮ → «Agregar a la pantalla principal».
+
+---
+
+## 2. Cargar tu colección (☰ Colección)
+
+Podés combinar varias fuentes. Si una carta aparece en dos fuentes, se cuenta una sola vez (se toma la cantidad mayor).
+
+- **Link** de Deckbox (`deckbox.org/sets/…`) o de Archidekt (colección o carpeta). Lee todas las páginas; la primera vez tarda un par de minutos. ⟳ la vuelve a leer.
+- **Subir archivo**: CSV de Deckbox, Archidekt o Moxfield, o un TXT tipo `1 Sol Ring`. Acepta archivos sin extensión y con BOM (los que genera Excel).
+- **Pegar**: «…o pegá la lista / el contenido del CSV». Útil en el celu cuando el selector de archivos no deja elegir el CSV (por ejemplo, si Google Drive lo convirtió en Hoja de cálculo).
+
+---
+
+## 3. Elegir comandante y bracket
+
+- Buscá el comandante por nombre (por defecto muestra solo los que tenés). **Partner** es opcional.
+- **Bracket**:
+  - **3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas (el comandante cuenta como carta), sin combos de turnos infinitos, máx. 3 tutores.
+  - **4**: solo la banlist.
+  - **5 (cEDH con tu colección)**: mismas reglas que 4, pero premia maná rápido, tutores, interacción barata, combos compactos; 27–30 tierras.
+
+---
+
+## 4. Armar un mazo
+
+Tocá **Armar mazo**. Tarda unos segundos (en la web, ~10 s).
+
+Pestañas del resultado:
+
+- **Mazo**: arriba, los roles (cuántas cartas de cada uno contra el objetivo del bracket) y la curva de maná. Abajo, las 100 cartas con imagen, agrupadas por tipo. Tocá una carta para ver por qué entró (rol, sinergia, combo, underdog). Filtros por rol, ⭐ underdogs y Game Changers. *Copiar lista* (para Archidekt/Moxfield) y *Descargar reporte*.
+- **Combos**: los combos que metió, con la imagen de cada pieza, en qué zona tiene que estar, qué logra, qué necesitás antes, maná necesario y el paso a paso. Abajo, **«Otras líneas que podés armar con tu colección»**, agrupadas en *Comandante + 1 carta*, *2 cartas*, *3 cartas*, cada una diciendo qué tendrías que sumar al mazo.
+- **Mejoras**: cartas que **no** tenés y que más subirían el mazo.
+
+### Cómo elige los combos
+
+Busca en **toda** tu colección todos los combos conocidos de Commander Spellbook (≈125.000), incluso los oscuros. Después los ordena así:
+
+1. Los que **ganan la partida** (daño/pérdida de vida infinita, combate infinito, tokens con prisa infinitos, etc.) antes que los infinitos que no ganan solos.
+2. **Comandante + 1 carta**.
+3. **2 cartas** (y comandante + 2).
+4. **3 cartas**.
+5. Dentro de cada grupo: más barato de armar, sin requisitos raros, y que las piezas sean buenas por sí solas.
+
+Si el combo pide algo genérico además de las cartas con nombre (por ejemplo "una criatura con persist"), eso cuenta como una pieza más.
+
+Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si mete más de uno, prefiere líneas que **no compartan piezas**, para que un solo removal no corte todo.
+
+---
+
+## 5. Analizar un mazo
+
+Pestaña **Analizar un mazo**: pegá la lista (o, en escritorio / con puente, elegí un mazo de tu carpeta de Archidekt). Si no indicás comandante, lo detecta.
+
+Te muestra:
+
+- **Bracket estimado** y qué habría que sacar para cumplir 3 o 4.
+- **Fortalezas y debilidades**: roles por encima/debajo del objetivo, tierras, curva, cuántas cartas trabajan con el plan del comandante, y mensajes especiales para comandantes que ponen criaturas en juego gratis (Atla Palani) o que reviven un tipo (Admiral Brass).
+- **Combos en el mazo**, **combos a una carta que ya tenés**, y **«Los mejores combos de tu colección para este comandante»** (los que no están en el mazo, con qué sumar).
+- **Cartas más flojas** y por qué, con **cambios sugeridos** desde tu colección.
+- **Cartas protegidas**: nunca sugiere sacarlas, y dice por qué (comandante, pieza de combo, tutor que busca una pieza de combo, o tu motivo).
+
+### Tus motivos
+
+En las cartas que sugiere sacar (cambios sugeridos y cartas flojas) podés tocar **«Explicar por qué la juego»** y escribir tu razón. Underdeck:
+
+- La guarda (por comandante) y no vuelve a sugerir sacarla.
+- Si nombrás otra carta del mazo («combo con Protean Hulk»), protege las dos.
+- Si nombrás un rol («stax», «protege al comandante», «ramp»), la cuenta en ese rol.
+- Si por el texto la ve distinto, te lo dice («Ojo: por el texto yo la veo como X»).
+- Si en tu colección hay algo claramente mejor para ese mismo trabajo, te lo sugiere.
+- Si el motivo es tu mesa o gusto personal, manda tu criterio.
+
+Podés editar o deshacer el motivo cuando quieras.
+
+---
+
+## 6. Recomendar comandantes
+
+Pestaña **Comandantes**: rankea los comandantes que tenés (y parejas de partners) según lo bien que quedaría el mazo **con tu colección**, en el bracket elegido. Dos listas:
+
+- **Probados**: en Bracket 4/5 suma resultados reales de torneos cEDH (EDHTop16).
+- **⭐ Underdogs**: comandantes poco jugados que con tus cartas quedan fuertes.
+
+Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores combos.
+
+---
+
+## 7. Puente de Cloudflare (opcional, para la web)
+
+Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). El puente es un Worker **gratis** de Cloudflare que hace la consulta. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
+
+---
+
+## 8. Qué entiende de cada comandante
+
+- **Temas**: tokens, sacrificio, contadores +1/+1, instants/sorceries, castear criaturas, legendarias, cementerio, reanimación, artefactos, encantamientos, ganar vida, landfall, ETB/blink, voltron, ataque, robar, descarte, maná grande, stax, política. Distingue si el comandante **habilita** el tema o lo **cobra**, y suma sinergia a las cartas que le encajan.
+- **Tribal**: detecta los tipos que le importan (los suyos, "Pirates you control", "other Dogs", listas de tipos, "sacrifice a Goblin"…) y suma a esas criaturas, a changelings y a cartas de apoyo tribal ("choose a creature type").
+- **Comandantes que ponen criaturas en juego sin pagarlas** (Atla Palani, etc.): no castiga el costo de esas criaturas, premia las bombas y los haymakers, y castiga las criaturas chicas que son un mal golpe.
+- **Comandantes que reviven un tipo con P/T fijo** (Admiral Brass): valora las criaturas de ese tipo por sus efectos, no por su tamaño.
+- **Haymakers**: cartas que ganan o rompen la partida al resolverse (Craterhoof, Expropriate…). Valen su costo incluso en cEDH, hasta un punto.
+- **Reductores de costo** (convoke, delve, affinity, "cuesta {1} menos por cada…"): los cuenta como más baratos.

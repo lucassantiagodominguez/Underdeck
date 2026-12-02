@@ -1,0 +1,169 @@
+# Underdeck: documentación técnica
+
+Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, ver [GUIA.md](GUIA.md).
+
+## Principios (decisiones de Lucas)
+
+- Las cartas se eligen por **lo que hacen** (texto Oracle), **nunca por popularidad**. EDHREC se usa solo para marcar ⭐ underdogs (`edhrec_rank` > 3000).
+- **Costo cero**: nada de APIs pagas ni IA. Hosting en GitHub Pages (repo público), datos públicos (Scryfall, Commander Spellbook, EDHTop16).
+- El usuario elige el comandante. La app tiene que **entender al comandante** (temas, tribal, si pone criaturas gratis, etc.) de forma genérica, no comandante por comandante.
+- Combos: buscar en toda la colección; orden = ganan → comandante + 1 → 2 cartas → 3 cartas.
+- Paleta naranja (`--accent #ff8a3d` sobre carbón cálido). Textos de la interfaz en español rioplatense.
+
+---
+
+## Arquitectura
+
+```
+                ┌───────────── ui/ (HTML + CSS + JS, igual en todas las versiones)
+                │      api("/api/...")
+                ▼
+  escritorio:  app.py (ThreadingHTTPServer + pywebview)  ─┐
+  web:         bridge.js → worker.js (Pyodide)            ─┼─► router.route() ─► api.AppState ─► engine / recommend
+                                                          ─┘
+```
+
+- **Un solo motor en Python** (`commander_builder/`), solo biblioteca estándar. Corre igual en CPython (escritorio, Termux, CLI) y en Pyodide (navegador).
+- `router.route(state, method, path, body)` atiende todas las rutas `/api/*`. `app.py` lo llama desde HTTP; `worker.js` lo llama desde JavaScript.
+- `api.AppState` guarda el estado (base de cartas, colección, fuentes, trabajos en curso, motivos, ajustes) y serializa resultados a JSON.
+- Trabajos largos (armar, analizar, importar, recomendar) son *jobs*: `POST` devuelve `{job}` y la UI consulta `GET /api/job/<id>`. En escritorio corren en un hilo; en la web corren sincrónicos (el worker ya mantiene la página fluida).
+
+### Rutas de la API (`router.py`)
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/state` | estado: carga, fuentes, cantidad de cartas, proxy, IP de LAN |
+| GET | `/api/commanders?q=&owned=1` | búsqueda de comandantes |
+| GET | `/api/job/<id>` | progreso/resultado de un trabajo |
+| POST | `/api/link`, `/api/link/refresh` | importar/releer un link de Deckbox o Archidekt |
+| POST | `/api/file` | cargar un CSV/TXT (nombre + contenido) |
+| POST | `/api/source/remove` | quitar una fuente |
+| POST | `/api/build` | armar mazo (`commander`, `partner`, `bracket`) |
+| POST | `/api/analyze` | analizar (`deck`, `commander?`, `partner?`, `bracket`) |
+| POST | `/api/recommend` | ranking de comandantes |
+| POST | `/api/keep` | guardar/quitar un motivo para una carta |
+| POST | `/api/archidekt/decks`, `/api/archidekt/deck` | listar mazos de una carpeta / leer uno |
+| POST | `/api/proxy` | guardar la URL del puente de Cloudflare (web) |
+
+---
+
+## Módulos
+
+| Archivo | Responsabilidad |
+|---|---|
+| `carddb.py` | Base de cartas de Scryfall (bulk *oracle-cards*, se renueva cada 7 días en `~/.commander-builder/`). `Card`, `CardDB.get()` por nombre normalizado. `http_get()` (en la web va por el puente vía XHR sincrónico). Lista de tipos de criatura (`CREATURE_TYPES`) y palabras que no son tipos (`NOT_CREATURE_TYPES`). |
+| `collection.py` | Parseo de CSV (Deckbox, Archidekt, Moxfield) y listas `1 Carta`; quita BOM; `Collection` combina fuentes con la cantidad máxima. |
+| `deckbox.py`, `archidekt.py` | Leen colecciones/carpetas/mazos públicos por link (con caché en disco). |
+| `roles.py` | Todo lo que "entiende" una carta: roles, temas, poder, perfil del comandante, sinergia, tribal, haymakers, comandantes que ponen criaturas gratis, puntaje cEDH. |
+| `combos.py` | Commander Spellbook: índice offline de todos los combos (`load_offline`, `ensure_offline`) o API `find-my-combos` (límite 600 cartas). Clase `Combo`. |
+| `bracket.py` | Reglas de Brackets 3/4/5, `combo_allowed`, `check_deck`, `estimate`. |
+| `engine.py` | Modo A `build()`, modo B `analyze()`, `upgrades()`, puntaje de combos, explicaciones. |
+| `motives.py` | Interpreta el motivo que escribe el jugador (reglas, sin IA). |
+| `recommend.py` | Ranking de comandantes propios y parejas de partners. |
+| `cedh_meta.py` | Resultados de torneos de EDHTop16 (caché 7 días). |
+| `report.py` | Reportes Markdown (descarga y CLI). |
+| `api.py`, `router.py`, `app.py` | Estado, rutas, servidor de escritorio (`--celu`/`--lan` sirve en la red local, puerto 8765). |
+| `cli.py` | `python -m commander_builder -c coleccion.csv -b 4 build "Comandante"` / `analyze mazo.txt`. |
+| `ui/` | `index.html`, `app.js`, `style.css`, `manifest.json` (PWA), `icon.svg`. |
+| `web_src/` | `worker.js`, `bridge.js` (web), `cloudflare-worker.js` + `PUENTE.md` (puente). |
+| `tools/` | `build_web.py` (arma el sitio), `fetch_combos.py` (baja todos los combos). |
+
+---
+
+## Cómo puntúa una carta
+
+### 1. Roles (`roles.ROLE_PATTERNS`)
+Regex sobre el texto Oracle: `ramp`, `draw`, `removal`, `counter`, `wipe`, `tutor`, `stax`, `protection`, `recursion`, `wincon` (+ `land`). `removal`/`counter` se muestran juntos como **interacción**.
+
+### 2. Temas (`roles.THEMES`)
+Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.
+
+### 3. Perfil del comandante (`commander_profile`)
+- Temas del comandante (y partner): enabler = 1.0, payoff = 1.5.
+- **Tribal**: peso 2.0 para tipos que el texto "cuida" (propios mencionados, "X you control", "other X", listas de tipos, "sacrifice a X", etc.), 1.0 para tipos que solo crea como tokens. Maneja plurales irregulares.
+- **cheat** (`cheat_profile`): si el comandante pone criaturas en juego sin castearlas (biblioteca, mano o cementerio), con tipos, poder mínimo y si les fija P/T (Admiral Brass).
+
+### 4. Sinergia (`synergy`)
+- Carta enabler + comandante payoff: suma `payoff + 0.4·enabler`. Carta payoff + comandante enabler: `enabler + 0.6·payoff`.
+- Tribal: su tipo o changeling → peso del tipo; menciona el tipo → 1.8; apoyo tribal ("choose a creature type") → 1.5.
+
+### 5. Poder (`power_score`, 0–10)
+Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que escalan, "each opponent", robo múltiple, modos, multi‑rol, wincon, Game Changer suman; hosers de color y defensores restan. `effective_cmc` trata X como 2, alternativos gratis como 1 y convoke/delve/affinity como más baratos.
+
+### 6. Puntaje final (`Engine.score`)
+- Brackets 3/4: `poder + 1.3·sinergia + 0.6 (si tiene rol) + bonus`; en B4 stax +1.2.
+- Bracket 5: `cedh_power + 0.6·sinergia + 0.4 + bonus` (premia maná rápido, tutores baratos, interacción gratis; castiga lo caro salvo haymakers).
+- **bonus de cheat**: si el comandante la pone en juego, se le devuelve la penalidad por costo y se suma `bomb_score` (+1 si es haymaker; ×0.4 si es chica). Criaturas chicas sin rol en comandantes de biblioteca: −2 de sinergia (`cheat_dud`).
+
+---
+
+## Modo A: armar (`Engine.build`)
+
+1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.
+2. **Combos** (ver abajo): mete 1/2/3 líneas según bracket (B3/B4/B5).
+3. **Cupos por rol** (`TARGETS[bracket]`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra, tutores.
+4. **Relleno por puntaje**, con rendimientos decrecientes si un rol ya se pasó (+2 sobre el objetivo) y tope de cartas de 6+ (`MAX_TOP`). Las criaturas que el comandante pone gratis no cuentan para ese tope (tienen el suyo: 6 en B5, 18 en el resto) y una bomba mejor reemplaza a la peor.
+5. **Tierras**: base por bracket (37/36/30) menos 1 si la curva < 3, < 2.5, y si hay 12+ / 15+ ramp (mínimo 32, 27 en cEDH). Las bombas "gratis" no cuentan en la curva.
+6. **Base de maná** (`_manabase`): duales y fetches valen más en 2+ colores; las que entran tapeadas restan (más en B4/5); tierras con utilidad o sinergia suman. Completa con básicas según los símbolos de maná.
+7. **Mejoras**: cartas que no tenés que superan por +1 a las 15 más flojas.
+
+### Combos (`Engine.combo_value`, `combo_order`, `pick_alternatives`)
+- Busca en **toda** la colección con el índice offline (si no está cargado, cae a la API con las 600 mejores cartas).
+- Filtra: infinitos, permitidos por el bracket (`bracket.combo_allowed`: en B3 nada de infinitos de 2 cartas ni turnos infinitos), y que todas las piezas estén en tu colección/identidad.
+- **Orden** (`combo_order`): `(no gana, piezas a robar, no usa comandante, −valor)`. "Piezas a robar" = cartas que no son el comandante + requisitos genéricos de Spellbook (`requires`, por ejemplo "a creature with persist").
+- **Valor** (`combo_value`): `7·gana + 2·infinito − 4·(tamaño−2) − w·costo + 0.35·puntaje medio + 4·usa comandante − 0.8·tiene requisitos − 1.5·cada requisito genérico` (w = 0.45; 0.8 en cEDH). Costo = maná de las piezas que tienen que estar en campo + maná que pide la ejecución.
+- Segunda y tercera línea: penaliza compartir piezas con las ya elegidas (un removal no corta todo).
+- **Alternativas**: hasta 6 líneas cortas (≤ 2 piezas) y 4 de 3+, "distintas" (no la misma base con una pieza cambiada). Se muestran agrupadas por `Combo.group`.
+- `Combo.wins` = produce ganar, que pierdan, daño/pérdida de vida infinita, combate infinito, turnos infinitos, mill infinito, tokens con prisa infinitos o criaturas infinitamente grandes.
+
+---
+
+## Modo B: analizar (`Engine.analyze`)
+
+1. Resuelve nombres, detecta comandante(s) si no se indican.
+2. Puntúa el mazo y los candidatos de la colección.
+3. Interpreta tus motivos (`motives.interpret`) y suma los roles que declares.
+4. Roles, tierras, curva, cartas en plan, combos (incluidos, a una carta, y **los mejores de la colección**), bracket estimado, violaciones de B3/B4.
+5. **Protegidas** (no se sugiere sacarlas): comandantes, cartas con motivo, cartas que tu motivo nombra, piezas de combo, piezas de líneas casi completas, tutores restringidos que encuentran una pieza de combo (`tutor_finds`).
+6. Las 10 más flojas no protegidas, con `why_weak`, y un **cambio sugerido** desde la colección si hay algo ≥ 1.5 mejor que haga el mismo trabajo.
+
+### Motivos (`motives.py`)
+Diccionarios de palabras por rol (español e inglés) y regex de combo/meta/gusto/presupuesto. Devuelve `{roles, linked, reply, kind}` con `kind` ∈ `discusión`, `acuerdo`, `anotado`. Se guardan en `settings.json` por combinación de comandantes.
+
+---
+
+## Recomendar comandantes (`recommend.py`)
+Para cada comandante propio (y las 10 mejores parejas de partners + parejas que ganan torneos): calidad media de las 62 mejores cartas, cobertura de roles, cartas en plan, poder del comandante, maná rápido, tutores, combos (de las 590 mejores) y, en B4/5, fuerza en torneos (EDHTop16). Cada métrica se pasa a percentil entre tus comandantes y se pondera según `WEIGHTS[bracket]`. Underdog = sin presencia en torneos (B5) o rank EDHREC > 2000.
+
+---
+
+## Versión web
+
+- **Build** (`tools/build_web.py OUT`): base de Scryfall reducida (`data/cards.jsonl.gz`), todos los combos (`data/combos.json.gz`, una línea por combo con `c` cartas, `z` zonas, `cmd`, `t` requisitos, `p` resultados, `d` pasos, `m` maná, `mv`, `pre`, `b`, `id`), torneos (`data/edhtop16.json`), el motor zipeado (`py.zip`), Pyodide 0.26.4 (copiado del paquete npm, no de un CDN), la UI con pantalla de carga y `?v=timestamp` para que los celulares no usen archivos viejos.
+- **Runtime** (`worker.js`): carga Pyodide, monta IDBFS en `/data` (colección, motivos y ajustes persisten en el navegador), baja los datos con progreso, carga combos offline (~150 MB de RAM en CPython; los textos largos quedan en bytes hasta mostrarse) y expone `handle()` → `router.route()`. Después de cada POST sincroniza IDBFS.
+- **Puente** (`web_src/cloudflare-worker.js`): proxy `?url=` solo hacia deckbox.org, archidekt.com, backend.commanderspellbook.com y edhtop16.com, y solo para el origen de la web. Se guarda con `/api/proxy`.
+- **CORS** (por qué hace falta el puente): Scryfall permite cualquier origen; Archidekt solo localhost:3000; Spellbook solo su sitio; Deckbox y EDHTop16 no mandan cabeceras.
+
+### Publicación
+- `.github/workflows/pages.yml`: en cada push a `main`, cada lunes 09:17 UTC (datos frescos) y a mano (*workflow_dispatch*). Python 3.12 + Node 20 → `build_web.py _site` → GitHub Pages.
+- A veces un push no dispara el workflow: en ese caso, Actions → «Publicar web» → *Run workflow*.
+- La dirección lleva **U mayúscula**: `/Underdeck/`.
+
+### Escritorio y combos
+Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.gz` del sitio (renovado cada semana) y lo usa como índice offline. Mientras tanto, o si no hay internet, usa la API de Spellbook (600 cartas).
+
+---
+
+## Desarrollo
+
+- Correr local: `python -m commander_builder` (agregá `--celu` para servir en la Wi‑Fi; o usá los `iniciar_*`). Variables útiles: `COMMANDER_BUILDER_CACHE` (carpeta de caché), `UNDERDECK_CARDS` (archivo de cartas a usar).
+- Tests: `python -m pytest -q` (parseo de CSV, BOM, archivos sin extensión, etc.).
+- Probar la web local: `python tools/build_web.py /tmp/web --cards … --combos … --edhtop16 … --pyodide …` y servir esa carpeta con `python -m http.server`.
+- Agregar entendimiento de cartas: casi todo está en regex de `roles.py` (roles, temas, tribal, cheat, haymakers). Preferir reglas generales a casos por nombre.
+- Paquete de escritorio: `git archive --format=zip --prefix=underdeck/ -o underdeck.zip HEAD`.
+
+## Limitaciones conocidas
+- La lectura de cartas es por regex: puede equivocarse con textos raros; los motivos del jugador sirven para corregirla.
+- `mana_value_needed` y las zonas vienen de Spellbook; el costo de armar un combo es una aproximación.
+- La web necesita ~400 MB de RAM libres (celulares muy viejos pueden fallar).
+- Los links de colección en la web requieren el puente de Cloudflare.
