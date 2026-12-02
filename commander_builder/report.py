@@ -102,10 +102,17 @@ def analysis_report(a: dict) -> str:
         L += [f"- Agregá {', '.join(c.missing)}: {c.short()}" for c in a["almost"]]
     if a["swaps"]:
         L.append("\n## Cambios sugeridos desde tu colección")
-        for weak, cand in a["swaps"]:
+        for weak, cand, why, better in a["swaps"]:
             star = " ⭐" if cand.underdog else ""
-            L.append(f"- Sacá **{weak.card.name}** ({weak.score:.1f}) → poné **{cand.card.name}**{star} ({cand.score:.1f}; {J(cand.reasons)})")
-    L.append("\n## Cartas más flojas")
-    for p in sorted((p for p in a["picks"] if not p.card.is_land), key=lambda p: p.score)[:10]:
-        L.append(f"- {p.card.name} ({p.score:.1f}) — {J(p.reasons) or 'sin rol ni sinergia detectada'}")
+            L.append(f"- Sacá **{weak.card.name}** → poné **{cand.card.name}**{star}")
+            L.append(f"  - Por qué sacarla: {' '.join(why)}")
+            if better:
+                L.append(f"  - Por qué la otra: {' '.join(better)}")
+    L.append("\n## Cartas más flojas (y por qué)")
+    for p, why in a["weakest"]:
+        L.append(f"- {p.card.name}: {' '.join(why)}")
+    if a["protected"]:
+        L.append("\n## Cartas que no toco")
+        for n, why in sorted(a["protected"].items()):
+            L.append(f"- {n}: {why}")
     return "\n".join(L)

@@ -302,7 +302,6 @@ function renderAnalysis() {
   const a = S.analysis; const v = $("#analysisView");
   a.commanders.forEach((c) => CARDS.set(c.name, c));
   const viol = Object.entries(a.violations).filter(([, l]) => l.length);
-  const weakest = a.cards.filter((c) => c.group !== "Tierras").sort((x, y) => x.score - y.score).slice(0, 10);
   v.innerHTML = `
     <div class="deck-head" style="margin-top:20px">
       <div class="cmd">${a.commanders.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}">`).join("")}</div>
@@ -323,18 +322,30 @@ function renderAnalysis() {
       <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
       <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
     </div>
-    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3>${a.swaps.map((s) => {
+    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna la jugás a propósito, tocá «La juego a propósito» y no la vuelvo a sugerir para este comandante.</p>${a.swaps.map((s) => {
       CARDS.set(s.out.name, s.out); CARDS.set(s.in.name, s.in);
       return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
-        <div><b>Sacá ${esc(s.out.name)}</b> <span class="muted">(${s.out.score.toFixed(1)})</span><br>
-        <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""} <span class="muted">(${s.in.score.toFixed(1)})</span><br>
-        <span class="small muted">${esc(s.in.reasons.join(" · "))}</span></div></div>`;
+        <div><b>Sacá ${esc(s.out.name)}</b><ul class="why">${s.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+        <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+        <button class="btn sm" data-keep="${esc(s.out.name)}">La juego a propósito</button></div></div>`;
     }).join("")}` : ""}
+    ${a.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${a.weakest.map((c) => {
+      CARDS.set(c.name, c);
+      return `<div class="weak"><div data-card="${esc(c.name)}"><img src="${c.image}" loading="lazy"></div><div><b>${esc(c.name)}</b>
+        <ul class="why">${c.why_weak.map((w) => `<li>${esc(w)}</li>`).join("")}</ul><button class="btn sm" data-keep="${esc(c.name)}">La juego a propósito</button></div></div>`;
+    }).join("")}</div>` : ""}
+    ${a.protected.length ? `<details class="box" style="margin:14px 0"><summary style="color:var(--text)">Cartas que no toco (${a.protected.length})</summary>
+      <ul class="why">${a.protected.map((p) => `<li><b>${esc(p.name)}</b>: ${esc(p.why)} ${p.why.startsWith("marcaste") ? `<button class="link" data-keep="${esc(p.name)}">deshacer</button>` : ""}</li>`).join("")}</ul></details>` : ""}
     <h3>Combos</h3><div id="anCombos"></div>
-    <h3>Las 10 cartas más flojas del mazo</h3><div class="grid">${weakest.map((c) => tile(c)).join("")}</div>
     <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
   renderCombos(a.combos, a.almost, $("#anCombos"));
+  $$("[data-keep]", v).forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    await api("/api/keep", { commanders: a.commanders.map((c) => c.name), card: b.dataset.keep });
+    toast(`Listo: «${b.dataset.keep}» queda marcada. Vuelvo a analizar…`);
+    $("#analyzeBtn").click();
+  });
   $("#dlAnalysis").onclick = () => download(`Análisis ${a.commanders[0].name.split(",")[0]}.md`, a.report);
 }
 

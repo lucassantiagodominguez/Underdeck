@@ -173,3 +173,10 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .deck-pick:hover { border-color: var(--accent2); }
 .deck-pick img { width: 64px; height: 46px; object-fit: cover; border-radius: 5px; }
 .deck-pick .t { font-size: 12px; } .deck-pick .f { font-size: 11px; color: var(--muted); }
+
+.why { margin: 4px 0 8px; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+.why li { margin: 2px 0; } .why.good { color: #bfe8cb; }
+.weak-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; }
+.weak { display: grid; grid-template-columns: 90px 1fr; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.weak img { width: 100%; border-radius: 6px; cursor: pointer; }
+.swap { grid-template-columns: 110px 30px 110px 1fr; align-items: start; }

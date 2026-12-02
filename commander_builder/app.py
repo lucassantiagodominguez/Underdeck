@@ -68,6 +68,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"job": STATE.refresh_link(int(b["index"]))})
             if u.path == "/api/recommend":
                 return self._json({"job": STATE.recommend(int(b.get("bracket", 4)), bool(b.get("owned", True)))})
+            if u.path == "/api/keep":
+                return self._json(STATE.toggle_keep(b["commanders"], b["card"]))
             if u.path == "/api/archidekt/decks":
                 return self._json(STATE.archidekt_decks(b["url"]))
             if u.path == "/api/archidekt/deck":

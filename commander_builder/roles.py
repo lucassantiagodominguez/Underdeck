@@ -19,6 +19,7 @@ ROLE_PATTERNS = {
         R(r"\{t\}(, [^:]*)?: add (\{[wubrgc]\}|one mana|two mana|three mana|mana|\{c\}\{c\}|an amount)"),
         R(r"search your library for (up to (two|three|x) |an? )?(basic )?(land|forest|plains|island|swamp|mountain)[^.]*?onto the battlefield"),
         R(r"you may play (an|two) additional lands?"),
+        R(r"untap all (permanents|lands|artifacts) you control during each other player's untap step"),
         R(r"put (a|up to (one|two)) (basic )?land cards? from your hand onto the battlefield"),
         R(r"create (a|two|three) treasure tokens?"),
         R(r"spells you cast cost \{[12]\} less"),
@@ -32,6 +33,7 @@ ROLE_PATTERNS = {
         R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
         R(r"look at the top (\w+) cards of your library\. put (two|three|\w+) of them into your hand"),
         R(r"\{[^}]*\}[^:]*: draw a card"),
+        R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
     ],
     "removal": [
         R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
@@ -53,7 +55,19 @@ ROLE_PATTERNS = {
         R(r"each creature (gets|deals damage)"),
         R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
     ],
-    "tutor": [R(r"search your library for (a|an|up to (one|two)) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*card")],
+    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?")],
+    "stax": [
+        R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
+        R(r"(creatures|permanents|artifacts) (your opponents control )?(lose all abilities|have no abilities)"),
+        R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|spells cost \{[12]\} more"),
+        R(r"(players|opponents|each opponent|your opponents) can't (cast|search|draw|activate|play|gain)"),
+        R(r"can't cast more than one spell|each player can't cast more than"),
+        R(r"if an opponent would (search|draw|gain)|while (an opponent is|they're) searching|you control your opponents while"),
+        R(r"(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),
+        R(r"whenever an opponent casts [^.]*(\.[^.]*)?(copy that spell|you may cast a copy|counter that spell)"),
+        R(r"(enter|enters) the battlefield tapped\.?\s*$|creatures your opponents control enter tapped|artifacts and creatures enter tapped|nonland permanents enter tapped"),
+        R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
+    ],
     "protection": [
         R(r"(creatures|permanents|other creatures) you control (gain|have) (hexproof|indestructible|shroud|protection)"),
         R(r"phase out"),
@@ -62,7 +76,7 @@ ROLE_PATTERNS = {
     ],
     "recursion": [
         R(r"return (target|up to \w+ target|a|all) [^.]*cards? from your graveyard to (your hand|the battlefield)"),
-        R(r"from your graveyard (to|onto) the battlefield"),
+        R(r"from (your|a) graveyard (to|onto) the battlefield"),
         R(r"you may (cast|play) [^.]* from your graveyard"),
     ],
     "wincon": [
@@ -274,7 +288,7 @@ THEME_LABEL = {
     "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
-    "protection": "protección", "tutor": "tutor", "recursion": "recursión",
+    "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
 }
 
 
@@ -323,8 +337,8 @@ def cedh_power(card: Card) -> float:
         s += 0.8
     if ("counter" in roles or "removal" in roles) and cmc <= 2 and ("Instant" in card.type_line or "flash" in card.keywords):
         s += 1.2
-    if re.search(r"spells your opponents cast cost|players can't|opponents can't (cast|search|draw)|each opponent can't", t):
-        s += 0.8  # stax / hate pieces
+    if "stax" in roles:
+        s += 1.8  # stax / hate pieces are core in cEDH
     if "wipe" in roles:
         s -= 1.0
     if card.game_changer:

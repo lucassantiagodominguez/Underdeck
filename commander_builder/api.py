@@ -233,10 +233,30 @@ class AppState:
             return serialize_build(res)
         return self.start_job(job)
 
+    def keep_key(self, commanders: list[str]) -> str:
+        return " + ".join(sorted(commanders))
+
+    def toggle_keep(self, commanders: list[str], card: str) -> list[str]:
+        k = self.keep_key(commanders)
+        keep = set(self.extra.setdefault("keep", {}).get(k, []))
+        keep ^= {card}
+        self.extra["keep"][k] = sorted(keep)
+        self.save()
+        return self.extra["keep"][k]
+
     def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int) -> str:
         def job(log):
             deck = parse_text(deck_text)
-            a = Engine(self.db, self.col, log=log).analyze(deck, commander or None, bracket, partner)
+            eng = Engine(self.db, self.col, log=log)
+            names_in_deck = {(self.db.get(n).name if self.db.get(n) else n) for n in deck}
+            commander_, partner_ = commander, partner
+            if commander_ and self.db.get(commander_) and self.db.get(commander_).name not in names_in_deck:
+                commander_ = partner_ = None  # the sidebar commander isn't in this list: detect it from the list
+            if not commander_:
+                found = eng.detect_commanders(list(deck))
+                commander_, partner_ = (found + [None, None])[:2]
+            keep = set(self.extra.get("keep", {}).get(self.keep_key([n for n in (commander_, partner_) if n]), []))
+            a = eng.analyze(deck, commander_, bracket, partner_, keep=keep)
             return serialize_analysis(a)
         return self.start_job(job)
 
@@ -301,7 +321,9 @@ def serialize_analysis(a: dict) -> dict:
         "unknown": a["unknown"], "illegal": a["illegal"],
         "combos": [combo_json(c, db) for c in a["combos"]],
         "almost": [combo_json(c, db) for c in a["almost"]],
-        "swaps": [{"out": pick_json(w), "in": pick_json(c)} for w, c in a["swaps"]],
+        "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better} for w, c, why, better in a["swaps"]],
+        "weakest": [dict(pick_json(p), why_weak=why) for p, why in a["weakest"]],
+        "protected": [{"name": n, "why": w} for n, w in sorted(a["protected"].items())],
         "cards": [pick_json(p) for p in a["picks"]],
         "report": analysis_report(a),
     }

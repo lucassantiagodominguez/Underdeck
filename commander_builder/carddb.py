@@ -113,9 +113,10 @@ class CardDB:
     def __init__(self, cards: list[Card]):
         self.cards = cards
         self.by_key: dict[str, Card] = {}
-        for c in cards:
+        for c in cards:  # exact names first…
             self.by_key.setdefault(normalize(c.name), c)
-            if "//" in c.name:  # allow lookup by front face name ("Fable of the Mirror-Breaker")
+        for c in cards:  # …then face names ("Fable of the Mirror-Breaker"), never stealing a real card's name
+            if "//" in c.name:
                 for part in c.name.split("//"):
                     self.by_key.setdefault(normalize(part), c)
 

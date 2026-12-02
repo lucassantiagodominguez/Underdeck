@@ -9,7 +9,7 @@ from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos
-from .roles import cedh_power, commander_profile, label, synergy, tag_card
+from .roles import cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -90,6 +90,8 @@ class Engine:
             total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0)
         else:
             total = card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
+            if self.bracket >= 4 and "stax" in roles:
+                total += 1.2
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
 
     def _commanders(self, name: str, partner: str | None):
@@ -349,7 +351,25 @@ class Engine:
         return out[:limit]
 
     # ------------------------------------------------------------------ MODE B
-    def analyze(self, deck: Counter, commander: str | None = None, bracket: int = 3, partner: str | None = None) -> dict:
+    def detect_commanders(self, names: list[str]) -> list[str]:
+        """Guess the commander(s): the legal commander (or partner pair) whose identity covers most of the deck."""
+        cards = [self.db.get(n) for n in names]
+        cards = [c for c in cards if c]
+        nonland = [c for c in cards if not c.is_land]
+        cands = [c for c in cards if c.can_be_commander() and c.legal]
+        options = [(c,) for c in cands]
+        partners = [c for c in cands if "Partner" in c.keywords or "Choose a Background" in c.oracle_text or "Background" in c.type_line]
+        options += [(a, b) for i, a in enumerate(partners) for b in partners[i + 1:]]
+        def fit(opt):
+            ident = frozenset().union(*(c.color_identity for c in opt))
+            covered = sum(c.color_identity <= ident for c in nonland)
+            return (covered, -len(ident), len(opt))
+        best = max(options, key=fit, default=None)
+        return [c.name for c in best] if best else []
+
+    def analyze(self, deck: Counter, commander: str | None = None, bracket: int = 3, partner: str | None = None,
+                keep: set | None = None) -> dict:
+        keep = set(keep or ())
         self.bracket = bracket
         names = [n for n in deck]
         resolved = {}
@@ -358,9 +378,10 @@ class Engine:
             c = self.db.get(n)
             (resolved.__setitem__(c.name, deck[n]) if c else unknown.append(n))
         if commander is None:
-            commander = next((n for n in resolved if self.db.get(n).can_be_commander()), None)
-            if commander is None:
+            found = self.detect_commanders(list(resolved))
+            if not found:
                 raise ValueError("Indicá cuál es el comandante.")
+            commander, partner = found[0], (found[1] if len(found) > 1 else partner)
         cmds, identity = self._commanders(commander, partner)
         profile = commander_profile(*cmds)
         cmd_names = {c.name for c in cmds}
@@ -375,10 +396,11 @@ class Engine:
         avg = sum(p.card.cmc for p in nonland) / max(1, len(nonland))
         illegal = [p.card.name for p in picks if not p.card.color_identity <= identity or not p.card.legal]
 
-        combos, almost = [], []
+        combos, almost, almost_all = [], [], []
         try:
             r = find_combos([p.card.name for p in picks], list(cmd_names))
             combos = r["included"]
+            almost_all = r["almost"]
             owned_almost = [c for c in r["almost"] if self.col and all(self.col.owns(m) for m in c.missing)
                             and br.combo_allowed(c, bracket)]
             almost = owned_almost[:10]
@@ -396,7 +418,7 @@ class Engine:
                 strengths.append(f"{ROLE_LABEL[r]}: {n} (recomendado {t})")
             elif n < t - 1:
                 weaknesses.append(f"{ROLE_LABEL[r]}: {n} (recomendado {t})")
-        rec_lands = 36 - (avg < 3) - (avg < 2.5)
+        rec_lands = max(MIN_LANDS[bracket], BASE_LANDS[bracket] - (avg < 3) - (avg < 2.5))
         if lands < rec_lands - 2:
             weaknesses.append(f"Pocas tierras: {lands} para una curva promedio de {avg:.2f} (recomendado ~{rec_lands})")
         elif lands > rec_lands + 2:
@@ -409,26 +431,45 @@ class Engine:
         if combos:
             strengths.append(f"{len(combos)} combo(s) en el mazo")
 
-        # weakest cards and replacements from the collection
+        # cards we never suggest cutting, and why
+        protected: dict[str, str] = {n: "es tu comandante" for n in cmd_names}
+        for n in keep:
+            protected[n] = "marcaste que la jugás a propósito"
+        for c in combos:
+            for n in c.cards:
+                protected.setdefault(n, "es pieza de un combo del mazo: " + " + ".join(c.cards))
+        in_deck = set(resolved)
+        for c in almost_all:
+            present = [n for n in c.cards if n in in_deck]
+            if len(present) >= 2:
+                for n in present:
+                    protected.setdefault(n, "parece parte de una línea de combo (" + " + ".join(c.cards) + ")")
+        avg_score = sum(p.score for p in nonland) / max(1, len(nonland))
+        weak_list = []
+        for p in sorted((p for p in nonland if p.card.name not in protected), key=lambda p: p.score)[:10]:
+            weak_list.append((p, self.why_weak(p, profile, avg_score)))
+
+        # replacements from the collection
         swaps = []
         if self.col:
-            in_deck = set(resolved)
             gc_now = sum(c.game_changer for c in deck_cards)
             cands = [self.score(c, profile) for c in self.col.cards()
                      if c and c.name not in in_deck and not c.is_land and self._allowed(c, identity, bracket)]
             cands.sort(key=lambda p: -p.score)
             used = set()
-            combo_pieces = {n for c in combos for n in c.cards}
-            for weak in sorted((p for p in nonland if p.card.name not in combo_pieces), key=lambda p: p.score)[:12]:
-                wr = roles_of(weak.card) - {"wincon"}
+            for weak, why in weak_list:
+                wr = roles_of(weak.card) - {"wincon", "land"}
                 for cand in cands:
-                    if cand.card.name in used or cand.score < weak.score + 0.8:
+                    if cand.card.name in used or cand.score < weak.score + 1.5:
                         continue
                     if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
                         continue
-                    if wr and not (wr & roles_of(cand.card)):
+                    cr = roles_of(cand.card)
+                    if wr and not (wr & cr):
                         continue
-                    swaps.append((weak, cand))
+                    if not wr and not (set(cand.reasons) & set(weak.reasons)) and cand.synergy <= 0:
+                        continue  # don't swap a card we don't understand for something unrelated
+                    swaps.append((weak, cand, why, self.why_better(weak, cand)))
                     used.add(cand.card.name)
                     break
 
@@ -438,4 +479,44 @@ class Engine:
             "role_counts": role_counts, "targets": targets, "profile": profile,
             "combos": combos, "almost": almost, "bracket_estimate": est, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps,
+            "weakest": weak_list, "protected": protected, "bracket": bracket,
         }
+
+    # ------------------------------------------------------------- explanations
+    def why_weak(self, p: Pick, profile: dict, avg_score: float) -> list[str]:
+        c, b = p.card, self.bracket
+        roles = roles_of(c) - {"land", "removal", "counter"}
+        out = []
+        if not roles - {"wincon"}:
+            out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…).")
+        if p.synergy <= 0 and profile["themes"] and (b < 5 or not roles - {"wincon"}):
+            out.append("No encaja con el plan que detecté para el comandante (" + ", ".join(label(t) for t in profile["themes"]) + ").")
+        cmc = effective_cmc(c, c.tags["roles"])
+        if b >= 5 and cmc >= 4:
+            out.append(f"Cuesta {cmc:g}: en cEDH algo de 4 o más tiene que ganar la partida o cambiarla.")
+        elif cmc >= 6:
+            out.append(f"Cuesta {cmc:g}, bastante para lo que hace.")
+        if b >= 4 and roles & {"interaction"} and "Instant" not in c.type_line and "flash" not in c.keywords:
+            out.append("Es interacción a velocidad de conjuro.")
+        if b >= 5 and "wipe" in roles:
+            out.append("Los board wipes rinden poco en cEDH.")
+        if re.search(r"target (blue|black|red|green|white) |if (it's|it is|that spell is) (blue|black|red|green|white)", c.text):
+            out.append("Es interacción que solo sirve contra un color.")
+        out.append(f"Puntaje {p.score:.1f} contra un promedio de {avg_score:.1f} en tu mazo.")
+        return out
+
+    def why_better(self, weak: Pick, cand: Pick) -> list[str]:
+        out = []
+        shared = (roles_of(weak.card) & roles_of(cand.card)) - {"land", "removal", "counter"}
+        if shared:
+            out.append("Cumple el mismo rol (" + ", ".join(label(r) for r in sorted(shared)) + ").")
+        dc = effective_cmc(weak.card, weak.card.tags["roles"]) - effective_cmc(cand.card, cand.card.tags["roles"])
+        if dc >= 1:
+            out.append(f"Cuesta {dc:g} menos.")
+        if "Instant" in cand.card.type_line and "Instant" not in weak.card.type_line:
+            out.append("Es instantánea.")
+        if cand.synergy > weak.synergy:
+            out.append("Trabaja mejor con tu comandante.")
+        if cand.underdog:
+            out.append("⭐ Es un underdog: poco jugada en general.")
+        return out

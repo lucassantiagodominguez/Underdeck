@@ -112,6 +112,7 @@ def fetch_deck(url_or_id: str) -> dict:
         cards[name] += int(c.get("quantity") or 1)
         if "Commander" in cats:
             commanders.append(name)
-    text = "\n".join(f"{q} {n}" for n, q in cards.items())
+    order = commanders + [n for n in cards if n not in commanders]
+    text = "\n".join(f"{cards[n]} {n}" for n in order)
     return {"id": str(did), "name": d.get("name", ""), "commanders": commanders, "cards": cards, "text": text,
             "url": f"https://archidekt.com/decks/{did}"}
