@@ -5,11 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Underdeck</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#12131a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <header class="topbar">
+  <button id="menuBtn" class="btn sm menu-btn" aria-label="Colección y comandante">☰ Colección</button>
   <div class="brand"><span class="logo">⚔</span> Underdeck</div>
-  <div id="colSummary" class="muted">Cargando…</div>
+  <div class="top-right"><span id="lanUrl" class="muted small"></span> <span id="colSummary" class="muted">Cargando…</span></div>
 </header>
 
 <div class="layout">

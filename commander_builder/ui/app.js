@@ -47,6 +47,7 @@ function manaCost(cost) {
 async function refreshState() {
   const st = await api("/api/state");
   $("#colSummary").textContent = st.loading ? st.loading : `Colección: ${st.total.toLocaleString("es")} cartas · ${st.distinct.toLocaleString("es")} distintas`;
+  $("#lanUrl").textContent = st.lan_url && location.hostname === "127.0.0.1" ? `En el celu: ${st.lan_url}` : "";
   $("#sources").innerHTML = st.sources.map((s, i) => `
     <li><span>${s.type === "deckbox" ? "📦" : s.type === "archidekt" ? "🗂" : "📄"}</span><span class="name" title="${esc(s.url || s.path)}">${esc(s.name)}</span>
       <span class="n">${(s.cards || 0).toLocaleString("es")}</span>
@@ -150,7 +151,15 @@ function tile(c, extra = "") {
     ${c.score != null && c.group !== "Tierras" ? `<span class="score" title="Puntaje">${c.score.toFixed(1)}</span>` : ""}
     <div class="cap">${esc((c.reasons || []).join(" · ") || c.name)}</div>${extra}</div>`;
 }
+const TOUCH = matchMedia("(hover: none)").matches;
+$("#menuBtn").onclick = () => document.body.classList.toggle("sidebar-open");
+document.addEventListener("click", (e) => {  // on phones, close the drawer after picking something in it
+  if (!document.body.classList.contains("sidebar-open")) return;
+  if (e.target.closest("#menuBtn")) return;
+  if (!e.target.closest(".sidebar") || e.target.closest("#buildBtn, .cmd-result, [data-cmd]")) document.body.classList.remove("sidebar-open");
+});
 document.addEventListener("mouseover", (e) => {
+  if (TOUCH) return;
   const t = e.target.closest("[data-card]"); const pv = $("#preview");
   if (!t) return pv.classList.add("hidden");
   const c = CARDS.get(t.dataset.card); if (!c || !c.image) return;
@@ -322,29 +331,49 @@ function renderAnalysis() {
       <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
       <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
     </div>
-    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna la jugás a propósito, tocá «La juego a propósito» y no la vuelvo a sugerir para este comandante.</p>${a.swaps.map((s) => {
+    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna está ahí por algo, tocá «Explicar por qué la juego», escribí tu motivo y no la vuelvo a sugerir para este comandante. Tu explicación queda guardada.</p>${a.swaps.map((s) => {
       CARDS.set(s.out.name, s.out); CARDS.set(s.in.name, s.in);
       return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
         <div><b>Sacá ${esc(s.out.name)}</b><ul class="why">${s.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
-        <button class="btn sm" data-keep="${esc(s.out.name)}">La juego a propósito</button></div></div>`;
+        <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
     }).join("")}` : ""}
     ${a.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${a.weakest.map((c) => {
       CARDS.set(c.name, c);
       return `<div class="weak"><div data-card="${esc(c.name)}"><img src="${c.image}" loading="lazy"></div><div><b>${esc(c.name)}</b>
-        <ul class="why">${c.why_weak.map((w) => `<li>${esc(w)}</li>`).join("")}</ul><button class="btn sm" data-keep="${esc(c.name)}">La juego a propósito</button></div></div>`;
+        <ul class="why">${c.why_weak.map((w) => `<li>${esc(w)}</li>`).join("")}</ul><button class="btn sm" data-keep="${esc(c.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
     }).join("")}</div>` : ""}
-    ${a.protected.length ? `<details class="box" style="margin:14px 0"><summary style="color:var(--text)">Cartas que no toco (${a.protected.length})</summary>
-      <ul class="why">${a.protected.map((p) => `<li><b>${esc(p.name)}</b>: ${esc(p.why)} ${p.why.startsWith("marcaste") ? `<button class="link" data-keep="${esc(p.name)}">deshacer</button>` : ""}</li>`).join("")}</ul></details>` : ""}
+    ${a.protected.length ? `<details class="box" style="margin:14px 0" ${a.protected.some((p) => p.mine) ? "open" : ""}><summary style="color:var(--text)">Cartas que no toco (${a.protected.length})</summary>
+      <ul class="why">${a.protected.map((p) => `<li><b>${esc(p.name)}</b>: ${esc(p.why)} ${p.mine ? `<button class="link" data-keep="${esc(p.name)}" data-reason="${esc(p.reason)}">editar</button> <button class="link" data-unkeep="${esc(p.name)}">deshacer</button><div class="keep-form" hidden></div>` : ""}${p.reply && p.reply.length ? `<div class="reply ${p.kind === "discusión" ? "push" : ""}"><b>Underdeck:</b> ${p.reply.map(esc).join(" ")}</div>` : ""}</li>`).join("")}</ul></details>` : ""}
     <h3>Combos</h3><div id="anCombos"></div>
     <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
   renderCombos(a.combos, a.almost, $("#anCombos"));
-  $$("[data-keep]", v).forEach((b) => b.onclick = async (e) => {
-    e.stopPropagation();
-    await api("/api/keep", { commanders: a.commanders.map((c) => c.name), card: b.dataset.keep });
-    toast(`Listo: «${b.dataset.keep}» queda marcada. Vuelvo a analizar…`);
+  const cmdNames = a.commanders.map((c) => c.name);
+  const saveKeep = async (card, body, msg) => {
+    await api("/api/keep", { commanders: cmdNames, card, ...body });
+    toast(msg);
     $("#analyzeBtn").click();
+  };
+  $$("[data-keep]", v).forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const form = b.parentElement.querySelector(".keep-form");
+    if (!form.hidden) { form.hidden = true; return; }
+    form.hidden = false;
+    form.innerHTML = `<textarea rows="2" placeholder="Ej: pieza de stax que frena combos rivales; la uso con Protean Hulk…">${esc(b.dataset.reason || "")}</textarea>
+      <div><button class="btn sm primary">Guardar</button> <button class="btn sm ghost">Cancelar</button></div>`;
+    const [ok, cancel] = form.querySelectorAll("button");
+    form.querySelector("textarea").focus();
+    cancel.onclick = (ev) => { ev.stopPropagation(); form.hidden = true; };
+    ok.onclick = (ev) => {
+      ev.stopPropagation();
+      const reason = form.querySelector("textarea").value.trim();
+      saveKeep(b.dataset.keep, { reason }, `Guardado: «${b.dataset.keep}» ${reason ? "con tu motivo" : "queda marcada"}. Vuelvo a analizar…`);
+    };
+  });
+  $$("[data-unkeep]", v).forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    saveKeep(b.dataset.unkeep, { remove: true }, `«${b.dataset.unkeep}» vuelve a entrar en las sugerencias. Vuelvo a analizar…`);
   });
   $("#dlAnalysis").onclick = () => download(`Análisis ${a.commanders[0].name.split(",")[0]}.md`, a.report);
 }

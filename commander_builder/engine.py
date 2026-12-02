@@ -9,6 +9,7 @@ from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos
+from .motives import interpret
 from .roles import cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
@@ -368,8 +369,8 @@ class Engine:
         return [c.name for c in best] if best else []
 
     def analyze(self, deck: Counter, commander: str | None = None, bracket: int = 3, partner: str | None = None,
-                keep: set | None = None) -> dict:
-        keep = set(keep or ())
+                keep: dict | set | None = None) -> dict:
+        keep = {n: "" for n in keep} if isinstance(keep, (set, list, tuple)) else dict(keep or {})
         self.bracket = bracket
         names = [n for n in deck]
         resolved = {}
@@ -390,7 +391,19 @@ class Engine:
         nonland = [p for p in picks if not p.card.is_land]
         targets = TARGETS[bracket]
 
-        role_counts = {r: sum(r in roles_of(p.card) for p in nonland) for r in ROLE_ORDER}
+        # collection alternatives (also used to answer the player's own reasons)
+        cands = []
+        if self.col:
+            cands = [self.score(c, profile) for c in self.col.cards()
+                     if c and c.name not in resolved and not c.is_land and self._allowed(c, identity, bracket)]
+            cands.sort(key=lambda p: -p.score)
+        by_name = {p.card.name: p for p in picks}
+        notes = {n: interpret(by_name[n], r, roles_of, list(resolved), cands)
+                 for n, r in keep.items() if n in by_name}
+        declared = {n: x["roles"] for n, x in notes.items()}
+
+        role_counts = {r: sum(r in (roles_of(p.card) | declared.get(p.card.name, set())) for p in nonland)
+                       for r in ROLE_ORDER}
         lands = sum(resolved[p.card.name] for p in picks if p.card.is_land)
         curve = Counter(min(7, int(p.card.cmc)) for p in nonland)
         avg = sum(p.card.cmc for p in nonland) / max(1, len(nonland))
@@ -433,8 +446,12 @@ class Engine:
 
         # cards we never suggest cutting, and why
         protected: dict[str, str] = {n: "es tu comandante" for n in cmd_names}
-        for n in keep:
-            protected[n] = "marcaste que la jugás a propósito"
+        for n, reason in keep.items():
+            if n not in resolved:
+                continue
+            protected[n] = f"tu motivo: {reason}" if reason else "marcaste que la jugás a propósito"
+            for m in notes.get(n, {}).get("linked", []):
+                protected.setdefault(m, f"va con {n} (según tu motivo)")
         for c in combos:
             for n in c.cards:
                 protected.setdefault(n, "es pieza de un combo del mazo: " + " + ".join(c.cards))
@@ -453,9 +470,6 @@ class Engine:
         swaps = []
         if self.col:
             gc_now = sum(c.game_changer for c in deck_cards)
-            cands = [self.score(c, profile) for c in self.col.cards()
-                     if c and c.name not in in_deck and not c.is_land and self._allowed(c, identity, bracket)]
-            cands.sort(key=lambda p: -p.score)
             used = set()
             for weak, why in weak_list:
                 wr = roles_of(weak.card) - {"wincon", "land"}
@@ -479,7 +493,7 @@ class Engine:
             "role_counts": role_counts, "targets": targets, "profile": profile,
             "combos": combos, "almost": almost, "bracket_estimate": est, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps,
-            "weakest": weak_list, "protected": protected, "bracket": bracket,
+            "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
         }
 
     # ------------------------------------------------------------- explanations

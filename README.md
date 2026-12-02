@@ -33,6 +33,17 @@ python -m commander_builder -c coleccion.csv -b 3 build "Judith, the Scourge Div
 python -m commander_builder -c coleccion.csv -b 4 analyze mi_mazo.txt
 ```
 
+## Desde el celular (Android)
+
+Dos formas, las dos gratis:
+
+1. **La PC hace el trabajo, el celu la muestra.** En la PC abrí `iniciar_para_celu_windows.bat` (o `iniciar_para_celu_mac.command`). La ventana muestra una dirección tipo `http://192.168.0.23:8765/`: abrila en Chrome del celular, conectado a la misma Wi-Fi. En Chrome tocá ⋮ → «Agregar a la pantalla principal» y queda como una app. Mientras esté abierta, cualquiera en esa Wi-Fi puede entrar.
+2. **Todo en el celular, con Termux.** Instalá Termux desde F-Droid, copiá la carpeta de Underdeck al celu y en Termux corré `termux-setup-storage`, después `cd ~/storage/downloads/underdeck && bash iniciar_android.sh`. La primera vez baja la base de Scryfall (~30 MB) y tarda un par de minutos; después abre Chrome solo. Necesita ~400 MB de RAM libres.
+
+## Tus motivos
+
+En el análisis, «Explicar por qué la juego» guarda tu motivo para esa carta (por comandante) y no la vuelve a sugerir. Underdeck lee el motivo con reglas, sin IA ni costo: si nombrás otra carta del mazo («combo con Protean Hulk») protege las dos; si decís el rol («stax», «protege al comandante») la cuenta en ese rol; y si para ese mismo trabajo tenés algo claramente mejor en la colección, te lo dice. Si el motivo es tu mesa o gusto personal, manda tu criterio.
+
 ## Cómo decide
 
 | Paso | Qué hace |

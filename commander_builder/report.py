@@ -112,7 +112,9 @@ def analysis_report(a: dict) -> str:
     for p, why in a["weakest"]:
         L.append(f"- {p.card.name}: {' '.join(why)}")
     if a["protected"]:
-        L.append("\n## Cartas que no toco")
+        L.append("\n## Cartas que no toco (y por qué)")
         for n, why in sorted(a["protected"].items()):
             L.append(f"- {n}: {why}")
+            for r in a.get("notes", {}).get(n, {}).get("reply", []):
+                L.append(f"  - Underdeck: {r}")
     return "\n".join(L)

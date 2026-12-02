@@ -138,6 +138,7 @@ class AppState:
             "total": sum(col.qty.values()) if col else 0,
             "unknown": sorted(col.unknown)[:50] if col else [],
             "archidekt_folder": self.extra.get("archidekt_folder", ""),
+            "lan_url": getattr(self, "lan_url", ""),
         }
 
     def add_deckbox(self, url: str) -> str:
@@ -236,13 +237,19 @@ class AppState:
     def keep_key(self, commanders: list[str]) -> str:
         return " + ".join(sorted(commanders))
 
-    def toggle_keep(self, commanders: list[str], card: str) -> list[str]:
-        k = self.keep_key(commanders)
-        keep = set(self.extra.setdefault("keep", {}).get(k, []))
-        keep ^= {card}
-        self.extra["keep"][k] = sorted(keep)
+    def keep_for(self, commanders: list[str]) -> dict[str, str]:
+        v = self.extra.get("keep", {}).get(self.keep_key(commanders), {})
+        return {n: "" for n in v} if isinstance(v, list) else dict(v)  # old settings stored a plain list
+
+    def set_keep(self, commanders: list[str], card: str, reason: str | None = None, remove: bool = False) -> dict:
+        keep = self.keep_for(commanders)
+        if remove:
+            keep.pop(card, None)
+        else:
+            keep[card] = (reason or "").strip()
+        self.extra.setdefault("keep", {})[self.keep_key(commanders)] = dict(sorted(keep.items()))
         self.save()
-        return self.extra["keep"][k]
+        return keep
 
     def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int) -> str:
         def job(log):
@@ -255,7 +262,7 @@ class AppState:
             if not commander_:
                 found = eng.detect_commanders(list(deck))
                 commander_, partner_ = (found + [None, None])[:2]
-            keep = set(self.extra.get("keep", {}).get(self.keep_key([n for n in (commander_, partner_) if n]), []))
+            keep = self.keep_for([n for n in (commander_, partner_) if n])
             a = eng.analyze(deck, commander_, bracket, partner_, keep=keep)
             return serialize_analysis(a)
         return self.start_job(job)
@@ -323,7 +330,9 @@ def serialize_analysis(a: dict) -> dict:
         "almost": [combo_json(c, db) for c in a["almost"]],
         "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better} for w, c, why, better in a["swaps"]],
         "weakest": [dict(pick_json(p), why_weak=why) for p, why in a["weakest"]],
-        "protected": [{"name": n, "why": w} for n, w in sorted(a["protected"].items())],
+        "protected": [{"name": n, "why": w, "mine": n in a["keep"], "reason": a["keep"].get(n, ""),
+                       "reply": a["notes"].get(n, {}).get("reply", []), "kind": a["notes"].get(n, {}).get("kind", "")}
+                      for n, w in sorted(a["protected"].items())],
         "cards": [pick_json(p) for p in a["picks"]],
         "report": analysis_report(a),
     }
