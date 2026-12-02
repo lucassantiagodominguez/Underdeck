@@ -254,7 +254,82 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
         for ty in creature_types(c):
             if re.search(rf"\b{re.escape(ty.lower())}s?\b", _text(c)) or "creature type" in c.text:
                 typal.add(ty)
-    return {"themes": prof, "typal": typal, "commander": commander.name}
+        # tokens the commander makes and then cares about (Atla: eggs that die)
+        for tok in re.findall(r"create an? [^.]*?(\w+) creature token", c.text):
+            if re.search(rf"whenever an? {tok}s? you control", c.text):
+                typal.add(tok.capitalize())
+    return {"themes": prof, "typal": typal, "commander": commander.name,
+            "cheat": cheat_profile([c for c in (commander, partner) if c])}
+
+
+# ------------------------------------------------- commanders that put creatures into play for free
+CHEAT_PATTERNS = [
+    ("library", r"until you reveal an? (?:nonlegendary |nonland )?((?:\w+ )*?)creature card[^.]*\.\s*(?:you may )?put (?:that card|it) onto the battlefield"),
+    ("library", r"look at the top \w+ cards[^.]*\.\s*you may put an? ((?:\w+ )*?)creature card( with power \d+ or greater)? from among them onto the battlefield"),
+    ("hand", r"put an? ((?:[\w,]+ )*?)creature card( with [^.]*?)? from your hand onto the battlefield"),
+    ("graveyard", r"(?:put|return) target ((?:\w+ )*?)creature card from (?:a|your) graveyard (?:onto|to) the battlefield"),
+]
+
+
+def cheat_profile(cmds: list) -> dict | None:
+    """How the commander gets creatures into play without casting them, and any limits (types, power)."""
+    for c in cmds:
+        t = c.text
+        for kind, pat in CHEAT_PATTERNS:
+            m = re.search(pat, t)
+            if not m:
+                continue
+            if re.search(r"mana value (is )?(less than|\d+ or less)", t[m.start(): m.end() + 80]):
+                continue  # Meren-style: only cheap things, no "bomb" plan
+            words = re.findall(r"[a-z]+", m.group(1) or "")
+            types = {w.capitalize() for w in words if w not in ("a", "an", "or", "and", "non", "nonland", "nonlegendary", "legendary")}
+            pw = re.search(r"power (\d+) or greater", m.group(0))
+            return {"kind": kind, "by": c.name, "types": types, "min_power": int(pw.group(1)) if pw else 0}
+    return None
+
+
+def cheat_fits(card: Card, cheat: dict | None) -> bool:
+    if not cheat or not card.is_creature or card.is_land:
+        return False
+    if cheat["types"] and not (creature_types(card) & cheat["types"]) and "Changeling" not in card.keywords:
+        return False
+    if cheat["min_power"] and not ((card.power or "").isdigit() and int(card.power) >= cheat["min_power"]):
+        return False
+    return True
+
+
+HAYMAKER_RE = re.compile(r"you win the game|take an extra turn|extra turn after this one|each opponent loses (half|\d{2}|x)|"
+                         r"(destroy|exile) all (nonland )?(permanents|creatures|artifacts)|gain control of all|"
+                         r"annihilator|"
+                         r"each opponent sacrifices (two|three|half|\w+ permanents)|double (the damage|your life)")
+
+
+def is_haymaker(card: Card) -> bool:
+    """A card that wins or breaks the game when it resolves (Craterhoof, Blightsteel, Expropriate…)."""
+    if card.is_land:
+        return False
+    if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):
+        return True
+    return card.is_creature and card.cmc >= 6 and bomb_score(card) >= 2.4
+
+
+def bomb_score(card: Card) -> float:
+    """How much a creature is worth when its mana cost doesn't matter (0..4)."""
+    t = card.text
+    pw = int(card.power) if (card.power or "").isdigit() else 0
+    s = 0.0
+    s += 0.8 if pw >= 6 else 0.0
+    s += 0.7 if pw >= 10 else 0.0
+    kw = {k.lower() for k in card.keywords}
+    s += 0.4 * len(kw & {"trample", "flying", "indestructible", "annihilator", "infect", "double strike", "hexproof", "shroud", "ward"})
+    if re.search(r"when [^.]*enters|whenever [^.]*attacks|at the beginning of", t):
+        s += 0.8
+    if re.search(r"each opponent|all (other )?creatures|each player|extra turn|wins? the game|destroy all|exile all", t):
+        s += 0.6
+    s += min(1.0, max(0.0, card.cmc - 5) * 0.25)  # what you're skipping paying
+    if "infect" in kw and pw >= 10:
+        s += 1.5  # one hit kills a player
+    return round(min(4.0, s), 2)
 
 
 def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
@@ -289,6 +364,7 @@ THEME_LABEL = {
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
+    "cheat": "la pone en juego tu comandante", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante",
 }
 
 
@@ -324,7 +400,8 @@ def cedh_power(card: Card) -> float:
         return s + (2.0 if "ramp" in roles else 0)
     cmc = effective_cmc(card)
     s += max(0.0, 2 - cmc) * 0.9
-    s -= max(0.0, cmc - 3) * 1.1
+    # a haymaker (wins or breaks the game on resolution) is worth its cost, up to a point
+    s -= min(1.5, max(0.0, cmc - 3) * 0.5) if is_haymaker(card) else max(0.0, cmc - 3) * 1.1
     if FREE_RE.search(t):
         s += 2.0 if roles - {"wincon"} else -1.0  # free is only good if the card does something relevant
     if "tutor" in roles:

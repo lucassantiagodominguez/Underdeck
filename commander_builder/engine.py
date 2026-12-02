@@ -10,7 +10,7 @@ from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos
 from .motives import interpret
-from .roles import cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import bomb_score, cheat_fits, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -113,10 +113,33 @@ class Engine:
         tag_card(card)
         syn, reasons = synergy(card, profile)
         roles = roles_of(card) - {"land"}
+        cheat = profile.get("cheat")
+        bonus = 0.0
+        if is_haymaker(card):
+            reasons = reasons + ["haymaker"]
+        if cheat_fits(card, cheat):
+            b = bomb_score(card) + (1.0 if is_haymaker(card) else 0.0)
+            if card.cmc <= 3 and not is_haymaker(card):
+                b *= 0.4  # small creatures are fine, but they aren't why you cheat things into play
+            # the commander pays for it: give back the "expensive" penalty and reward big effects
+            cmc = effective_cmc(card, card.tags["roles"])
+            if self.bracket >= 5:
+                paid = min(1.5, max(0.0, cmc - 3) * 0.5) if is_haymaker(card) else max(0.0, cmc - 3) * 1.1
+                paid += max(0.0, cmc - 5) * 0.5  # power_score's own "expensive" penalty
+            else:
+                paid = max(0.0, cmc - 5) * 0.5
+            bonus = round(paid + b, 2)
+            syn += 1.0
+            if b >= 1.2 and (card.cmc >= 5 or is_haymaker(card)):
+                reasons = reasons + ["cheat"]
+            elif cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3:
+                syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
+                reasons = reasons + ["cheat_dud"]
         if self.bracket >= 5:
-            total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0)
+            total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0) + bonus
         else:
-            total = card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
+            total = bonus
+            total += card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
             if self.bracket >= 4 and "stax" in roles:
                 total += 1.2
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
@@ -242,12 +265,25 @@ class Engine:
         while len(chosen) < slots and remaining:
             remaining.sort(key=filler_value, reverse=True)
             p = remaining.pop(0)
-            if p.card.cmc >= 6 and sum(q.card.cmc >= 6 for q in chosen.values()) >= max_top:
+            free = cheat_fits(p.card, profile.get("cheat"))  # the commander puts it into play: cost doesn't clog the curve
+            if p.card.cmc >= 6 and not free and sum(q.card.cmc >= 6 and not cheat_fits(q.card, profile.get("cheat"))
+                                                   for q in chosen.values()) >= max_top:
                 continue
+            if free and p.card.cmc >= 6:
+                big = [q for q in chosen.values() if q.card.cmc >= 6 and cheat_fits(q.card, profile.get("cheat"))]
+                if len(big) >= (6 if bracket >= 5 else 18):
+                    # full of bombs: only take this one if it beats the weakest bomb we already have
+                    worst = min((q for q in big if q.forced_by != "combo"), key=lambda q: q.score, default=None)
+                    if worst is None or p.score <= worst.score + 0.5 or not can_add(p):
+                        continue
+                    del chosen[worst.card.name]
+                    state["gc"] -= worst.card.game_changer
+                    state["et"] -= br.is_extra_turn(worst.card)
+                    state["tutor"] -= "tutor" in worst.card.tags["roles"]
             if can_add(p):
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
         # recompute land count with the final curve and trim/extend
-        nonlands = list(chosen.values())
+        nonlands = [p for p in chosen.values() if not cheat_fits(p.card, profile.get("cheat"))]
         avg = sum(p.card.cmc for p in nonlands) / max(1, len(nonlands))
         ramp_n = count("ramp")
         n_lands = BASE_LANDS[bracket] - (avg < 3.0) - (avg < 2.5) - (ramp_n >= 12) - (ramp_n >= 15)
@@ -432,7 +468,8 @@ class Engine:
                        for r in ROLE_ORDER}
         lands = sum(resolved[p.card.name] for p in picks if p.card.is_land)
         curve = Counter(min(7, int(p.card.cmc)) for p in nonland)
-        avg = sum(p.card.cmc for p in nonland) / max(1, len(nonland))
+        paying = [p for p in nonland if not cheat_fits(p.card, profile.get("cheat"))]  # cheated-in bombs don't count
+        avg = sum(p.card.cmc for p in paying) / max(1, len(paying))
         illegal = [p.card.name for p in picks if not p.card.color_identity <= identity or not p.card.legal]
 
         combos, almost, almost_all = [], [], []
@@ -469,6 +506,16 @@ class Engine:
             f"{on_plan}/{len(nonland)} cartas trabajan con el plan del comandante ({', '.join(label(t) for t in profile['themes']) or 'sin tema claro'})")
         if combos:
             strengths.append(f"{len(combos)} combo(s) en el mazo")
+        cheat = profile.get("cheat")
+        if cheat:
+            who = cheat["by"].split(",")[0]
+            fit = [p for p in nonland if cheat_fits(p.card, cheat)]
+            bombs = [p for p in fit if "cheat" in p.reasons]
+            duds = [p for p in fit if "cheat_dud" in p.reasons]
+            msg = f"{who} pone criaturas en juego sin pagarlas: {len(bombs)} bombas"
+            if cheat["kind"] == "library":
+                msg += f" y {len(duds)} criaturas chicas entre {len(fit)} criaturas (cuantas más bombas y menos chicas, mejor lo que revela)"
+            (strengths if len(bombs) >= 8 else weaknesses).append(msg + ".")
 
         # cards we never suggest cutting, and why
         protected: dict[str, str] = {n: "es tu comandante" for n in cmd_names}
@@ -541,8 +588,13 @@ class Engine:
         if p.synergy <= 0 and profile["themes"] and (b < 5 or not roles - {"wincon"}):
             out.append("No encaja con el plan que detecté para el comandante (" + ", ".join(label(t) for t in profile["themes"]) + ").")
         cmc = effective_cmc(c, c.tags["roles"])
-        if b >= 5 and cmc >= 4:
-            out.append(f"Cuesta {cmc:g}: en cEDH algo de 4 o más tiene que ganar la partida o cambiarla.")
+        cheat = profile.get("cheat")
+        if cheat_fits(c, cheat):
+            cmc = 0  # its cost doesn't matter here
+            if "cheat_dud" in p.reasons:
+                out.append(f"{cheat['by'].split(',')[0]} la puede revelar y es un golpe flojo: conviene que las criaturas sean bombas.")
+        if b >= 5 and cmc >= 4 and not is_haymaker(c):
+            out.append(f"Cuesta {cmc:g}: en cEDH algo de 4 o más tiene que ganar la partida o cambiarla, y esta no lo hace.")
         elif cmc >= 6:
             out.append(f"Cuesta {cmc:g}, bastante para lo que hace.")
         if b >= 4 and roles & {"interaction"} and "Instant" not in c.type_line and "flash" not in c.keywords:
