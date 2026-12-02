@@ -98,12 +98,12 @@ def main():
     if "--browser" not in sys.argv:
         try:
             import webview  # pywebview: native window
-            webview.create_window("Commander Builder", url, width=1400, height=900, min_size=(1000, 650))
+            webview.create_window("Underdeck", url, width=1400, height=900, min_size=(1000, 650))
             webview.start()
             return
         except Exception as e:
             print(f"No pude abrir la ventana nativa ({e}); abro el navegador.")
-    print(f"Commander Builder en {url}  (Ctrl+C para salir)")
+    print(f"Underdeck en {url}  (Ctrl+C para salir)")
     webbrowser.open(url)
     try:
         threading.Event().wait()

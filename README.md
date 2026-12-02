@@ -1,4 +1,6 @@
-# Commander Builder
+# Underdeck
+
+*Tu colección, tus underdogs, tu mazo.*
 
 App de escritorio para armar y analizar mazos de Commander **con tu propia colección**, apuntando a Bracket 3 o 4.
 

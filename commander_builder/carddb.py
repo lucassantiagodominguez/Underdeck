@@ -10,7 +10,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-USER_AGENT = "commander-builder/0.1"
+USER_AGENT = "underdeck/0.1"
 CACHE_DIR = Path(os.environ.get("COMMANDER_BUILDER_CACHE", Path.home() / ".commander-builder"))
 BULK_META = "https://api.scryfall.com/bulk-data/oracle-cards"
 MAX_AGE_DAYS = 7

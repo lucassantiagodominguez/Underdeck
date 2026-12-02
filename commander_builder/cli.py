@@ -12,7 +12,7 @@ from .report import analysis_report, build_report
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="commander-builder", description="Arma y analiza mazos Commander con tu colección.")
+    ap = argparse.ArgumentParser(prog="underdeck", description="Arma y analiza mazos Commander con tu colección.")
     ap.add_argument("--collection", "-c", action="append", default=[], help="CSV/TXT de tu colección (Deckbox, Archidekt, Moxfield o lista). Se puede repetir.")
     ap.add_argument("--bracket", "-b", type=int, choices=(3, 4, 5), default=3)
     ap.add_argument("--partner", help="Segundo comandante (partner/background)")
