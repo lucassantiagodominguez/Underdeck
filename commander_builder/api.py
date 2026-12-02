@@ -1,0 +1,266 @@
+"""App state + JSON serialization used by the web UI."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import uuid
+from collections import Counter
+from pathlib import Path
+
+from . import deckbox
+from .carddb import CACHE_DIR, Card, CardDB
+from .collection import Collection, parse_csv, parse_text
+from .combos import Combo
+from .engine import ROLE_LABEL, ROLE_ORDER, Engine, Pick, roles_of
+from .report import analysis_report, build_report, group_of
+from .roles import label
+
+SETTINGS = CACHE_DIR / "settings.json"
+FEATURES_ES = [
+    (r"^Win the game$", "Ganás la partida"),
+    (r"^Infinite (.*)$", r"\1 infinito"),
+    (r"^Near-infinite (.*)$", r"\1 casi infinito"),
+    (r"^Arbitrarily large (.*)$", r"\1 arbitrariamente grande"),
+    (r"^Exile your library$", "Exiliás tu biblioteca"),
+]
+WORDS_ES = {
+    "colorless mana": "maná incoloro", "mana": "maná", "damage": "daño", "lifeloss": "pérdida de vida", "lifegain": "ganancia de vida",
+    "death triggers": "triggers de muerte", "sacrifice triggers": "triggers de sacrificio", "creature ETB": "ETB de criaturas",
+    "creature LTB": "LTB de criaturas", "draw": "robo", "card draw": "robo de cartas", "mill": "mill", "storm count": "storm",
+    "tokens": "tokens", "combat phases": "fases de combate", "turns": "turnos", "magecraft triggers": "triggers de magecraft",
+    "tapped tokens": "tokens tapeados", "creature tokens": "tokens de criatura", "untap": "enderezar", "scry": "scry",
+}
+
+
+def feature_es(f: str) -> str:
+    """Translate Spellbook result names when we know all the words; otherwise keep the English original."""
+    for pat, rep in FEATURES_ES:
+        m = re.match(pat, f)
+        if not m:
+            continue
+        if not m.groups():
+            return rep
+        thing = m.group(1)
+        es = WORDS_ES.get(thing) or WORDS_ES.get(thing.lower())
+        if es:
+            return (m.expand(rep).replace(thing, es))[0].upper() + m.expand(rep).replace(thing, es)[1:]
+        return f
+    return f
+
+
+def combo_summary(c) -> str:
+    """One-line Spanish summary: which pieces, where they must be, what it achieves."""
+    zones = c.zones or {}
+    parts = []
+    for n in c.cards:
+        z = zones.get(n) or []
+        parts.append(f"{n} ({' o '.join(z)})" if z else n)
+    res = ", ".join(feature_es(x) for x in c.produces[:3])
+    return f"Necesitás {', '.join(parts[:-1])} y {parts[-1]}. Resultado: {res}." if len(parts) > 1 else f"{parts[0]}. Resultado: {res}."
+
+
+class AppState:
+    def __init__(self):
+        self.db: CardDB | None = None
+        self.col: Collection | None = None
+        self.loading = "Cargando base de cartas…"
+        self.sources: list[dict] = []
+        self.jobs: dict[str, dict] = {}
+        self.lock = threading.Lock()
+        try:
+            self.sources = json.loads(SETTINGS.read_text())["sources"]
+        except Exception:
+            self.sources = []
+
+    # ------------------------------------------------------------ setup
+    def load_db(self):
+        try:
+            self.db = CardDB.load(log=lambda m: setattr(self, "loading", m))
+            _DB["db"] = self.db
+            self.loading = ""
+            self.rebuild_collection()
+        except Exception as e:
+            self.loading = f"Error cargando Scryfall: {e}"
+
+    def save(self):
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        SETTINGS.write_text(json.dumps({"sources": self.sources}, ensure_ascii=False, indent=1))
+
+    def rebuild_collection(self):
+        if not self.db:
+            return
+        col = Collection(self.db)
+        for s in self.sources:
+            counts = self._source_counts(s)
+            if counts:
+                col.add(counts)
+            s["cards"] = sum(counts.values()) if counts else 0
+        self.col = col
+
+    def _source_counts(self, s: dict) -> Counter | None:
+        if s["type"] == "deckbox":
+            return deckbox.cached(s["url"])
+        p = Path(s["path"])
+        if not p.exists():
+            return None
+        text = p.read_text(encoding="utf-8-sig", errors="replace")
+        return parse_csv(text) if s["path"].endswith(".csv") else parse_text(text)
+
+    # ------------------------------------------------------------ jobs
+    def start_job(self, fn) -> str:
+        jid = uuid.uuid4().hex[:8]
+        job = {"status": "running", "progress": "", "result": None, "error": None}
+        self.jobs[jid] = job
+
+        def run():
+            try:
+                job["result"] = fn(lambda m: job.__setitem__("progress", m))
+                job["status"] = "done"
+            except Exception as e:
+                job["error"] = str(e)
+                job["status"] = "error"
+        threading.Thread(target=run, daemon=True).start()
+        return jid
+
+    # ------------------------------------------------------------ actions
+    def state(self) -> dict:
+        col = self.col
+        return {
+            "loading": self.loading,
+            "sources": self.sources,
+            "distinct": len(col) if col else 0,
+            "total": sum(col.qty.values()) if col else 0,
+            "unknown": sorted(col.unknown)[:50] if col else [],
+        }
+
+    def add_deckbox(self, url: str) -> str:
+        sid = deckbox.set_id(url)
+        def job(log):
+            counts = deckbox.fetch(url, progress=lambda d, t: log(f"Leyendo Deckbox: página {d} de {t}"))
+            with self.lock:
+                self.sources = [s for s in self.sources if not (s["type"] == "deckbox" and deckbox.set_id(s["url"]) == sid)]
+                self.sources.append({"type": "deckbox", "url": url, "name": f"Deckbox #{sid}"})
+                self.save()
+                self.rebuild_collection()
+            return {"cards": sum(counts.values())}
+        return self.start_job(job)
+
+    def refresh_deckbox(self, idx: int) -> str:
+        return self.add_deckbox(self.sources[idx]["url"])
+
+    def add_file(self, name: str, content: str) -> dict:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        safe = re.sub(r"[^\w.-]", "_", name)[:80] or "coleccion.txt"
+        path = CACHE_DIR / f"col_{uuid.uuid4().hex[:6]}_{safe}"
+        path.write_text(content, encoding="utf-8")
+        with self.lock:
+            self.sources.append({"type": "file", "path": str(path), "name": name})
+            self.save()
+            self.rebuild_collection()
+        return self.state()
+
+    def remove_source(self, idx: int) -> dict:
+        with self.lock:
+            if 0 <= idx < len(self.sources):
+                self.sources.pop(idx)
+                self.save()
+                self.rebuild_collection()
+        return self.state()
+
+    def commanders(self, q: str, owned_only: bool) -> list[dict]:
+        if not self.db:
+            return []
+        q = q.lower().strip()
+        out = []
+        for c in self.db.cards:
+            if c.legal and c.can_be_commander() and (not q or q in c.name.lower()):
+                owned = bool(self.col and self.col.owns(c.name))
+                if owned_only and not owned:
+                    continue
+                out.append({"name": c.name, "image": c.image, "identity": "".join(sorted(c.color_identity)), "owned": owned,
+                            "starts": c.name.lower().startswith(q)})
+        out.sort(key=lambda x: (not x["starts"], not x["owned"], x["name"]))
+        return out[:30]
+
+    def build(self, commander: str, partner: str | None, bracket: int) -> str:
+        def job(log):
+            res = Engine(self.db, self.col, log=log).build(commander, bracket, partner)
+            return serialize_build(res)
+        return self.start_job(job)
+
+    def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int) -> str:
+        def job(log):
+            deck = parse_text(deck_text)
+            a = Engine(self.db, self.col, log=log).analyze(deck, commander or None, bracket, partner)
+            return serialize_analysis(a)
+        return self.start_job(job)
+
+
+# ------------------------------------------------------------------ serialization
+def card_json(c: Card) -> dict:
+    return {"name": c.name, "image": c.image, "image_back": c.image_back, "cmc": c.cmc, "mana_cost": c.mana_cost,
+            "type": c.type_line, "url": c.scryfall_uri, "gc": c.game_changer, "text": c.oracle_text}
+
+
+def pick_json(p: Pick) -> dict:
+    d = card_json(p.card)
+    d.update({"score": p.score, "synergy": p.synergy, "reasons": [label(r) for r in p.reasons], "underdog": p.underdog,
+              "why": p.forced_by, "group": group_of(p.card), "roles": sorted(roles_of(p.card) - {'removal', 'counter'})})
+    return d
+
+
+def combo_json(c: Combo, db: CardDB | None = None) -> dict:
+    cards = []
+    for n in c.cards:
+        card = db.get(n) if db else None
+        cards.append({"name": n, "image": card.image if card else "", "zones": (c.zones or {}).get(n, []), "missing": n in c.missing})
+    steps = [s.strip() for s in c.description.split("\n") if s.strip()]
+    return {"summary": combo_summary(c), "cards": cards, "produces": [feature_es(f) for f in c.produces], "produces_en": list(c.produces),
+            "steps": steps, "mana": c.mana_needed, "prerequisites": c.prerequisites, "missing": list(c.missing),
+            "url": f"https://commanderspellbook.com/combo/{c.id}/", "size": c.size}
+
+
+def _roles_block(counts: dict, targets: dict) -> list[dict]:
+    return [{"key": r, "label": ROLE_LABEL[r], "n": counts.get(r, 0), "target": targets[r]} for r in ROLE_ORDER]
+
+
+def serialize_build(res) -> dict:
+    from .roles import commander_profile
+    prof = commander_profile(*res.commanders)
+    return {
+        "commanders": [card_json(c) for c in res.commanders],
+        "bracket": res.bracket,
+        "themes": [label(t) for t in prof["themes"]] + [f"tribal {t}" for t in prof["typal"]],
+        "cards": [pick_json(p) for p in res.picks],
+        "basics": [{"name": b, "n": n} for b, n in sorted(res.basics.items()) if n],
+        "roles": _roles_block(res.role_counts, res.targets),
+        "lands": res.role_counts.get("land", 0),
+        "curve": [res.curve.get(i, 0) for i in range(8)],
+        "combos": [combo_json(c, _DB.get("db")) for c in res.combos],
+        "violations": res.violations, "notes": res.notes,
+        "upgrades": [pick_json(p) for p in res.upgrades],
+        "decklist": res.decklist(), "report": build_report(res), "size": res.size,
+    }
+
+
+def serialize_analysis(a: dict) -> dict:
+    db = _DB.get("db")
+    return {
+        "commanders": [card_json(c) for c in a["commanders"]],
+        "themes": [label(t) for t in a["profile"]["themes"]] + [f"tribal {t}" for t in a["profile"]["typal"]],
+        "size": a["size"], "lands": a["lands"], "avg_cmc": round(a["avg_cmc"], 2),
+        "curve": [a["curve"].get(i, 0) for i in range(8)],
+        "bracket_estimate": a["bracket_estimate"], "violations": {str(k): v for k, v in a["violations"].items()},
+        "roles": _roles_block(a["role_counts"], a["targets"]),
+        "strengths": a["strengths"], "weaknesses": a["weaknesses"],
+        "unknown": a["unknown"], "illegal": a["illegal"],
+        "combos": [combo_json(c, db) for c in a["combos"]],
+        "almost": [combo_json(c, db) for c in a["almost"]],
+        "swaps": [{"out": pick_json(w), "in": pick_json(c)} for w, c in a["swaps"]],
+        "cards": [pick_json(p) for p in a["picks"]],
+        "report": analysis_report(a),
+    }
+
+
+_DB: dict = {}

@@ -1,0 +1,346 @@
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SYM = (s) => `https://svgs.scryfall.io/card-symbols/${s.replace("/", "")}.svg`;
+
+const S = { bracket: 3, commander: null, partner: null, deck: null, analysis: null, filter: "all" };
+const BRACKET_HELP = {
+  3: "Hasta 3 Game Changers, sin destrucción masiva de tierras, sin combos infinitos de 2 cartas, máx. 1 turno extra y 3 tutores.",
+  4: "Sin restricciones más allá de la banlist: todo lo más fuerte que tengas.",
+};
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+function toast(msg, err = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+function status(msg) {
+  const s = $("#status");
+  if (!msg) return s.classList.add("hidden");
+  s.classList.remove("hidden"); $("span", s).textContent = msg;
+}
+async function waitJob(id, onProgress) {
+  for (;;) {
+    const j = await api(`/api/job/${id}`);
+    if (j.progress && onProgress) onProgress(j.progress);
+    if (j.status === "done") return j.result;
+    if (j.status === "error") throw new Error(j.error);
+    await new Promise((r) => setTimeout(r, 600));
+  }
+}
+function pips(identity) {
+  const cs = identity ? identity.split("") : ["C"];
+  return `<span class="pips">${cs.map((c) => `<img src="${SYM(c)}" alt="${c}">`).join("")}</span>`;
+}
+function manaCost(cost) {
+  return (cost.match(/\{[^}]+\}/g) || []).map((s) => `<img src="${SYM(s.slice(1, -1))}" style="width:15px;vertical-align:middle">`).join("");
+}
+
+/* ===================== collection ===================== */
+async function refreshState() {
+  const st = await api("/api/state");
+  $("#colSummary").textContent = st.loading ? st.loading : `Colección: ${st.total.toLocaleString("es")} cartas · ${st.distinct.toLocaleString("es")} distintas`;
+  $("#sources").innerHTML = st.sources.map((s, i) => `
+    <li><span>${s.type === "deckbox" ? "📦" : "📄"}</span><span class="name" title="${esc(s.url || s.path)}">${esc(s.name)}</span>
+      <span class="n">${(s.cards || 0).toLocaleString("es")}</span>
+      ${s.type === "deckbox" ? `<button class="icon-btn" title="Volver a leer de Deckbox" data-refresh="${i}">⟳</button>` : ""}
+      <button class="icon-btn" title="Quitar" data-remove="${i}">✕</button></li>`).join("")
+    || `<li class="muted small">Todavía no cargaste nada.</li>`;
+  const ub = $("#unknownBox");
+  if (st.unknown.length) {
+    ub.classList.remove("hidden");
+    $("summary", ub).textContent = `${st.unknown.length} cartas sin reconocer`;
+    $("p", ub).textContent = st.unknown.join(" · ");
+  } else ub.classList.add("hidden");
+  $("#buildBtn").disabled = !!st.loading;
+  return st;
+}
+async function colJob(promise) {
+  const box = $("#colProgress"); box.classList.remove("hidden");
+  try {
+    const { job } = await promise;
+    await waitJob(job, (p) => {
+      $("span", box).textContent = p;
+      const m = p.match(/(\d+) de (\d+)/); if (m) $(".bar", box).style.width = `${(100 * m[1]) / m[2]}%`;
+    });
+    toast("Colección actualizada");
+  } catch (e) { toast(e.message, true); }
+  box.classList.add("hidden"); $(".bar", box).style.width = 0;
+  refreshState();
+}
+$("#deckboxBtn").onclick = () => {
+  const url = $("#deckboxUrl").value.trim();
+  if (!url) return toast("Pegá el link de tu colección de Deckbox", true);
+  colJob(api("/api/deckbox", { url })); $("#deckboxUrl").value = "";
+};
+$("#sources").onclick = async (e) => {
+  const r = e.target.dataset.refresh, d = e.target.dataset.remove;
+  if (r !== undefined) colJob(api("/api/deckbox/refresh", { index: +r }));
+  if (d !== undefined) { await api("/api/source/remove", { index: +d }); refreshState(); }
+};
+$("#fileInput").onchange = async (e) => {
+  for (const f of e.target.files) {
+    try { await api("/api/file", { name: f.name, content: await f.text() }); toast(`${f.name} cargado`); }
+    catch (err) { toast(err.message, true); }
+  }
+  e.target.value = ""; refreshState();
+};
+
+/* ===================== commander search ===================== */
+function setupSearch(input, list, onPick) {
+  let items = [], sel = -1, t;
+  const render = () => {
+    list.innerHTML = items.map((c, i) => `<div class="opt ${i === sel ? "sel" : ""}" data-i="${i}">
+      <img src="${c.image}" loading="lazy"><span class="nm">${esc(c.name)}</span>${pips(c.identity)}${c.owned ? '<span class="badge">la tenés</span>' : ""}</div>`).join("")
+      || `<div class="opt muted">Sin resultados${$("#ownedOnly").checked ? " (probá destildar «solo los que tengo»)" : ""}</div>`;
+    list.classList.remove("hidden");
+  };
+  const search = async () => {
+    items = await api(`/api/commanders?q=${encodeURIComponent(input.value)}&owned=${$("#ownedOnly").checked ? 1 : 0}`);
+    sel = -1; render();
+  };
+  input.oninput = () => { clearTimeout(t); t = setTimeout(search, 150); };
+  input.onfocus = search;
+  input.onkeydown = (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(items.length - 1, sel + 1); render(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
+    if (e.key === "Enter" && items[Math.max(0, sel)]) { pick(items[Math.max(0, sel)]); }
+    if (e.key === "Escape") list.classList.add("hidden");
+  };
+  const pick = (c) => { input.value = c.name; list.classList.add("hidden"); onPick(c); };
+  list.onmousedown = (e) => { const o = e.target.closest(".opt"); if (o && o.dataset.i) pick(items[+o.dataset.i]); };
+  input.onblur = () => setTimeout(() => list.classList.add("hidden"), 150);
+}
+setupSearch($("#cmdInput"), $("#cmdList"), (c) => {
+  S.commander = c.name;
+  $("#cmdPreview").innerHTML = `<img src="${c.image}" alt="${esc(c.name)}">`;
+});
+setupSearch($("#partnerInput"), $("#partnerList"), (c) => { S.partner = c.name; });
+$("#partnerToggle").onclick = () => $("#partnerBox").classList.toggle("hidden");
+$("#ownedOnly").onchange = () => $("#cmdInput").focus();
+
+$$(".segmented button").forEach((b) => b.onclick = () => {
+  $$(".segmented button").forEach((x) => x.classList.toggle("active", x === b));
+  S.bracket = +b.dataset.b; $("#bracketHelp").textContent = BRACKET_HELP[S.bracket];
+});
+$("#bracketHelp").textContent = BRACKET_HELP[3];
+
+/* ===================== tabs ===================== */
+function showTab(name) {
+  $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+}
+$$(".tabs button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+
+/* ===================== card helpers ===================== */
+const CARDS = new Map();
+function tile(c, extra = "") {
+  CARDS.set(c.name, c);
+  return `<div class="tile" data-card="${esc(c.name)}">
+    <img src="${c.image}" loading="lazy" alt="${esc(c.name)}">
+    ${c.underdog ? '<span class="star" title="Underdog">⭐</span>' : ""}
+    ${c.gc ? '<span class="gc" title="Game Changer">GC</span>' : ""}
+    ${c.score != null && c.group !== "Tierras" ? `<span class="score" title="Puntaje">${c.score.toFixed(1)}</span>` : ""}
+    <div class="cap">${esc((c.reasons || []).join(" · ") || c.name)}</div>${extra}</div>`;
+}
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest("[data-card]"); const pv = $("#preview");
+  if (!t) return pv.classList.add("hidden");
+  const c = CARDS.get(t.dataset.card); if (!c || !c.image) return;
+  $("img", pv).src = c.image; pv.classList.remove("hidden");
+});
+document.addEventListener("mousemove", (e) => {
+  const pv = $("#preview"); if (pv.classList.contains("hidden")) return;
+  const w = 310, h = 430;
+  let x = e.clientX + 24, y = e.clientY - h / 2;
+  if (x + w > innerWidth) x = e.clientX - w - 24;
+  y = Math.max(8, Math.min(innerHeight - h - 8, y));
+  pv.style.left = x + "px"; pv.style.top = y + "px";
+});
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-card]");
+  if (t && !e.target.closest(".modal")) openCard(CARDS.get(t.dataset.card));
+});
+function openCard(c) {
+  if (!c) return;
+  $("#preview").classList.add("hidden");
+  const m = $("#modal"); let back = false;
+  $(".modal-card", m).innerHTML = `
+    <div><img id="mImg" src="${c.image}">${c.image_back ? '<button class="btn sm full" id="flip" style="margin-top:8px">↻ Dar vuelta</button>' : ""}</div>
+    <div><h2>${esc(c.name)}</h2><div>${manaCost(c.mana_cost || "")} <span class="muted">${esc(c.type || "")}</span></div>
+      <div class="chips">${c.underdog ? '<span class="chip accent">⭐ Underdog</span>' : ""}${c.gc ? '<span class="chip">Game Changer</span>' : ""}
+        ${(c.reasons || []).map((r) => `<span class="chip">${esc(r)}</span>`).join("")}</div>
+      ${c.score != null ? `<p class="muted small">Puntaje ${c.score.toFixed(1)} · sinergia con el comandante ${c.synergy?.toFixed(1) ?? 0}${c.why ? ` · entró por: <b>${esc(c.why)}</b>` : ""}</p>` : ""}
+      <div class="oracle">${esc(c.text || "")}</div>
+      <p><a href="${c.url}" target="_blank" style="color:var(--accent2)">Ver en Scryfall ↗</a></p>
+      <button class="btn" id="mClose">Cerrar</button></div>`;
+  m.classList.remove("hidden");
+  $("#mClose").onclick = () => m.classList.add("hidden");
+  const f = $("#flip"); if (f) f.onclick = () => { back = !back; $("#mImg").src = back ? c.image_back : c.image; };
+}
+$("#modal").onclick = (e) => { if (e.target.id === "modal") e.target.classList.add("hidden"); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").classList.add("hidden"); });
+
+function roleBars(roles) {
+  return roles.map((r) => {
+    const pct = Math.min(100, (100 * r.n) / Math.max(1, r.target));
+    return `<div class="rolebar"><span>${r.label}</span><div class="track"><div class="fill ${r.n < r.target ? "low" : ""}" style="width:${pct}%"></div></div><span class="num">${r.n}/${r.target}</span></div>`;
+  }).join("");
+}
+function curveChart(curve) {
+  const max = Math.max(1, ...curve);
+  return `<div class="curve">${curve.map((v, i) => `<div class="col"><span class="v">${v}</span><div class="bar" style="height:${(80 * v) / max}%"></div><span class="k">${i === 7 ? "7+" : i}</span></div>`).join("")}</div>`;
+}
+const GROUP_ORDER = ["Criaturas", "Planeswalkers", "Instantáneos", "Conjuros", "Artefactos", "Encantamientos", "Batallas", "Otros", "Tierras"];
+
+/* ===================== build ===================== */
+$("#buildBtn").onclick = async () => {
+  if (!S.commander) return toast("Elegí un comandante primero", true);
+  const btn = $("#buildBtn"); btn.disabled = true; showTab("deck");
+  try {
+    const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket });
+    status("Armando el mazo…");
+    S.deck = await waitJob(job, status);
+    S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos"); renderUpgrades();
+  } catch (e) { toast(e.message, true); }
+  status(); btn.disabled = false;
+};
+
+function renderDeck() {
+  const d = S.deck; $("#deckEmpty").classList.add("hidden");
+  const v = $("#deckView"); v.classList.remove("hidden");
+  const under = d.cards.filter((c) => c.underdog).length;
+  const filters = [["all", "Todas"], ["underdog", `⭐ Underdogs (${under})`], ["ramp", "Ramp"], ["draw", "Robo"], ["interaction", "Interacción"], ["wipe", "Wipes"], ["wincon", "Wincons"], ["gc", "Game Changers"]];
+  const match = (c) => S.filter === "all" || (S.filter === "underdog" ? c.underdog : S.filter === "gc" ? c.gc : (c.roles || []).includes(S.filter));
+  const groups = {};
+  d.cards.filter(match).forEach((c) => (groups[c.group] ||= []).push(c));
+  d.commanders.forEach((c) => CARDS.set(c.name, c));
+  v.innerHTML = `
+    <div class="deck-head">
+      <div class="cmd">${d.commanders.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}">`).join("")}</div>
+      <div>
+        <h1>${esc(d.commanders.map((c) => c.name).join(" + "))}</h1>
+        <div class="chips"><span class="chip accent">Bracket ${d.bracket}</span><span class="chip">${d.size} cartas</span><span class="chip">${d.lands} tierras</span>
+          <span class="chip">${d.combos.length} combo(s)</span><span class="chip">⭐ ${under} underdogs</span></div>
+        <div class="chips">${d.themes.map((t) => `<span class="chip">${esc(t)}</span>`).join("") || '<span class="muted small">Sin tema claro detectado</span>'}</div>
+        ${d.violations.length ? `<div class="alert bad"><b>No cumple el bracket:</b><ul>${d.violations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        ${d.notes.length ? `<div class="alert warn"><ul>${d.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(d.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(d.curve)}</div></div>
+      </div>
+    </div>
+    <div class="toolbar">${filters.map(([k, l]) => `<span class="chip btnlike ${S.filter === k ? "on" : ""}" data-filter="${k}">${l}</span>`).join("")}
+      <span class="spacer"></span>
+      <button class="btn sm" id="copyList">📋 Copiar lista</button><button class="btn sm" id="dlReport">⬇ Descargar reporte</button></div>
+    ${GROUP_ORDER.filter((g) => groups[g]).map((g) => `<div class="group"><h3><b>${g}</b> · ${groups[g].length}</h3>
+      <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c)).join("")}</div></div>`).join("")}
+    ${S.filter === "all" && d.basics.length ? `<div class="group"><h3><b>Básicas</b></h3><div class="basics">${d.basics.map((b) => `<span class="chip">${b.n} × ${esc(b.name)}</span>`).join("")}</div></div>` : ""}`;
+  $$("[data-filter]", v).forEach((c) => c.onclick = () => { S.filter = c.dataset.filter; renderDeck(); });
+  $("#copyList").onclick = () => copy(d.decklist);
+  $("#dlReport").onclick = () => download(`${d.commanders[0].name.split(",")[0]} - B${d.bracket}.md`, d.report + "\n\n```\n" + d.decklist + "\n```\n");
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Lista copiada: pegala en Archidekt o Moxfield");
+}
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" })); a.download = name; a.click();
+}
+
+/* ===================== combos ===================== */
+function comboCard(k, i) {
+  return `<div class="combo">
+    <div class="combo-cards">${k.cards.map((c) => {
+      if (!CARDS.has(c.name)) CARDS.set(c.name, { name: c.name, image: c.image, url: "" });
+      return `<div class="tile ${c.missing ? "missing" : ""}" data-card="${esc(c.name)}"><img src="${c.image}" loading="lazy">
+        <div class="zone">${c.missing ? "⚠ te falta en el mazo" : (c.zones.length ? "en " + c.zones.join(" / ") : "")}</div></div>`;
+    }).join("")}</div>
+    <p>${esc(k.summary)}</p>
+    <h4>Qué logra</h4><div class="chips produces">${k.produces.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}</div>
+    ${k.prerequisites ? `<h4>Qué necesitás antes</h4><p>${esc(k.prerequisites)}</p>` : ""}
+    ${k.mana ? `<h4>Maná necesario</h4><p>${manaCost(k.mana)}</p>` : ""}
+    <h4>Paso a paso <span class="muted" style="text-transform:none">(en inglés, de Commander Spellbook)</span></h4><ol>${k.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+    <p class="small"><a href="${k.url}" target="_blank" style="color:var(--accent2)">Ver en Commander Spellbook ↗</a></p></div>`;
+}
+function renderCombos(included, almost, target) {
+  const el = target === "combos" ? $("#combosView") : target;
+  const cc = $("#comboCount");
+  if (target === "combos") { cc.textContent = included.length; cc.classList.toggle("hidden", !included.length); }
+  el.innerHTML = (included.length ? included.map(comboCard).join("")
+    : `<div class="empty"><div class="empty-icon">♾</div><p>${target === "combos" ? "Este mazo no incluye combos. En Bracket 3 no se permiten combos infinitos de 2 cartas; en Bracket 4 la app mete hasta 2 si los tenés." : "Sin combos."}</p></div>`)
+    + (almost.length ? `<h3>Combos a una carta, y esa carta la tenés</h3>` + almost.map(comboCard).join("") : "");
+}
+
+/* ===================== upgrades ===================== */
+function renderUpgrades() {
+  const u = S.deck.upgrades;
+  $("#upgradesView").innerHTML = u.length ? `<p class="muted">Cartas que <b>no tenés</b> y que, según el mismo puntaje (función + sinergia, no popularidad), mejorarían más este mazo.</p>
+    <div class="grid">${u.map((c) => tile(c)).join("")}</div>` : `<div class="empty">Nada para sugerir.</div>`;
+}
+
+/* ===================== analyze ===================== */
+$("#analyzeBtn").onclick = async () => {
+  const deck = $("#deckText").value.trim();
+  if (!deck) return toast("Pegá la lista del mazo", true);
+  const btn = $("#analyzeBtn"); btn.disabled = true;
+  try {
+    const { job } = await api("/api/analyze", { deck, commander: S.commander, partner: S.partner, bracket: S.bracket });
+    status("Analizando…");
+    S.analysis = await waitJob(job, status); renderAnalysis();
+  } catch (e) { toast(e.message, true); }
+  status(); btn.disabled = false;
+};
+function renderAnalysis() {
+  const a = S.analysis; const v = $("#analysisView");
+  a.commanders.forEach((c) => CARDS.set(c.name, c));
+  const viol = Object.entries(a.violations).filter(([, l]) => l.length);
+  const weakest = a.cards.filter((c) => c.group !== "Tierras").sort((x, y) => x.score - y.score).slice(0, 10);
+  v.innerHTML = `
+    <div class="deck-head" style="margin-top:20px">
+      <div class="cmd">${a.commanders.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}">`).join("")}</div>
+      <div>
+        <h1>${esc(a.commanders.map((c) => c.name).join(" + "))}</h1>
+        <div style="display:flex;gap:24px;align-items:center;margin:8px 0">
+          <div><div class="muted small">Bracket estimado</div><div class="big-num">${a.bracket_estimate}</div></div>
+          <div class="chips"><span class="chip">${a.size} cartas</span><span class="chip">${a.lands} tierras</span><span class="chip">CMC prom. ${a.avg_cmc}</span>
+            ${a.themes.map((t) => `<span class="chip accent">${esc(t)}</span>`).join("")}</div>
+        </div>
+        ${a.unknown.length ? `<div class="alert warn">No reconocí: ${esc(a.unknown.join(", "))}</div>` : ""}
+        ${a.illegal.length ? `<div class="alert bad">Fuera de identidad o ilegales: ${esc(a.illegal.join(", "))}</div>` : ""}
+        ${viol.map(([b, l]) => `<div class="alert ${b === "3" ? "warn" : "bad"}"><b>Para Bracket ${b} habría que sacar:</b><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}
+        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(a.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(a.curve)}</div></div>
+      </div>
+    </div>
+    <div class="two">
+      <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
+      <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
+    </div>
+    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3>${a.swaps.map((s) => {
+      CARDS.set(s.out.name, s.out); CARDS.set(s.in.name, s.in);
+      return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
+        <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
+        <div><b>Sacá ${esc(s.out.name)}</b> <span class="muted">(${s.out.score.toFixed(1)})</span><br>
+        <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""} <span class="muted">(${s.in.score.toFixed(1)})</span><br>
+        <span class="small muted">${esc(s.in.reasons.join(" · "))}</span></div></div>`;
+    }).join("")}` : ""}
+    <h3>Combos</h3><div id="anCombos"></div>
+    <h3>Las 10 cartas más flojas del mazo</h3><div class="grid">${weakest.map((c) => tile(c)).join("")}</div>
+    <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
+  renderCombos(a.combos, a.almost, $("#anCombos"));
+  $("#dlAnalysis").onclick = () => download(`Análisis ${a.commanders[0].name.split(",")[0]}.md`, a.report);
+}
+
+/* ===================== boot ===================== */
+(async function boot() {
+  for (;;) {
+    try { const st = await refreshState(); if (!st.loading) break; } catch {}
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+})();

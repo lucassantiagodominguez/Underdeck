@@ -8,6 +8,7 @@ from .carddb import http_get
 
 API = "https://backend.commanderspellbook.com"
 MAX_CARDS = 600  # API limit per request
+ZONES = {"H": "mano", "B": "campo", "G": "cementerio", "E": "exilio", "L": "biblioteca", "C": "zona de mando"}
 
 
 @dataclass
@@ -19,6 +20,9 @@ class Combo:
     bracket_tag: str
     description: str
     missing: tuple[str, ...] = ()
+    mana_needed: str = ""
+    prerequisites: str = ""
+    zones: dict | None = None  # card -> where it must be (hand, battlefield, graveyard…)
 
     @property
     def size(self) -> int:
@@ -48,6 +52,9 @@ def _parse(v: dict, owned: set[str] | None = None) -> Combo:
         bracket_tag=v.get("bracketTag") or "",
         description=v.get("description", ""),
         missing=missing,
+        mana_needed=v.get("manaNeeded") or "",
+        prerequisites="\n".join(x for x in (v.get("easyPrerequisites"), v.get("notablePrerequisites")) if x),
+        zones={u["card"]["name"]: [ZONES.get(z, z) for z in u.get("zoneLocations", [])] for u in v.get("uses", [])},
     )
 
 

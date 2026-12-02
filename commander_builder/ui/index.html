@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commander Builder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">⚔</span> Commander Builder</div>
+  <div id="colSummary" class="muted">Cargando…</div>
+</header>
+
+<div class="layout">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>1 · Tu colección</h2>
+      <ul id="sources" class="sources"></ul>
+      <div class="row">
+        <input id="deckboxUrl" placeholder="Link de Deckbox (deckbox.org/sets/…)">
+        <button id="deckboxBtn" class="btn">Importar</button>
+      </div>
+      <label class="btn ghost full">
+        Subir CSV / TXT (Archidekt, Moxfield…)
+        <input id="fileInput" type="file" accept=".csv,.txt,.tsv" multiple hidden>
+      </label>
+      <div id="colProgress" class="progress hidden"><div class="bar"></div><span></span></div>
+      <details id="unknownBox" class="hidden"><summary></summary><p class="muted small"></p></details>
+    </section>
+
+    <section class="panel">
+      <h2>2 · Comandante</h2>
+      <div class="search">
+        <input id="cmdInput" placeholder="Buscá tu comandante…" autocomplete="off">
+        <div id="cmdList" class="dropdown hidden"></div>
+      </div>
+      <label class="check"><input id="ownedOnly" type="checkbox" checked> Solo los que tengo</label>
+      <div id="cmdPreview" class="cmd-preview"></div>
+      <button id="partnerToggle" class="link">+ agregar partner / background</button>
+      <div id="partnerBox" class="search hidden">
+        <input id="partnerInput" placeholder="Partner (opcional)" autocomplete="off">
+        <div id="partnerList" class="dropdown hidden"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>3 · Bracket</h2>
+      <div class="segmented">
+        <button data-b="3" class="active">3 · Upgraded</button>
+        <button data-b="4">4 · Optimized</button>
+      </div>
+      <p id="bracketHelp" class="muted small"></p>
+      <button id="buildBtn" class="btn primary full big">Armar mazo con mi colección</button>
+    </section>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <nav class="tabs">
+      <button data-tab="deck" class="active">Mazo</button>
+      <button data-tab="combos">Combos <span id="comboCount" class="pill hidden"></span></button>
+      <button data-tab="upgrades">Mejoras</button>
+      <button data-tab="analyze">Analizar un mazo</button>
+    </nav>
+
+    <div id="status" class="status hidden"><div class="spinner"></div><span></span></div>
+
+    <section id="tab-deck" class="tab active">
+      <div id="deckEmpty" class="empty">
+        <div class="empty-icon">🃏</div>
+        <h3>Armá un mazo con tus cartas</h3>
+        <p>Cargá tu colección, elegí un comandante y un bracket, y tocá <b>Armar mazo</b>.</p>
+        <p class="muted">Las cartas marcadas con ⭐ son <b>underdogs</b>: poco jugadas en general, pero que en este mazo rinden por sinergia.</p>
+      </div>
+      <div id="deckView" class="hidden"></div>
+    </section>
+
+    <section id="tab-combos" class="tab"><div id="combosView"></div></section>
+    <section id="tab-upgrades" class="tab"><div id="upgradesView"></div></section>
+
+    <section id="tab-analyze" class="tab">
+      <div class="analyze-input">
+        <textarea id="deckText" placeholder="Pegá acá la lista del mazo (formato «1 Sol Ring»). Exportala desde Archidekt o Moxfield como texto. Si el comandante está en la lista se detecta solo; si no, elegilo a la izquierda."></textarea>
+        <button id="analyzeBtn" class="btn primary">Analizar mazo</button>
+      </div>
+      <div id="analysisView"></div>
+    </section>
+  </main>
+</div>
+
+<div id="preview" class="hover-preview hidden"><img></div>
+<div id="modal" class="modal hidden"><div class="modal-card"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -11,14 +11,19 @@ Necesitás Python 3.10+.
 - **Windows:** doble clic en `iniciar_windows.bat`
 - **Mac:** doble clic en `iniciar_mac.command` (la primera vez: clic derecho → Abrir)
 
-La primera vez instala lo necesario y descarga la base de cartas de Scryfall (~25 MB, se actualiza sola cada 7 días).
+Se abre una ventana (o tu navegador, si la ventana nativa no está disponible). La primera vez descarga la base de cartas de Scryfall (~25 MB, se actualiza sola cada 7 días).
 
-1. **Agregar CSV/TXT de colección**: exports de Deckbox, Archidekt, Moxfield o una lista de texto (`1 Sol Ring`). Si una carta está en dos archivos se cuenta una sola vez.
-2. Escribí el **comandante** (y partner si tiene) y elegí **Bracket 3 o 4**.
-3. **A · Armar mazo**: arma los 100 desde tu colección. Botón para copiar la lista y pegarla en Archidekt/Moxfield.
-4. **B · Analizar mazo**: pegás una lista y te da fortalezas, debilidades, combos, bracket real y cambios sugeridos con cartas que ya tenés.
+1. **Tu colección**: pegá el link de tu colección pública de Deckbox y tocá *Importar* (lee todas las páginas, tarda un par de minutos; después queda guardada y la podés re-leer con ⟳). También podés subir CSV/TXT de Archidekt, Moxfield o una lista `1 Sol Ring`. Si una carta está en dos fuentes se cuenta una vez.
+2. **Comandante**: buscalo por nombre (con imagen; por defecto muestra solo los que tenés). Partner opcional.
+3. **Bracket** 3 o 4 y **Armar mazo**.
 
-También hay línea de comandos:
+Pestañas:
+- **Mazo**: las cartas con su imagen, agrupadas por tipo. Pasá el mouse para verla grande, clic para ver por qué entró. Filtros por rol, ⭐ underdogs y Game Changers. Copiar lista (para Archidekt/Moxfield) y descargar reporte.
+- **Combos**: cada combo con las imágenes de las piezas, en qué zona tiene que estar cada una, qué logra, qué necesitás antes, maná necesario y el paso a paso.
+- **Mejoras**: cartas que no tenés y que más subirían el mazo.
+- **Analizar un mazo**: pegás una lista y te da bracket estimado, fortalezas, debilidades, combos (y los que te faltan por una carta que ya tenés) y cambios sugeridos con imágenes.
+
+Línea de comandos (opcional):
 
 ```
 python -m commander_builder -c coleccion.csv -b 3 build "Judith, the Scourge Diva"
@@ -60,7 +65,8 @@ commander_builder/
   bracket.py     reglas de bracket
   engine.py      modo A (armar) y modo B (analizar)
   report.py      reportes
-  gui.py         interfaz (PySide6)
+  deckbox.py     leer colección pública de Deckbox por link
+  api.py, app.py servidor local + ventana (pywebview)
+  ui/            interfaz (HTML/CSS/JS)
   cli.py         línea de comandos
-tools/deckbox_public_export.py   baja una colección pública de Deckbox sin login
 ```

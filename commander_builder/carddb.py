@@ -53,6 +53,9 @@ class Card:
     power: str | None = None
     toughness: str | None = None
     price_usd: float | None = None
+    image: str = ""        # Scryfall "normal" image (front face)
+    image_back: str = ""   # back face for double-faced cards
+    scryfall_uri: str = ""
     tags: dict = field(default_factory=dict)  # filled by roles.tag_card
 
     @property
@@ -93,7 +96,17 @@ def _card_from_json(d: dict) -> Card:
         power=d.get("power") or (faces[0].get("power") if faces else None),
         toughness=d.get("toughness") or (faces[0].get("toughness") if faces else None),
         price_usd=float(price) if price else None,
+        image=_img(d, faces, 0),
+        image_back=_img(d, faces, 1) if faces and not d.get("image_uris") else "",
+        scryfall_uri=(d.get("scryfall_uri") or "").split("?")[0],
     )
+
+
+def _img(d: dict, faces: list, i: int) -> str:
+    uris = d.get("image_uris") if i == 0 else None
+    if not uris and len(faces) > i:
+        uris = faces[i].get("image_uris")
+    return (uris or {}).get("normal", "")
 
 
 class CardDB:
