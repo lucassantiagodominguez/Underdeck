@@ -182,7 +182,7 @@ class Engine:
         return True
 
     def combo_value(self, c: Combo, cmd_names, picks: dict, bracket: int) -> float:
-        """How good a combo line is for this deck: wins > cheap to assemble > few cards > uses the commander."""
+        """How good a combo line is: wins > uses the commander (always available) > 2 cards > cheap to assemble (Lucas asked for both)."""
         cost, n_board = c.mana_value_needed, 0
         for n in c.cards:
             if n in cmd_names:
@@ -195,8 +195,8 @@ class Engine:
         on_cmd = sum(n in cmd_names for n in c.cards)
         avg = sum(picks[n].score for n in c.cards if n in picks) / max(1, sum(n in picks for n in c.cards))
         w_cost = 0.8 if bracket >= 5 else 0.45
-        return (7.0 * c.wins + 2.0 * c.infinite - 1.5 * (c.size - 2) - w_cost * cost
-                + 0.35 * avg + 1.5 * on_cmd - 0.2 * max(0, n_board - 1) - 0.8 * bool(c.prerequisites.strip())
+        return (7.0 * c.wins + 2.0 * c.infinite - 4.0 * (c.size - 2) - w_cost * cost
+                + 0.35 * avg + 4.0 * on_cmd - 0.2 * max(0, n_board - 1) - 0.8 * bool(c.prerequisites.strip())
                 - 1.5 * len(c.requires))  # a generic piece we may not even run
 
     # ------------------------------------------------------------------ MODE A
