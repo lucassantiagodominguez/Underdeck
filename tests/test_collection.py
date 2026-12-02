@@ -14,3 +14,11 @@ def test_deckbox_csv():
 def test_archidekt_csv():
     c = parse_csv("Quantity,Name,Finish,Edition Code\n3,Lightning Bolt,Normal,m10\n")
     assert c["Lightning Bolt"] == 3
+
+
+def test_csv_with_bom_and_no_extension(tmp_path):
+    from commander_builder.collection import load_file
+    p = tmp_path / "export"
+    p.write_bytes('﻿Quantity,Name,Finish\n2,Sol Ring,Normal\n1,"Atla Palani, Nest Tender",Foil\n'.encode("utf-8"))
+    c = load_file(p)
+    assert c["Sol Ring"] == 2 and c["Atla Palani, Nest Tender"] == 1

@@ -36,6 +36,7 @@ def parse_text(text: str) -> Counter:
 
 
 def parse_csv(text: str) -> Counter:
+    text = text.lstrip("\ufeff")  # files exported on Windows/phones often start with a BOM
     sample = text[:4096]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
@@ -64,7 +65,7 @@ def parse_csv(text: str) -> Counter:
 
 def load_file(path: str | Path) -> Counter:
     p = Path(path)
-    text = p.read_text(encoding="utf-8-sig", errors="replace")
+    text = p.read_text(encoding="utf-8-sig", errors="replace").lstrip("\ufeff")
     first = text.lstrip().splitlines()[0].lower() if text.strip() else ""
     if p.suffix.lower() in (".csv", ".tsv") or any(c in first for c in ("count", "quantity", "name")) and ("," in first or ";" in first or "\t" in first):
         return parse_csv(text)

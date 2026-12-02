@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import archidekt, deckbox
 from .carddb import CACHE_DIR, WEB, Card, CardDB
-from .collection import Collection, parse_csv, parse_text
+from .collection import Collection, load_file, parse_csv, parse_text
 from .combos import Combo
 from .engine import ROLE_LABEL, ROLE_ORDER, Engine, Pick, roles_of
 from .report import analysis_report, build_report, group_of
@@ -114,8 +114,7 @@ class AppState:
         p = Path(s["path"])
         if not p.exists():
             return None
-        text = p.read_text(encoding="utf-8-sig", errors="replace")
-        return parse_csv(text) if s["path"].endswith(".csv") else parse_text(text)
+        return load_file(p)  # decides CSV vs. plain list by content, not by the file name
 
     # ------------------------------------------------------------ jobs
     def start_job(self, fn) -> str:
@@ -222,7 +221,17 @@ class AppState:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         safe = re.sub(r"[^\w.-]", "_", name)[:80] or "coleccion.txt"
         path = CACHE_DIR / f"col_{uuid.uuid4().hex[:6]}_{safe}"
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content.lstrip("\ufeff"), encoding="utf-8")
+        try:
+            counts = load_file(path)
+        except ValueError as e:
+            path.unlink(missing_ok=True)
+            raise ValueError(f"No pude leer «{name}»: {e}") from None
+        known = sum(1 for n in counts if self.db and self.db.get(n))
+        if not known:
+            path.unlink(missing_ok=True)
+            raise ValueError(f"No encontré cartas en «{name}». Tiene que ser el CSV exportado de Archidekt/Deckbox/Moxfield "
+                             "o una lista tipo «1 Sol Ring».")
         with self.lock:
             self.sources.append({"type": "file", "path": str(path), "name": name})
             self.save()
