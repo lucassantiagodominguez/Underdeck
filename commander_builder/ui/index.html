@@ -32,6 +32,11 @@
         Subir CSV / TXT (Archidekt, Moxfield…)
         <input id="fileInput" type="file" multiple hidden>
       </label>
+      <details id="pasteBox">
+        <summary class="small">…o pegá la lista / el contenido del CSV</summary>
+        <textarea id="pasteCol" rows="5" placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;… o el texto completo del CSV"></textarea>
+        <button id="pasteBtn" class="btn sm">Cargar</button>
+      </details>
       <div id="colProgress" class="progress hidden"><div class="bar"></div><span></span></div>
       <details id="unknownBox" class="hidden"><summary></summary><p class="muted small"></p></details>
     </section>

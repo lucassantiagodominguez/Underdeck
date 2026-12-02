@@ -88,6 +88,13 @@ $("#sources").onclick = async (e) => {
   if (r !== undefined) colJob(api("/api/link/refresh", { index: +r }));
   if (d !== undefined) { await api("/api/source/remove", { index: +d }); refreshState(); }
 };
+$("#pasteBtn").onclick = async () => {
+  const text = $("#pasteCol").value.trim();
+  if (!text) return toast("Pegá primero la lista o el CSV", true);
+  try { await api("/api/file", { name: "lista pegada.txt", content: text }); toast("Colección cargada"); $("#pasteCol").value = ""; }
+  catch (err) { toast(err.message, true); }
+  refreshState();
+};
 $("#fileInput").onchange = async (e) => {
   for (const f of e.target.files) {
     try { await api("/api/file", { name: f.name, content: await f.text() }); toast(`${f.name} cargado`); }

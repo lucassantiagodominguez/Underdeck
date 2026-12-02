@@ -112,8 +112,13 @@ def main():
     ui = PKG / "ui"
     for name in ("style.css", "app.js", "icon.svg"):
         shutil.copy(ui / name, out / name)
+    import time as _t
+    stamp = str(int(_t.time()))
     for name in ("worker.js", "bridge.js"):
-        shutil.copy(ROOT / "web_src" / name, out / name)
+        text = (ROOT / "web_src" / name).read_text()
+        text = text.replace('new Worker("worker.js")', f'new Worker("worker.js?v={stamp}")')
+        text = text.replace('download("py.zip"', f'download("py.zip?v={stamp}"')
+        (out / name).write_text(text)
     manifest = json.loads((ui / "manifest.json").read_text())
     manifest["start_url"] = "./"
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
@@ -122,7 +127,11 @@ def main():
             '<p id="bootMsg">Cargando…</p><p class="muted small">La primera vez baja unos 25 MB (motor, cartas y combos). '
             'Después queda en el navegador.</p></div></div>')
     html = html.replace("<body>", "<body>\n" + boot, 1)
+    import time
+    v = str(int(time.time()))  # cache-busting: phones keep old copies of the page's files otherwise
     html = re.sub(r'(<script[^>]*src="app\.js"[^>]*></script>)', r'<script src="bridge.js"></script>\n\1', html, count=1)
+    html = html.replace('src="app.js"', f'src="app.js?v={v}"').replace('src="bridge.js"', f'src="bridge.js?v={v}"')
+    html = html.replace('href="style.css"', f'href="style.css?v={v}"')
     if "bridge.js" not in html:
         raise SystemExit("no encontré <script src=app.js> en index.html")
     (out / "index.html").write_text(html)
