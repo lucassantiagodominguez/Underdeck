@@ -63,25 +63,41 @@ OFFLINE: dict[str, list[dict]] | None = None
 
 
 def load_offline(path) -> int:
-    """Load a combos.json(.gz) made by tools/fetch_combos.py; find_combos then works without internet."""
+    """Load a combos.json(.gz) made by tools/fetch_combos.py (one combo per line); find_combos then works offline.
+
+    Kept compact for phones: names are interned, and the long texts stay as raw bytes until a combo is shown."""
     import gzip
+    import sys
     global OFFLINE
     opener = gzip.open if str(path).endswith(".gz") else open
+    idx: dict[str, list[tuple]] = {}
+    n = 0
+    I = sys.intern
     with opener(path, "rt", encoding="utf-8") as f:
-        rows = json.load(f)
-    idx: dict[str, list[dict]] = {}
-    for r in rows:
-        for n in set(r["c"]):
-            idx.setdefault(n, []).append(r)
+        for line in f:
+            line = line.strip().rstrip(",")
+            if not line.startswith("{"):
+                continue
+            r = json.loads(line)
+            if len(r["c"]) > 6:
+                continue
+            text = json.dumps([r.get("d") or "", r.get("m") or "", r.get("pre") or ""]).encode()  # bytes: half the memory of str
+            row = (tuple(I(c) for c in r["c"]), tuple(tuple(I(z) for z in zs) for zs in r["z"]),
+                   tuple(I(c) for c in r.get("cmd", ())), tuple(I(p) for p in r["p"]), int(r.get("mv") or 0),
+                   I(r.get("b") or ""), str(r.get("id")), text)
+            for c in set(row[0]):
+                idx.setdefault(c, []).append(row)
+            n += 1
     OFFLINE = idx
-    return len(rows)
+    return n
 
 
-def _offline_combo(r: dict, have: set[str]) -> Combo:
-    return Combo(id=str(r.get("id")), cards=tuple(r["c"]), produces=tuple(r["p"]), mana_value_needed=int(r.get("mv") or 0),
-                 bracket_tag=r.get("b") or "", description=r.get("d") or "", missing=tuple(c for c in r["c"] if c not in have),
-                 mana_needed=r.get("m") or "", prerequisites=r.get("pre") or "",
-                 zones={n: [ZONES.get(z, z) for z in zs] for n, zs in zip(r["c"], r["z"])})
+def _offline_combo(r: tuple, have: set[str]) -> Combo:
+    cards, zones, _cmd, produces, mv, btag, cid, text = r
+    d, m, pre = json.loads(text)
+    return Combo(id=cid, cards=cards, produces=produces, mana_value_needed=mv, bracket_tag=btag, description=d,
+                 missing=tuple(c for c in cards if c not in have), mana_needed=m, prerequisites=pre,
+                 zones={n: [ZONES.get(z, z) for z in zs] for n, zs in zip(cards, zones)})
 
 
 def _find_offline(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:
@@ -89,20 +105,19 @@ def _find_offline(cards: list[str], commanders: list[str]) -> dict[str, list[Com
     seen, included, almost = set(), [], []
     for n in have:
         for r in OFFLINE.get(n, ()):
-            key = id(r)
-            if key in seen:
+            if r[6] in seen:
                 continue
-            seen.add(key)
-            missing = [c for c in r["c"] if c not in have]
-            if any(c not in commanders for c in r.get("cmd", [])) and not missing:
+            seen.add(r[6])
+            missing = [c for c in r[0] if c not in have]
+            if not missing and any(c not in commanders for c in r[2]):
                 continue  # needs one of its cards as the commander
             if not missing:
-                included.append(_offline_combo(r, have))
-            elif len(missing) == 1 and len(r["c"]) >= 2:
-                almost.append(_offline_combo(r, have))
-    included.sort(key=lambda c: (len(c.cards), c.mana_value_needed))
-    almost.sort(key=lambda c: (len(c.cards), c.mana_value_needed))
-    return {"included": included, "almost": almost[:400]}
+                included.append(r)
+            elif len(missing) == 1 and len(r[0]) >= 2:
+                almost.append(r)
+    key = lambda r: (len(r[0]), r[4])
+    return {"included": [_offline_combo(r, have) for r in sorted(included, key=key)],
+            "almost": [_offline_combo(r, have) for r in sorted(almost, key=key)[:400]]}
 
 
 def find_combos(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:
