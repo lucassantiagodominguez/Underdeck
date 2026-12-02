@@ -38,6 +38,8 @@ def is_extra_turn(card: Card) -> bool:
 def combo_allowed(combo: Combo, bracket: int) -> bool:
     if bracket >= 4:
         return True
+    if any(re.search(r"infinite (extra )?turns?\b", p, re.I) for p in combo.produces):
+        return False  # Bracket 3 bans chaining extra turns
     return not (combo.size <= 2 and combo.infinite)
 
 

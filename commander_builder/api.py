@@ -57,6 +57,7 @@ def combo_summary(c) -> str:
         z = zones.get(n) or []
         parts.append(f"{n} ({' o '.join(z)})" if z else n)
     res = ", ".join(feature_es(x) for x in c.produces[:3])
+    parts += [f"además: {r}" for r in getattr(c, "requires", ())]
     return f"Necesitás {', '.join(parts[:-1])} y {parts[-1]}. Resultado: {res}." if len(parts) > 1 else f"{parts[0]}. Resultado: {res}."
 
 
@@ -88,6 +89,9 @@ class AppState:
             _DB["db"] = self.db
             self.loading = ""
             self.rebuild_collection()
+            if not WEB:  # all combos locally, so builds search the whole collection (in the background)
+                from . import combos
+                threading.Thread(target=combos.ensure_offline, daemon=True).start()
         except Exception as e:
             self.loading = f"Error cargando Scryfall: {e}"
 
@@ -322,7 +326,7 @@ def combo_json(c: Combo, db: CardDB | None = None) -> dict:
     steps = [s.strip() for s in c.description.split("\n") if s.strip()]
     return {"summary": combo_summary(c), "cards": cards, "produces": [feature_es(f) for f in c.produces], "produces_en": list(c.produces),
             "steps": steps, "mana": c.mana_needed, "prerequisites": c.prerequisites, "missing": list(c.missing),
-            "url": f"https://commanderspellbook.com/combo/{c.id}/", "size": c.size}
+            "url": f"https://commanderspellbook.com/combo/{c.id}/", "size": c.size, "wins": c.wins, "requires": list(c.requires)}
 
 
 def _roles_block(counts: dict, targets: dict) -> list[dict]:
@@ -342,6 +346,7 @@ def serialize_build(res) -> dict:
         "lands": res.role_counts.get("land", 0),
         "curve": [res.curve.get(i, 0) for i in range(8)],
         "combos": [combo_json(c, _DB.get("db")) for c in res.combos],
+        "combo_alts": [combo_json(c, _DB.get("db")) for c in res.combo_alts],
         "violations": res.violations, "notes": res.notes,
         "upgrades": [pick_json(p) for p in res.upgrades],
         "decklist": res.decklist(), "report": build_report(res), "size": res.size,
@@ -361,6 +366,7 @@ def serialize_analysis(a: dict) -> dict:
         "unknown": a["unknown"], "illegal": a["illegal"],
         "combos": [combo_json(c, db) for c in a["combos"]],
         "almost": [combo_json(c, db) for c in a["almost"]],
+        "collection_combos": [combo_json(c, db) for c in a.get("collection_combos", [])],
         "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better} for w, c, why, better in a["swaps"]],
         "weakest": [dict(pick_json(p), why_weak=why) for p, why in a["weakest"]],
         "protected": [{"name": n, "why": w, "mine": n in a["keep"], "reason": a["keep"].get(n, ""),

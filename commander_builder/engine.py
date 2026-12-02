@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
-from .combos import Combo, find_combos
+from .combos import Combo, find_combos, is_loaded as combos_offline
 from .motives import interpret
 from .roles import bomb_score, cheat_fits, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
@@ -55,6 +55,21 @@ def tutor_finds(tutor: Card, target: Card | None) -> bool:
     return False
 
 
+def distinct_lines(ranked: list[Combo], taken: list[Combo], n: int) -> list[Combo]:
+    """The best n combos that are really different lines (not the same core with one piece swapped)."""
+    shown = [frozenset(c.cards) for c in taken]
+    out = []
+    for c in ranked:
+        key = frozenset(c.cards)
+        if any(len(key & k) >= max(1, len(key) - 1) for k in shown):
+            continue
+        shown.append(key)
+        out.append(c)
+        if len(out) >= n:
+            break
+    return out
+
+
 def roles_of(card: Card) -> set[str]:
     r = set(tag_card(card).tags["roles"])
     if r & {"removal", "counter"}:
@@ -89,6 +104,7 @@ class DeckResult:
     curve: Counter
     upgrades: list[Pick] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    combo_alts: list[Combo] = field(default_factory=list)  # other good combos the collection can make
 
     def decklist(self) -> str:
         lines = [f"1 {c.name}" for c in self.commanders]
@@ -165,6 +181,24 @@ class Engine:
             return False
         return True
 
+    def combo_value(self, c: Combo, cmd_names, picks: dict, bracket: int) -> float:
+        """How good a combo line is for this deck: wins > cheap to assemble > few cards > uses the commander."""
+        cost, n_board = c.mana_value_needed, 0
+        for n in c.cards:
+            if n in cmd_names:
+                continue
+            card = picks[n].card if n in picks else self.db.get(n)
+            zones = (c.zones or {}).get(n) or []
+            if "campo" in zones or not zones:
+                cost += effective_cmc(card) if card else 3  # has to be on the battlefield first
+                n_board += 1
+        on_cmd = sum(n in cmd_names for n in c.cards)
+        avg = sum(picks[n].score for n in c.cards if n in picks) / max(1, sum(n in picks for n in c.cards))
+        w_cost = 0.8 if bracket >= 5 else 0.45
+        return (7.0 * c.wins + 2.0 * c.infinite - 1.5 * (c.size - 2) - w_cost * cost
+                + 0.35 * avg + 1.5 * on_cmd - 0.2 * max(0, n_board - 1) - 0.8 * bool(c.prerequisites.strip())
+                - 1.5 * len(c.requires))  # a generic piece we may not even run
+
     # ------------------------------------------------------------------ MODE A
     def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True) -> DeckResult:
         if self.col is None or not len(self.col):
@@ -204,31 +238,42 @@ class Engine:
             state["et"] += br.is_extra_turn(p.card)
             state["tutor"] += "tutor" in p.card.tags["roles"]
 
-        # 1) combos among the best candidates
+        # 1) combos: search the WHOLE collection (a combo piece can be a bad card on its own, like Chain of Smog),
+        #    then rank them by how cheap, compact and reliable they are, not by how good each piece is alone
         combos: list[Combo] = []
+        combo_alts: list[Combo] = []
         try:
-            cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
+            cand = [p.card.name for p in spells] + [p.card.name for p in lands]
+            if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
+                cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
             found = find_combos(cand, [c.name for c in cmds])["included"]
-            ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite]
-            def combo_value(c: Combo):
-                pieces = [picks_all[n] for n in c.cards if n in picks_all]
-                avg = sum(p.score for p in pieces) / max(1, len(pieces))
-                if bracket >= 5:  # cEDH: cheapest, most compact wins first
-                    return (c.wins, -c.mana_value_needed - 2 * c.size, avg)
-                return (c.wins, -c.size, avg, -c.mana_value_needed)
-            ok.sort(key=combo_value, reverse=True)
+            ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
+                  and all(n in picks_all or n in cmd_names for n in c.cards)]
+            value = {c.id: self.combo_value(c, cmd_names, picks_all, bracket) for c in ok}
+            ok.sort(key=lambda c: -value[c.id])
             max_combos = {3: 1, 4: 2, 5: 3}[bracket]
-            used = 0
-            for c in ok:
-                pieces = [picks_all[n] for n in c.cards if n in picks_all and n not in chosen]
-                if used >= max_combos or len(pieces) > 4:
-                    continue
-                if all(can_add(p) for p in pieces):
-                    for p in pieces:
-                        add(p, "combo")
-                    combos.append(c)
-                    used += 1
-            self.log(f"Combos encontrados en tu colección: {len(found)} (uso {len(combos)}).")
+            while len(combos) < max_combos:
+                best, best_v = None, None
+                for c in ok[:300]:
+                    if c in combos:
+                        continue
+                    pieces = [picks_all[n] for n in c.cards if n in picks_all and n not in chosen]
+                    if len(pieces) > 4 or not all(can_add(p) for p in pieces):
+                        continue
+                    shared = sum(n in chosen for n in c.cards if n not in cmd_names) * bool(combos)
+                    v = value[c.id] - 1.5 * shared  # a 2nd line that shares pieces dies to the same removal: prefer a different one
+                    if combos and value[c.id] < value[combos[0].id] - 6:
+                        continue  # much worse than the main line: not worth the slots
+                    if best_v is None or v > best_v:
+                        best, best_v = c, v
+                if best is None:
+                    break
+                for n in best.cards:
+                    if n in picks_all and n not in chosen:
+                        add(picks_all[n], "combo")
+                combos.append(best)
+            combo_alts = distinct_lines([c for c in ok if c not in combos], combos, 6)
+            self.log(f"Combos posibles con tu colección: {len(ok)} (uso {len(combos)}).")
         except Exception as e:  # offline or API down: build without combos
             self.log(f"No pude consultar Commander Spellbook ({e}). Sigo sin combos.")
 
@@ -316,12 +361,15 @@ class Engine:
             basics[self._main_basic(identity, chosen.values())] += 100 - total
 
         picks = list(chosen.values())
+        for c in combo_alts:  # what you'd have to add from the collection to switch to that line
+            c.missing = tuple(n for n in c.cards if n not in chosen and n not in cmd_names)
         deck_cards = [p.card for p in picks] + cmds
         res = DeckResult(
             commanders=cmds, picks=picks, basics=basics, combos=combos, bracket=bracket,
             violations=br.check_deck(deck_cards, combos, bracket),
             role_counts={r: count(r) for r in ROLE_ORDER}, targets=targets,
             curve=Counter(min(7, int(p.card.cmc)) for p in picks if not p.card.is_land),
+            combo_alts=combo_alts,
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
         for r in ROLE_ORDER:
@@ -486,6 +534,21 @@ class Engine:
             almost = owned_almost[:10]
         except Exception as e:
             self.log(f"No pude consultar Commander Spellbook ({e}).")
+        collection_combos = []
+        if self.col and combos_offline():
+            try:
+                score_of = {p.card.name: p for p in picks} | {p.card.name: p for p in cands}
+                pool = list(score_of) + [c.name for c in self.col.cards() if c and c.is_land and self._allowed(c, identity, bracket)]
+                have = {c.id for c in combos}
+                ok = [c for c in find_combos(pool, list(cmd_names))["included"]
+                      if c.id not in have and c.infinite and br.combo_allowed(c, bracket)
+                      and all(n in score_of or n in cmd_names for n in c.cards)]
+                ok.sort(key=lambda c: -self.combo_value(c, cmd_names, score_of, bracket))
+                for c in distinct_lines(ok, combos, 8):
+                    c.missing = tuple(n for n in c.cards if n not in resolved and n not in cmd_names)
+                    collection_combos.append(c)
+            except Exception as e:
+                self.log(f"No pude buscar combos en tu colección ({e}).")
 
         deck_cards = [p.card for p in picks] + cmds
         violations = {b: br.check_deck(deck_cards, combos, b) for b in (3, 4)}
@@ -584,7 +647,7 @@ class Engine:
             "commanders": cmds, "picks": picks, "unknown": unknown, "illegal": illegal,
             "size": sum(resolved.values()), "lands": lands, "avg_cmc": avg, "curve": curve,
             "role_counts": role_counts, "targets": targets, "profile": profile,
-            "combos": combos, "almost": almost, "bracket_estimate": est, "violations": violations,
+            "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
         }

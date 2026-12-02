@@ -23,15 +23,18 @@ class Combo:
     mana_needed: str = ""
     prerequisites: str = ""
     zones: dict | None = None  # card -> where it must be (hand, battlefield, graveyard…)
+    requires: tuple[str, ...] = ()  # generic extra pieces ("a creature with persist") on top of the named cards
 
     @property
     def size(self) -> int:
-        return len(self.cards)
+        return len(self.cards) + len(self.requires)  # "Melira + Goblin Bombardment + a persist creature" is 3 cards
 
     @property
     def wins(self) -> bool:
         p = " ".join(self.produces).lower()
-        return any(k in p for k in ("win the game", "infinite damage", "infinite lifeloss", "infinite life loss", "infinite combat", "infinite turns", "infinite mill"))
+        return any(k in p for k in ("win the game", "loses the game", "lose the game", "infinite damage", "infinite lifeloss",
+                                    "infinite life loss", "infinite combat", "infinite turns", "infinite mill",
+                                    "infinite creature tokens with haste", "infinitely large creatures you control"))
 
     @property
     def infinite(self) -> bool:
@@ -54,6 +57,7 @@ def _parse(v: dict, owned: set[str] | None = None) -> Combo:
         missing=missing,
         mana_needed=v.get("manaNeeded") or "",
         prerequisites="\n".join(x for x in (v.get("easyPrerequisites"), v.get("notablePrerequisites")) if x),
+        requires=tuple(r["template"]["name"] for r in (v.get("requires") or []) if r.get("template")),
         zones={u["card"]["name"]: [ZONES.get(z, z) for z in u.get("zoneLocations", [])] for u in v.get("uses", [])},
     )
 
@@ -84,7 +88,8 @@ def load_offline(path) -> int:
             text = json.dumps([r.get("d") or "", r.get("m") or "", r.get("pre") or ""]).encode()  # bytes: half the memory of str
             row = (tuple(I(c) for c in r["c"]), tuple(tuple(I(z) for z in zs) for zs in r["z"]),
                    tuple(I(c) for c in r.get("cmd", ())), tuple(I(p) for p in r["p"]), int(r.get("mv") or 0),
-                   I(r.get("b") or ""), str(r.get("id")), text)
+                   I(r.get("b") or ""), str(r.get("id")), text,
+                   tuple(I(t) for t in r.get("t", ())))
             for c in set(row[0]):
                 idx.setdefault(c, []).append(row)
             n += 1
@@ -92,12 +97,41 @@ def load_offline(path) -> int:
     return n
 
 
+SITE_COMBOS = "https://lucassantiagodominguez.github.io/Underdeck/data/combos.json.gz"  # rebuilt every week
+
+
+def ensure_offline(log=print, max_age_days: int = 7) -> int:
+    """Desktop: keep a local copy of every Spellbook combo (the API only checks 600 cards at a time).
+
+    Downloads the compact file the web version publishes (~10 MB), refreshed weekly; returns how many combos loaded."""
+    import time
+    from .carddb import CACHE_DIR
+    target = CACHE_DIR / "combos.json.gz"
+    fresh = target.exists() and time.time() - target.stat().st_mtime < max_age_days * 86400
+    if not fresh:
+        try:
+            data = http_get(SITE_COMBOS, headers={"Accept": "*/*"}, timeout=300)
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        except Exception as e:
+            if not target.exists():
+                log(f"No pude bajar la lista de combos ({e}); uso la API de Commander Spellbook.")
+                return 0
+    return load_offline(target)
+
+
+def is_loaded() -> bool:
+    return OFFLINE is not None
+
+
 def _offline_combo(r: tuple, have: set[str]) -> Combo:
-    cards, zones, _cmd, produces, mv, btag, cid, text = r
+    cards, zones, _cmd, produces, mv, btag, cid, text, req = r
     d, m, pre = json.loads(text)
     return Combo(id=cid, cards=cards, produces=produces, mana_value_needed=mv, bracket_tag=btag, description=d,
                  missing=tuple(c for c in cards if c not in have), mana_needed=m, prerequisites=pre,
-                 zones={n: [ZONES.get(z, z) for z in zs] for n, zs in zip(cards, zones)})
+                 zones={n: [ZONES.get(z, z) for z in zs] for n, zs in zip(cards, zones)}, requires=req)
 
 
 def _find_offline(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:

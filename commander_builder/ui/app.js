@@ -226,7 +226,7 @@ $("#buildBtn").onclick = async () => {
     const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket });
     status("Armando el mazo…");
     S.deck = await waitJob(job, status);
-    S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos"); renderUpgrades();
+    S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos", S.deck.combo_alts || [], "Otras líneas que podés armar con tu colección"); renderUpgrades();
   } catch (e) { toast(e.message, true); }
   status(); btn.disabled = false;
 };
@@ -283,18 +283,23 @@ function comboCard(k, i) {
     }).join("")}</div>
     <p>${esc(k.summary)}</p>
     <h4>Qué logra</h4><div class="chips produces">${k.produces.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}</div>
+    ${(k.requires || []).length ? `<h4>Además necesitás</h4><p>${k.requires.map(esc).join("; ")}</p>` : ""}
     ${k.prerequisites ? `<h4>Qué necesitás antes</h4><p>${esc(k.prerequisites)}</p>` : ""}
     ${k.mana ? `<h4>Maná necesario</h4><p>${manaCost(k.mana)}</p>` : ""}
     <h4>Paso a paso <span class="muted" style="text-transform:none">(en inglés, de Commander Spellbook)</span></h4><ol>${k.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
     <p class="small"><a href="${k.url}" target="_blank" style="color:var(--accent2)">Ver en Commander Spellbook ↗</a></p></div>`;
 }
-function renderCombos(included, almost, target) {
+function comboFold(k) {
+  return `<details class="combo-fold"><summary>${k.wins ? "🏆 " : "♾ "}${esc(k.cards.map((c) => c.name).join(" + "))}${k.missing.length ? ` <span class="muted small">(sumar: ${esc(k.missing.join(", "))})</span>` : ""}</summary>${comboCard(k)}</details>`;
+}
+function renderCombos(included, almost, target, extra = [], extraTitle = "") {
   const el = target === "combos" ? $("#combosView") : target;
   const cc = $("#comboCount");
   if (target === "combos") { cc.textContent = included.length; cc.classList.toggle("hidden", !included.length); }
   el.innerHTML = (included.length ? included.map(comboCard).join("")
     : `<div class="empty"><div class="empty-icon">♾</div><p>${target === "combos" ? "Este mazo no incluye combos. En Bracket 3 no se permiten combos infinitos de 2 cartas; en Bracket 4 la app mete hasta 2 si los tenés." : "Sin combos."}</p></div>`)
-    + (almost.length ? `<h3>Combos a una carta, y esa carta la tenés</h3>` + almost.map(comboCard).join("") : "");
+    + (extra.length ? `<h3>${esc(extraTitle)}</h3><p class="muted small">Ordenadas por lo que importa en partida: que gane, que sea barata de armar, pocas cartas y sin requisitos raros.</p>` + extra.map(comboFold).join("") : "")
+    + (almost.length ? `<h3>Combos a una carta, y esa carta la tenés</h3>` + almost.map(comboFold).join("") : "");
 }
 
 /* ===================== upgrades ===================== */
@@ -357,7 +362,7 @@ function renderAnalysis() {
       <ul class="why">${a.protected.map((p) => `<li><b>${esc(p.name)}</b>: ${esc(p.why)} ${p.mine ? `<button class="link" data-keep="${esc(p.name)}" data-reason="${esc(p.reason)}">editar</button> <button class="link" data-unkeep="${esc(p.name)}">deshacer</button><div class="keep-form" hidden></div>` : ""}${p.reply && p.reply.length ? `<div class="reply ${p.kind === "discusión" ? "push" : ""}"><b>Underdeck:</b> ${p.reply.map(esc).join(" ")}</div>` : ""}</li>`).join("")}</ul></details>` : ""}
     <h3>Combos</h3><div id="anCombos"></div>
     <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
-  renderCombos(a.combos, a.almost, $("#anCombos"));
+  renderCombos(a.combos, a.almost, $("#anCombos"), a.collection_combos || [], "Los mejores combos de tu colección para este comandante");
   const cmdNames = a.commanders.map((c) => c.name);
   const saveKeep = async (card, body, msg) => {
     await api("/api/keep", { commanders: cmdNames, card, ...body });

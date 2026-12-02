@@ -37,6 +37,9 @@ def build_report(res: DeckResult) -> str:
     if res.combos:
         L.append("\n## Combos incluidos")
         L += [f"- {c.short()}" for c in res.combos]
+    if res.combo_alts:
+        L.append("\n## Otras líneas de combo con tu colección")
+        L += [f"- {c.short()}" for c in res.combo_alts]
     if res.notes:
         L.append("\n## Notas")
         L += [f"- {n}" for n in res.notes]
@@ -97,6 +100,9 @@ def analysis_report(a: dict) -> str:
     if a["combos"]:
         L.append("\n## Combos en el mazo")
         L += [f"- {c.short()}" for c in a["combos"]]
+    if a.get("collection_combos"):
+        L.append("\n## Los mejores combos de tu colección para este comandante")
+        L += [f"- {c.short()}" + (f" (sumá {', '.join(c.missing)})" if c.missing else "") for c in a["collection_combos"]]
     if a["almost"]:
         L.append("\n## Combos a una carta (y la tenés)")
         L += [f"- Agregá {', '.join(c.missing)}: {c.short()}" for c in a["almost"]]
