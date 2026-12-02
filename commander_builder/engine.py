@@ -55,6 +55,27 @@ def tutor_finds(tutor: Card, target: Card | None) -> bool:
     return False
 
 
+def combo_pieces(c: Combo, cmd_names) -> int:
+    """Cards the deck has to draw/find: the commander is always there, generic extra pieces count."""
+    return sum(n not in cmd_names for n in c.cards) + len(c.requires)
+
+
+def combo_order(c: Combo, cmd_names, value: float) -> tuple:
+    """Sort key (smaller first). Lucas's order: commander + 1 card, then 2 cards, then 3; winning lines first."""
+    n = combo_pieces(c, cmd_names)
+    on_cmd = any(x in cmd_names for x in c.cards)
+    c.group = (("Comandante + 1 carta" if n == 1 else f"Comandante + {n} cartas") if on_cmd
+               else f"{n} cartas")
+    return (not c.wins, n, not on_cmd, -value)
+
+
+def pick_alternatives(ranked: list[Combo], taken: list[Combo], cmd_names, short: int = 6, long: int = 4) -> list[Combo]:
+    """Other lines to show: the best short ones (commander + 1, 2 cards) and also some 3-piece ones."""
+    a = distinct_lines([c for c in ranked if combo_pieces(c, cmd_names) <= 2], taken, short)
+    b = distinct_lines([c for c in ranked if combo_pieces(c, cmd_names) >= 3], taken + a, long)
+    return sorted(a + b, key=lambda c: (combo_pieces(c, cmd_names), not any(x in cmd_names for x in c.cards)))
+
+
 def distinct_lines(ranked: list[Combo], taken: list[Combo], n: int) -> list[Combo]:
     """The best n combos that are really different lines (not the same core with one piece swapped)."""
     shown = [frozenset(c.cards) for c in taken]
@@ -250,7 +271,7 @@ class Engine:
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
                   and all(n in picks_all or n in cmd_names for n in c.cards)]
             value = {c.id: self.combo_value(c, cmd_names, picks_all, bracket) for c in ok}
-            ok.sort(key=lambda c: -value[c.id])
+            ok.sort(key=lambda c: combo_order(c, cmd_names, value[c.id]))
             max_combos = {3: 1, 4: 2, 5: 3}[bracket]
             while len(combos) < max_combos:
                 best, best_v = None, None
@@ -261,10 +282,9 @@ class Engine:
                     if len(pieces) > 4 or not all(can_add(p) for p in pieces):
                         continue
                     shared = sum(n in chosen for n in c.cards if n not in cmd_names) * bool(combos)
-                    v = value[c.id] - 1.5 * shared  # a 2nd line that shares pieces dies to the same removal: prefer a different one
-                    if combos and value[c.id] < value[combos[0].id] - 6:
-                        continue  # much worse than the main line: not worth the slots
-                    if best_v is None or v > best_v:
+                    # a 2nd line that shares pieces dies to the same removal: prefer a different one
+                    v = combo_order(c, cmd_names, value[c.id] - 1.5 * shared)
+                    if best_v is None or v < best_v:
                         best, best_v = c, v
                 if best is None:
                     break
@@ -272,7 +292,7 @@ class Engine:
                     if n in picks_all and n not in chosen:
                         add(picks_all[n], "combo")
                 combos.append(best)
-            combo_alts = distinct_lines([c for c in ok if c not in combos], combos, 6)
+            combo_alts = pick_alternatives([c for c in ok if c not in combos], combos, cmd_names)
             self.log(f"Combos posibles con tu colección: {len(ok)} (uso {len(combos)}).")
         except Exception as e:  # offline or API down: build without combos
             self.log(f"No pude consultar Commander Spellbook ({e}). Sigo sin combos.")
@@ -543,8 +563,8 @@ class Engine:
                 ok = [c for c in find_combos(pool, list(cmd_names))["included"]
                       if c.id not in have and c.infinite and br.combo_allowed(c, bracket)
                       and all(n in score_of or n in cmd_names for n in c.cards)]
-                ok.sort(key=lambda c: -self.combo_value(c, cmd_names, score_of, bracket))
-                for c in distinct_lines(ok, combos, 8):
+                ok.sort(key=lambda c: combo_order(c, cmd_names, self.combo_value(c, cmd_names, score_of, bracket)))
+                for c in pick_alternatives(ok, combos, cmd_names):
                     c.missing = tuple(n for n in c.cards if n not in resolved and n not in cmd_names)
                     collection_combos.append(c)
             except Exception as e:

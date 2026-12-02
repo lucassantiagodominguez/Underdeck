@@ -292,13 +292,21 @@ function comboCard(k, i) {
 function comboFold(k) {
   return `<details class="combo-fold"><summary>${k.wins ? "🏆 " : "♾ "}${esc(k.cards.map((c) => c.name).join(" + "))}${k.missing.length ? ` <span class="muted small">(sumar: ${esc(k.missing.join(", "))})</span>` : ""}</summary>${comboCard(k)}</details>`;
 }
+function comboGroups(list) {
+  let out = "", last = null;
+  for (const k of list) {
+    if (k.group && k.group !== last) { out += `<h4 class="combo-group">${esc(k.group)}</h4>`; last = k.group; }
+    out += comboFold(k);
+  }
+  return out;
+}
 function renderCombos(included, almost, target, extra = [], extraTitle = "") {
   const el = target === "combos" ? $("#combosView") : target;
   const cc = $("#comboCount");
   if (target === "combos") { cc.textContent = included.length; cc.classList.toggle("hidden", !included.length); }
   el.innerHTML = (included.length ? included.map(comboCard).join("")
     : `<div class="empty"><div class="empty-icon">♾</div><p>${target === "combos" ? "Este mazo no incluye combos. En Bracket 3 no se permiten combos infinitos de 2 cartas; en Bracket 4 la app mete hasta 2 si los tenés." : "Sin combos."}</p></div>`)
-    + (extra.length ? `<h3>${esc(extraTitle)}</h3><p class="muted small">Ordenadas por lo que importa en partida: que gane, que sea barata de armar, pocas cartas y sin requisitos raros.</p>` + extra.map(comboFold).join("") : "")
+    + (extra.length ? `<h3>${esc(extraTitle)}</h3><p class="muted small">Primero las que ganan; dentro de eso, comandante + 1 carta, después 2 cartas y después 3. Dentro de cada grupo, las más baratas de armar y sin requisitos raros.</p>` + comboGroups(extra) : "")
     + (almost.length ? `<h3>Combos a una carta, y esa carta la tenés</h3>` + almost.map(comboFold).join("") : "");
 }
 

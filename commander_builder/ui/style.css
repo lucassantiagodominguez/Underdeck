@@ -134,6 +134,7 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .oracle { white-space: pre-wrap; background: var(--panel2); border-radius: 8px; padding: 10px; font-size: 13px; }
 
 /* ---------- combos ---------- */
+.combo-group { margin: 14px 0 8px; color: var(--accent); }
 .combo-fold { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; }
 .combo-fold > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; }
 .combo-fold[open] > summary { border-bottom: 1px solid var(--line); }

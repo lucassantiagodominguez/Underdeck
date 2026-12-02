@@ -23,7 +23,8 @@ class Combo:
     mana_needed: str = ""
     prerequisites: str = ""
     zones: dict | None = None  # card -> where it must be (hand, battlefield, graveyard…)
-    requires: tuple[str, ...] = ()  # generic extra pieces ("a creature with persist") on top of the named cards
+    requires: tuple[str, ...] = ()
+    group: str = ""  # how it's listed: "Comandante + 1 carta", "2 cartas", "3 cartas"…  # generic extra pieces ("a creature with persist") on top of the named cards
 
     @property
     def size(self) -> int:
