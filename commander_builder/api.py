@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import archidekt, deckbox
 from .carddb import CACHE_DIR, WEB, Card, CardDB
-from .collection import Collection, load_file, parse_csv, parse_text
+from .collection import Collection, load_file, parse_csv, parse_deck, parse_text
 from .combos import Combo
 from .engine import ROLE_LABEL, ROLE_ORDER, Engine, Pick, roles_of
 from .report import analysis_report, build_report, group_of
@@ -166,9 +166,6 @@ class AppState:
         return self.start_job(job)
 
     def add_link(self, url: str) -> str:
-        if WEB and not self.extra.get("proxy"):
-            raise ValueError("En la versión web, Deckbox y Archidekt no dejan leer sus links sin el puente de Cloudflare. "
-                             "Configuralo abajo, o exportá tu colección como CSV y subila con «Subir CSV / TXT».")
         if "archidekt.com" in url:
             return self.add_archidekt(url)
         return self.add_deckbox(url)
@@ -197,9 +194,6 @@ class AppState:
         return self.start_job(job)
 
     def archidekt_decks(self, url: str) -> list[dict]:
-        if WEB and not self.extra.get("proxy"):
-            raise ValueError("En la versión web Archidekt no deja leer sus links sin el puente de Cloudflare. En Archidekt "
-                             "abrí el mazo → Export → copiá la lista y pegala acá abajo.")
         decks = archidekt.list_decks(url)
         self.settings_set("archidekt_folder", url)
         return decks
@@ -290,12 +284,21 @@ class AppState:
 
     def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int) -> str:
         def job(log):
-            deck = parse_text(deck_text)
+            text = deck_text or ""
+            m = re.search(r"archidekt\.com/(?:api/)?decks/(\d+)", text)
+            if m and len(text.strip().split()) <= 3:  # a link to an Archidekt deck instead of the list
+                log("Leyendo el mazo de Archidekt…")
+                d = archidekt.fetch_deck(m.group(1))
+                text = "\n".join(f"{q} {n}" + (" [Commander]" if n in d["commanders"] else "") for n, q in d["cards"].items())
+            deck, named = parse_deck(text)
             eng = Engine(self.db, self.col, log=log)
             names_in_deck = {(self.db.get(n).name if self.db.get(n) else n) for n in deck}
             commander_, partner_ = commander, partner
             if commander_ and self.db.get(commander_) and self.db.get(commander_).name not in names_in_deck:
                 commander_ = partner_ = None  # the sidebar commander isn't in this list: detect it from the list
+            named = [self.db.get(n).name for n in named if self.db.get(n)]
+            if named and not commander_:  # the list says who the commander is ("[Commander]", "Commander" section)
+                commander_, partner_ = (named + [None, None])[:2]
             if not commander_:
                 found = eng.detect_commanders(list(deck))
                 commander_, partner_ = (found + [None, None])[:2]

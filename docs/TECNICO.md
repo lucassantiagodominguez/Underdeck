@@ -120,7 +120,7 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 ## Modo B: analizar (`Engine.analyze`)
 
-1. Resuelve nombres, detecta comandante(s) si no se indican.
+1. `api.analyze`: si el texto es un link de mazo de Archidekt lo baja (`archidekt.fetch_deck`). `collection.parse_deck` devuelve cartas + comandantes nombrados (`[Commander…]`, sección Commander). Si no hay, `detect_commanders` (identidad que cubre el mazo; desempata por identidad exacta y por estar primero/último).
 2. Puntúa el mazo y los candidatos de la colección.
 3. Interpreta tus motivos (`motives.interpret`) y suma los roles que declares.
 4. Roles, tierras, curva, cartas en plan, combos (incluidos, a una carta, y **los mejores de la colección**), bracket estimado, violaciones de B3/B4.
@@ -141,7 +141,8 @@ Para cada comandante propio (y las 10 mejores parejas de partners + parejas que 
 
 - **Build** (`tools/build_web.py OUT`): base de Scryfall reducida (`data/cards.jsonl.gz`), todos los combos (`data/combos.json.gz`, una línea por combo con `c` cartas, `z` zonas, `cmd`, `t` requisitos, `p` resultados, `d` pasos, `m` maná, `mv`, `pre`, `b`, `id`), torneos (`data/edhtop16.json`), el motor zipeado (`py.zip`), Pyodide 0.26.4 (copiado del paquete npm, no de un CDN), la UI con pantalla de carga y `?v=timestamp` para que los celulares no usen archivos viejos.
 - **Runtime** (`worker.js`): carga Pyodide, monta IDBFS en `/data` (colección, motivos y ajustes persisten en el navegador), baja los datos con progreso, carga combos offline (~150 MB de RAM en CPython; los textos largos quedan en bytes hasta mostrarse) y expone `handle()` → `router.route()`. Después de cada POST sincroniza IDBFS.
-- **Puente** (`web_src/cloudflare-worker.js`): proxy `?url=` solo hacia deckbox.org, archidekt.com, backend.commanderspellbook.com y edhtop16.com, y solo para el origen de la web. Se guarda con `/api/proxy`.
+- **Lectura de links** (`carddb._web_get`): XHR sincrónico desde el worker a través de un *relay*. Orden: el puente propio si está configurado (`/api/proxy` → env `UNDERDECK_PROXY`), después los relays públicos `PUBLIC_RELAYS` (allorigins, codetabs; solo GET). Recuerda el último que funcionó. Sin probar contra los relays reales desde el entorno de desarrollo (la red de ahí los bloquea): probado con un relay simulado en Playwright.
+- **Puente propio** (`web_src/cloudflare-worker.js`): proxy `?url=` solo hacia deckbox.org, archidekt.com, backend.commanderspellbook.com y edhtop16.com, y solo para el origen de la web.
 - **CORS** (por qué hace falta el puente): Scryfall permite cualquier origen; Archidekt solo localhost:3000; Spellbook solo su sitio; Deckbox y EDHTop16 no mandan cabeceras.
 
 ### Publicación

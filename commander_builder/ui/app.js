@@ -484,12 +484,12 @@ if (window.UNDERDECK_WEB) {  // links need the user's Cloudflare bridge; without
 function applyWebLinks(st) {
   if (!window.UNDERDECK_WEB) return;
   const on = !!st.proxy;
-  $("#deckboxUrl").closest(".row").hidden = !on;
-  $("#folderUrl").closest(".box").hidden = !on;
+  $("#deckboxUrl").closest(".row").hidden = false;
+  $("#folderUrl").closest(".box").hidden = false;
   if (!$("#proxyUrl").value) $("#proxyUrl").value = st.proxy || "";
   $("#webHint").textContent = on
-    ? "Puente activo: podés pegar links de Deckbox y Archidekt."
-    : "Exportá tu colección como CSV (Archidekt: Collection → Export · Deckbox: Tools → Export) y subila acá. Queda guardada en este navegador.";
+    ? "Puente propio activo: los links de Deckbox y Archidekt se leen por tu Worker de Cloudflare."
+    : "Pegá el link de tu colección de Deckbox o Archidekt (se lee a través de un servicio público gratuito; si alguna vez falla, podés armar tu propio puente abajo o subir el CSV). Queda guardada en este navegador.";
 }
 (async function boot() {
   for (;;) {

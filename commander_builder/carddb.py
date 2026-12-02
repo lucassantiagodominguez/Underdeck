@@ -36,23 +36,41 @@ def http_get(url: str, data: bytes | None = None, headers: dict | None = None, t
     raise RuntimeError(f"No se pudo descargar {url}: {last}")
 
 
+# Free public CORS relays, used when you haven't set up your own Cloudflare bridge. Only GET, only public pages.
+PUBLIC_RELAYS = ("https://api.allorigins.win/raw?url={}", "https://api.codetabs.com/v1/proxy?quest={}")
+_relay_ok: list[str] = []  # the relay that worked last, tried first next time
+
+
 def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
-    """In the browser, go through the user's Cloudflare bridge (sites don't allow other pages to read them)."""
-    proxy = os.environ.get("UNDERDECK_PROXY", "").strip()
-    if not proxy:
-        raise RuntimeError("la versión web necesita el puente de Cloudflare para leer ese sitio")
+    """In the browser, sites like Deckbox and Archidekt don't let other pages read them: go through a relay.
+
+    Your own Cloudflare bridge if you set one (fast, reliable), otherwise free public relays."""
     from urllib.parse import quote
     from js import XMLHttpRequest  # Pyodide: synchronous requests are allowed inside the web worker
-    xhr = XMLHttpRequest.new()
-    xhr.open("POST" if data else "GET", proxy.rstrip("/") + "/?url=" + quote(url, safe=""), False)
-    xhr.overrideMimeType("text/plain; charset=utf-8")
-    for k, v in (headers or {}).items():
-        if k.lower() in ("content-type", "accept"):
-            xhr.setRequestHeader(k, v)
-    xhr.send(data.decode() if data else None)
-    if xhr.status >= 400 or xhr.status == 0:
-        raise RuntimeError(f"El puente respondió {xhr.status} para {url}")
-    return str(xhr.responseText).encode("utf-8")
+    own = os.environ.get("UNDERDECK_PROXY", "").strip()
+    relays = ([own.rstrip("/") + "/?url={}"] if own else []) + ([] if data else list(PUBLIC_RELAYS))
+    relays = sorted(relays, key=lambda r: r not in _relay_ok)
+    if not relays:
+        raise RuntimeError("esto necesita el puente de Cloudflare")
+    errors = []
+    for relay in relays:
+        try:
+            xhr = XMLHttpRequest.new()
+            xhr.open("POST" if data else "GET", relay.format(quote(url, safe="")), False)
+            xhr.overrideMimeType("text/plain; charset=utf-8")
+            for k, v in (headers or {}).items():
+                if k.lower() in ("content-type",) and data:
+                    xhr.setRequestHeader(k, v)
+            xhr.send(data.decode() if data else None)
+            text = str(xhr.responseText)
+            if xhr.status >= 400 or xhr.status == 0 or not text.strip():
+                raise RuntimeError(f"respondió {xhr.status}")
+            if relay not in _relay_ok:
+                _relay_ok[:] = [relay]
+            return text.encode("utf-8")
+        except Exception as e:  # relay down or rate-limited: try the next one
+            errors.append(f"{relay.split('/')[2]}: {e}")
+    raise RuntimeError("no pude leer " + url + " (" + "; ".join(errors) + ")")
 
 
 def normalize(name: str) -> str:

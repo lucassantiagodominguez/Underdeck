@@ -495,10 +495,12 @@ class Engine:
         options = [(c,) for c in cands]
         partners = [c for c in cands if "Partner" in c.keywords or "Choose a Background" in c.oracle_text or "Background" in c.type_line]
         options += [(a, b) for i, a in enumerate(partners) for b in partners[i + 1:]]
+        deck_ident = frozenset().union(*(c.color_identity for c in nonland)) if nonland else frozenset()
+        ends = {cards[0].name, cards[-1].name} if cards else set()  # lists usually put the commander first or last
         def fit(opt):
             ident = frozenset().union(*(c.color_identity for c in opt))
             covered = sum(c.color_identity <= ident for c in nonland)
-            return (covered, -len(ident), len(opt))
+            return (covered, ident == deck_ident, sum(c.name in ends for c in opt), -len(opt))
         best = max(options, key=fit, default=None)
         return [c.name for c in best] if best else []
 

@@ -10,7 +10,7 @@ No usa IA paga ni servicios con costo. Todo el "razonamiento" son reglas escrita
 
 | Versión | Cómo se abre | Lee links de Deckbox/Archidekt |
 |---|---|---|
-| **Web** (celu o PC) | https://lucassantiagodominguez.github.io/Underdeck/ | Solo con el puente de Cloudflare (ver 7) |
+| **Web** (celu o PC) | https://lucassantiagodominguez.github.io/Underdeck/ | Sí, a través de un servicio público gratuito (o tu propio puente, ver 7) |
 | **Escritorio** (Windows/Mac) | `iniciar_windows.bat` / `iniciar_mac.command` (necesita Python 3.10+) | Sí, directo |
 | **PC sirviendo al celu** | `iniciar_para_celu_windows.bat` / `iniciar_para_celu_mac.command`, abrir en el celu la dirección que muestra | Sí |
 | **Todo en Android** | Termux + `bash iniciar_android.sh` | Sí |
@@ -25,7 +25,7 @@ Para tenerla como app en el celu: Chrome → ⋮ → «Agregar a la pantalla pri
 
 Podés combinar varias fuentes. Si una carta aparece en dos fuentes, se cuenta una sola vez (se toma la cantidad mayor).
 
-- **Link** de Deckbox (`deckbox.org/sets/…`) o de Archidekt (colección o carpeta). Lee todas las páginas; la primera vez tarda un par de minutos. ⟳ la vuelve a leer.
+- **Link** de Deckbox (`deckbox.org/sets/…`) o de tu colección de Archidekt. Lee todas las páginas: tarda un par de minutos (una colección de 8.000 cartas en Deckbox, unos 3 minutos en la web). ⟳ la vuelve a leer.
 - **Subir archivo**: CSV de Deckbox, Archidekt o Moxfield, o un TXT tipo `1 Sol Ring`. Acepta archivos sin extensión y con BOM (los que genera Excel).
 - **Pegar**: «…o pegá la lista / el contenido del CSV». Útil en el celu cuando el selector de archivos no deja elegir el CSV (por ejemplo, si Google Drive lo convirtió en Hoja de cálculo).
 
@@ -69,7 +69,9 @@ Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si 
 
 ## 5. Analizar un mazo
 
-Pestaña **Analizar un mazo**: pegá la lista (o, en escritorio / con puente, elegí un mazo de tu carpeta de Archidekt). Si no indicás comandante, lo detecta.
+Pestaña **Analizar un mazo**: pegá el **link de un mazo de Archidekt** (`archidekt.com/decks/…`), elegí un mazo de tu carpeta de Archidekt («Ver mazos»), o pegá la lista.
+
+El comandante se reconoce así, en este orden: la etiqueta `[Commander]` que pone Archidekt al exportar, una sección «Commander» (Moxfield, MTGA), el comandante elegido a la izquierda si está en la lista, y si no, el comandante legal cuya identidad cubre todo el mazo (prefiriendo el que está primero o último en la lista). Se ignoran sideboard, maybeboard y líneas `SB:`; se limpian los códigos de edición, foil (`*F*`) y etiquetas (`[Ramp]`).
 
 Te muestra:
 
@@ -105,9 +107,11 @@ Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores comb
 
 ---
 
-## 7. Puente de Cloudflare (opcional, para la web)
+## 7. Leer links en la web (y el puente de Cloudflare opcional)
 
-Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). El puente es un Worker **gratis** de Cloudflare que hace la consulta. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
+Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). Por eso la web los lee a través de **servicios públicos gratuitos** (allorigins y codetabs), sin que tengas que configurar nada. Solo se usan para páginas públicas y nunca llevan datos tuyos.
+
+Si algún día esos servicios fallan o andan lentos, podés armar tu propio puente: un Worker **gratis** de Cloudflare, más rápido y confiable. Si lo configurás, se usa primero. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
 
 ---
 
