@@ -48,6 +48,7 @@ function manaCost(cost) {
 async function refreshState() {
   const st = await api("/api/state");
   $("#colSummary").textContent = st.loading ? st.loading : `Colección: ${st.total.toLocaleString("es")} cartas · ${st.distinct.toLocaleString("es")} distintas`;
+  applyWebLinks(st);
   $("#lanUrl").textContent = st.lan_url && location.hostname === "127.0.0.1" ? `En el celu: ${st.lan_url}` : "";
   $("#sources").innerHTML = st.sources.map((s, i) => `
     <li><span>${s.type === "deckbox" ? "📦" : s.type === "archidekt" ? "🗂" : "📄"}</span><span class="name" title="${esc(s.url || s.path)}">${esc(s.name)}</span>
@@ -446,20 +447,36 @@ $("#deckPicker").onclick = async (e) => {
 };
 
 /* ===================== boot ===================== */
-if (window.UNDERDECK_WEB) {  // links can't be read from a web page: use exported files and pasted lists
-  $("#deckboxUrl").closest(".row").hidden = true;
-  $("#folderUrl").closest(".box").hidden = true;
-  const hint = document.createElement("p");
-  hint.className = "muted small";
-  hint.textContent = "Exportá tu colección como CSV (Archidekt: Collection → Export · Deckbox: Tools → Export) y subila acá. Queda guardada en este navegador.";
+if (window.UNDERDECK_WEB) {  // links need the user's Cloudflare bridge; without it, exported files and pasted lists
+  const hint = document.createElement("div");
+  hint.className = "web-links";
+  hint.innerHTML = `<p class="muted small" id="webHint"></p>
+    <details id="proxyBox"><summary class="small">Puente para leer links (Cloudflare)</summary>
+      <div class="row"><input id="proxyUrl" placeholder="https://underdeck-puente.TU-USUARIO.workers.dev"><button id="proxyBtn" class="btn sm">Guardar</button></div>
+      <p class="muted small">Cómo armarlo: <a href="https://github.com/lucassantiagodominguez/Underdeck/blob/main/web_src/PUENTE.md" target="_blank" rel="noopener">instrucciones</a>.</p>
+    </details>`;
   $("#fileInput").closest("label").after(hint);
+  $("#proxyBtn").onclick = async () => {
+    try { await api("/api/proxy", { url: $("#proxyUrl").value }); toast("Puente guardado"); refreshState(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+function applyWebLinks(st) {
+  if (!window.UNDERDECK_WEB) return;
+  const on = !!st.proxy;
+  $("#deckboxUrl").closest(".row").hidden = !on;
+  $("#folderUrl").closest(".box").hidden = !on;
+  if (!$("#proxyUrl").value) $("#proxyUrl").value = st.proxy || "";
+  $("#webHint").textContent = on
+    ? "Puente activo: podés pegar links de Deckbox y Archidekt."
+    : "Exportá tu colección como CSV (Archidekt: Collection → Export · Deckbox: Tools → Export) y subila acá. Queda guardada en este navegador.";
 }
 (async function boot() {
   for (;;) {
     try {
       const st = await refreshState();
       if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
-      if (!st.loading) { if (st.archidekt_folder && !window.UNDERDECK_WEB) loadFolder(st.archidekt_folder); break; }
+      if (!st.loading) { if (st.archidekt_folder && (!window.UNDERDECK_WEB || st.proxy)) loadFolder(st.archidekt_folder); break; }
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }

@@ -75,6 +75,9 @@ class AppState:
             self.extra = saved.get("extra", {})
         except Exception:
             self.sources = []
+        if WEB and self.extra.get("proxy"):
+            import os
+            os.environ["UNDERDECK_PROXY"] = self.extra["proxy"]
 
     # ------------------------------------------------------------ setup
     def load_db(self):
@@ -144,6 +147,7 @@ class AppState:
             "unknown": sorted(col.unknown)[:50] if col else [],
             "archidekt_folder": self.extra.get("archidekt_folder", ""),
             "lan_url": getattr(self, "lan_url", ""),
+            "proxy": self.extra.get("proxy", ""),
         }
 
     def add_deckbox(self, url: str) -> str:
@@ -159,9 +163,9 @@ class AppState:
         return self.start_job(job)
 
     def add_link(self, url: str) -> str:
-        if WEB:
-            raise ValueError("En la versión web, Deckbox y Archidekt no dejan leer sus links. Exportá tu colección como CSV "
-                             "(Archidekt: Colección → Export; Deckbox: Tools → Export) y subila con «Subir CSV / TXT».")
+        if WEB and not self.extra.get("proxy"):
+            raise ValueError("En la versión web, Deckbox y Archidekt no dejan leer sus links sin el puente de Cloudflare. "
+                             "Configuralo abajo, o exportá tu colección como CSV y subila con «Subir CSV / TXT».")
         if "archidekt.com" in url:
             return self.add_archidekt(url)
         return self.add_deckbox(url)
@@ -190,9 +194,9 @@ class AppState:
         return self.start_job(job)
 
     def archidekt_decks(self, url: str) -> list[dict]:
-        if WEB:
-            raise ValueError("En la versión web Archidekt no deja leer sus links. En Archidekt abrí el mazo → Export → "
-                             "copiá la lista y pegala acá abajo.")
+        if WEB and not self.extra.get("proxy"):
+            raise ValueError("En la versión web Archidekt no deja leer sus links sin el puente de Cloudflare. En Archidekt "
+                             "abrí el mazo → Export → copiá la lista y pegala acá abajo.")
         decks = archidekt.list_decks(url)
         self.settings_set("archidekt_folder", url)
         return decks
@@ -200,6 +204,15 @@ class AppState:
     def archidekt_deck(self, deck_id: str) -> dict:
         d = archidekt.fetch_deck(deck_id)
         return {"name": d["name"], "commanders": d["commanders"], "text": d["text"], "url": d["url"]}
+
+    def set_proxy(self, url: str) -> dict:
+        import os
+        url = (url or "").strip()
+        if url and not url.startswith(("https://", "http://127.0.0.1")):
+            raise ValueError("El puente tiene que ser un link https://… (el de tu Worker de Cloudflare).")
+        self.settings_set("proxy", url)
+        os.environ["UNDERDECK_PROXY"] = url
+        return self.state()
 
     def settings_set(self, key, value):
         self.extra[key] = value

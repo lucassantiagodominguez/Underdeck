@@ -21,7 +21,7 @@ WEB = __import__("sys").platform == "emscripten"  # running in the browser (Pyod
 
 def http_get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: int = 120) -> bytes:
     if WEB:
-        raise RuntimeError("la versión web no puede leer ese sitio directamente")
+        return _web_get(url, data, headers)
     h = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     h.update(headers or {})
     req = urllib.request.Request(url, data=data, headers=h)
@@ -34,6 +34,25 @@ def http_get(url: str, data: bytes | None = None, headers: dict | None = None, t
             last = e
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"No se pudo descargar {url}: {last}")
+
+
+def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
+    """In the browser, go through the user's Cloudflare bridge (sites don't allow other pages to read them)."""
+    proxy = os.environ.get("UNDERDECK_PROXY", "").strip()
+    if not proxy:
+        raise RuntimeError("la versión web necesita el puente de Cloudflare para leer ese sitio")
+    from urllib.parse import quote
+    from js import XMLHttpRequest  # Pyodide: synchronous requests are allowed inside the web worker
+    xhr = XMLHttpRequest.new()
+    xhr.open("POST" if data else "GET", proxy.rstrip("/") + "/?url=" + quote(url, safe=""), False)
+    xhr.overrideMimeType("text/plain; charset=utf-8")
+    for k, v in (headers or {}).items():
+        if k.lower() in ("content-type", "accept"):
+            xhr.setRequestHeader(k, v)
+    xhr.send(data.decode() if data else None)
+    if xhr.status >= 400 or xhr.status == 0:
+        raise RuntimeError(f"El puente respondió {xhr.status} para {url}")
+    return str(xhr.responseText).encode("utf-8")
 
 
 def normalize(name: str) -> str:
