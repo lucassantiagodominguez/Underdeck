@@ -2,7 +2,7 @@
 
 *Tu colección, tus underdogs, tu mazo.*
 
-App de escritorio para armar y analizar mazos de Commander **con tu propia colección**, apuntando a Bracket 3 o 4.
+App de escritorio para armar y analizar mazos de Commander **con tu propia colección**, apuntando a Bracket 3, 4 o 5 (cEDH).
 
 La idea central: elegir cartas por **lo que hacen** (texto Oracle, rol, sinergia con el comandante, eficiencia), no por cuánta gente las juega. Por eso aparecen *underdogs* (⭐): cartas con poca presencia en EDHREC que en ese mazo puntual rinden.
 
