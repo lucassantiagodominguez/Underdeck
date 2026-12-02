@@ -16,7 +16,12 @@ BULK_META = "https://api.scryfall.com/bulk-data/oracle-cards"
 MAX_AGE_DAYS = 7
 
 
+WEB = __import__("sys").platform == "emscripten"  # running in the browser (Pyodide)
+
+
 def http_get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: int = 120) -> bytes:
+    if WEB:
+        raise RuntimeError("la versión web no puede leer ese sitio directamente")
     h = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     h.update(headers or {})
     req = urllib.request.Request(url, data=data, headers=h)

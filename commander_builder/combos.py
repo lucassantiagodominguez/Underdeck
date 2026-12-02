@@ -58,8 +58,57 @@ def _parse(v: dict, owned: set[str] | None = None) -> Combo:
     )
 
 
+# offline copy of every Spellbook combo (the web version can't call the API): card name -> combos using it
+OFFLINE: dict[str, list[dict]] | None = None
+
+
+def load_offline(path) -> int:
+    """Load a combos.json(.gz) made by tools/fetch_combos.py; find_combos then works without internet."""
+    import gzip
+    global OFFLINE
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        rows = json.load(f)
+    idx: dict[str, list[dict]] = {}
+    for r in rows:
+        for n in set(r["c"]):
+            idx.setdefault(n, []).append(r)
+    OFFLINE = idx
+    return len(rows)
+
+
+def _offline_combo(r: dict, have: set[str]) -> Combo:
+    return Combo(id=str(r.get("id")), cards=tuple(r["c"]), produces=tuple(r["p"]), mana_value_needed=int(r.get("mv") or 0),
+                 bracket_tag=r.get("b") or "", description=r.get("d") or "", missing=tuple(c for c in r["c"] if c not in have),
+                 mana_needed=r.get("m") or "", prerequisites=r.get("pre") or "",
+                 zones={n: [ZONES.get(z, z) for z in zs] for n, zs in zip(r["c"], r["z"])})
+
+
+def _find_offline(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:
+    have = set(cards) | set(commanders)
+    seen, included, almost = set(), [], []
+    for n in have:
+        for r in OFFLINE.get(n, ()):
+            key = id(r)
+            if key in seen:
+                continue
+            seen.add(key)
+            missing = [c for c in r["c"] if c not in have]
+            if any(c not in commanders for c in r.get("cmd", [])) and not missing:
+                continue  # needs one of its cards as the commander
+            if not missing:
+                included.append(_offline_combo(r, have))
+            elif len(missing) == 1 and len(r["c"]) >= 2:
+                almost.append(_offline_combo(r, have))
+    included.sort(key=lambda c: (len(c.cards), c.mana_value_needed))
+    almost.sort(key=lambda c: (len(c.cards), c.mana_value_needed))
+    return {"included": included, "almost": almost[:400]}
+
+
 def find_combos(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:
     """Returns {"included": [...], "almost": [...]} for the given card list (≤600 cards)."""
+    if OFFLINE is not None:
+        return _find_offline(cards, commanders)
     cards = list(dict.fromkeys(cards))[:MAX_CARDS]
     body = json.dumps({"main": [{"card": c} for c in cards], "commanders": [{"card": c} for c in commanders]}).encode()
     data = json.loads(http_get(f"{API}/find-my-combos", data=body, headers={"Content-Type": "application/json"}))

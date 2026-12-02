@@ -12,6 +12,7 @@ const BRACKET_HELP = {
 };
 
 async function api(path, body) {
+  if (window.underdeckCall) return window.underdeckCall(path, body);  // web version: the engine runs in the browser
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || r.statusText);
@@ -445,12 +446,20 @@ $("#deckPicker").onclick = async (e) => {
 };
 
 /* ===================== boot ===================== */
+if (window.UNDERDECK_WEB) {  // links can't be read from a web page: use exported files and pasted lists
+  $("#deckboxUrl").closest(".row").hidden = true;
+  $("#folderUrl").closest(".box").hidden = true;
+  const hint = document.createElement("p");
+  hint.className = "muted small";
+  hint.textContent = "Exportá tu colección como CSV (Archidekt: Collection → Export · Deckbox: Tools → Export) y subila acá. Queda guardada en este navegador.";
+  $("#fileInput").closest("label").after(hint);
+}
 (async function boot() {
   for (;;) {
     try {
       const st = await refreshState();
       if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
-      if (!st.loading) { if (st.archidekt_folder) loadFolder(st.archidekt_folder); break; }
+      if (!st.loading) { if (st.archidekt_folder && !window.UNDERDECK_WEB) loadFolder(st.archidekt_folder); break; }
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }

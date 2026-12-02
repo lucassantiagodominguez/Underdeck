@@ -1,0 +1,47 @@
+"""The /api/* routes, shared by the desktop server (app.py) and the web version (Pyodide worker)."""
+from __future__ import annotations
+
+from urllib.parse import parse_qs, urlparse
+
+
+def route(state, method: str, path: str, body: dict | None = None) -> tuple[int, dict | list]:
+    """Return (http status, JSON-able result) for one API call."""
+    u = urlparse(path)
+    q = {k: v[0] for k, v in parse_qs(u.query).items()}
+    b = body or {}
+    p = u.path
+    try:
+        if method == "GET":
+            if p == "/api/state":
+                return 200, state.state()
+            if p == "/api/commanders":
+                return 200, state.commanders(q.get("q", ""), q.get("owned") == "1")
+            if p.startswith("/api/job/"):
+                job = state.jobs.get(p.rsplit("/", 1)[-1])
+                return 200, job or {"status": "error", "error": "Trabajo inexistente"}
+            return 404, {"error": "not found"}
+        if state.db is None and p != "/api/state":
+            return 400, {"error": "La base de cartas todavía se está cargando."}
+        if p == "/api/link":
+            return 200, {"job": state.add_link(b["url"])}
+        if p == "/api/link/refresh":
+            return 200, {"job": state.refresh_link(int(b["index"]))}
+        if p == "/api/recommend":
+            return 200, {"job": state.recommend(int(b.get("bracket", 4)), bool(b.get("owned", True)))}
+        if p == "/api/keep":
+            return 200, state.set_keep(b["commanders"], b["card"], b.get("reason"), bool(b.get("remove")))
+        if p == "/api/archidekt/decks":
+            return 200, state.archidekt_decks(b["url"])
+        if p == "/api/archidekt/deck":
+            return 200, state.archidekt_deck(str(b["id"]))
+        if p == "/api/file":
+            return 200, state.add_file(b["name"], b["content"])
+        if p == "/api/source/remove":
+            return 200, state.remove_source(int(b["index"]))
+        if p == "/api/build":
+            return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)))}
+        if p == "/api/analyze":
+            return 200, {"job": state.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)))}
+        return 404, {"error": "not found"}
+    except Exception as e:
+        return 400, {"error": str(e)}

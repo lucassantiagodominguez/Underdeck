@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import archidekt, deckbox
-from .carddb import CACHE_DIR, Card, CardDB
+from .carddb import CACHE_DIR, WEB, Card, CardDB
 from .collection import Collection, parse_csv, parse_text
 from .combos import Combo
 from .engine import ROLE_LABEL, ROLE_ORDER, Engine, Pick, roles_of
@@ -79,7 +79,9 @@ class AppState:
     # ------------------------------------------------------------ setup
     def load_db(self):
         try:
-            self.db = CardDB.load(log=lambda m: setattr(self, "loading", m))
+            import os
+            cards = os.environ.get("UNDERDECK_CARDS")  # the web version ships its own slim copy
+            self.db = CardDB.load(Path(cards) if cards else None, log=lambda m: setattr(self, "loading", m))
             _DB["db"] = self.db
             self.loading = ""
             self.rebuild_collection()
@@ -125,7 +127,10 @@ class AppState:
             except Exception as e:
                 job["error"] = str(e)
                 job["status"] = "error"
-        threading.Thread(target=run, daemon=True).start()
+        if WEB:
+            run()  # no threads in the browser: the web worker already keeps the page responsive
+        else:
+            threading.Thread(target=run, daemon=True).start()
         return jid
 
     # ------------------------------------------------------------ actions
@@ -154,6 +159,9 @@ class AppState:
         return self.start_job(job)
 
     def add_link(self, url: str) -> str:
+        if WEB:
+            raise ValueError("En la versión web, Deckbox y Archidekt no dejan leer sus links. Exportá tu colección como CSV "
+                             "(Archidekt: Colección → Export; Deckbox: Tools → Export) y subila con «Subir CSV / TXT».")
         if "archidekt.com" in url:
             return self.add_archidekt(url)
         return self.add_deckbox(url)
@@ -182,6 +190,9 @@ class AppState:
         return self.start_job(job)
 
     def archidekt_decks(self, url: str) -> list[dict]:
+        if WEB:
+            raise ValueError("En la versión web Archidekt no deja leer sus links. En Archidekt abrí el mazo → Export → "
+                             "copiá la lista y pegala acá abajo.")
         decks = archidekt.list_decks(url)
         self.settings_set("archidekt_folder", url)
         return decks

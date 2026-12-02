@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .api import AppState
+from .router import route
 
 UI = Path(__file__).parent / "ui"
 STATE = AppState()
@@ -33,15 +34,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path.startswith("/api/"):
+            code, res = route(STATE, "GET", self.path)
+            return self._json(res, code)
         try:
-            if u.path == "/api/state":
-                return self._json(STATE.state())
-            if u.path == "/api/commanders":
-                return self._json(STATE.commanders(q.get("q", ""), q.get("owned") == "1"))
-            if u.path.startswith("/api/job/"):
-                job = STATE.jobs.get(u.path.rsplit("/", 1)[-1])
-                return self._json(job or {"status": "error", "error": "Trabajo inexistente"})
             name = "index.html" if u.path in ("/", "") else u.path.lstrip("/")
             f = (UI / name).resolve()
             if UI.resolve() not in f.parents or not f.is_file():
@@ -57,34 +53,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 500)
 
     def do_POST(self):
-        u = urlparse(self.path)
         try:
-            b = self._body()
-            if STATE.db is None and u.path != "/api/state":
-                return self._json({"error": "La base de cartas todavía se está cargando."}, 400)
-            if u.path == "/api/link":
-                return self._json({"job": STATE.add_link(b["url"])})
-            if u.path == "/api/link/refresh":
-                return self._json({"job": STATE.refresh_link(int(b["index"]))})
-            if u.path == "/api/recommend":
-                return self._json({"job": STATE.recommend(int(b.get("bracket", 4)), bool(b.get("owned", True)))})
-            if u.path == "/api/keep":
-                return self._json(STATE.set_keep(b["commanders"], b["card"], b.get("reason"), bool(b.get("remove"))))
-            if u.path == "/api/archidekt/decks":
-                return self._json(STATE.archidekt_decks(b["url"]))
-            if u.path == "/api/archidekt/deck":
-                return self._json(STATE.archidekt_deck(str(b["id"])))
-            if u.path == "/api/file":
-                return self._json(STATE.add_file(b["name"], b["content"]))
-            if u.path == "/api/source/remove":
-                return self._json(STATE.remove_source(int(b["index"])))
-            if u.path == "/api/build":
-                return self._json({"job": STATE.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)))})
-            if u.path == "/api/analyze":
-                return self._json({"job": STATE.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)))})
-            self._json({"error": "not found"}, 404)
+            body = self._body()
         except Exception as e:
-            self._json({"error": str(e)}, 400)
+            return self._json({"error": str(e)}, 400)
+        code, res = route(STATE, "POST", self.path, body)
+        self._json(res, code)
 
 
 def lan_ip() -> str:
