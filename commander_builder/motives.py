@@ -67,7 +67,13 @@ def interpret(pick, reason: str, roles_of, deck_names: list[str], alternatives: 
     new = said - have
     if agree:
         reply.append("De acuerdo: yo también la veo como " + ", ".join(label(r) for r in sorted(agree)) + ".")
-    if new:
+    seen = sorted(have - said - {"land", "removal", "counter", "interaction"} | (have & {"interaction"} - said))
+    if new and seen and not agree:
+        reply.append("Ojo: por el texto yo la veo como " + ", ".join(label(r) for r in seen)
+                     + ", no como " + ", ".join(label(r) for r in sorted(new))
+                     + ". Si igual cumple ese papel en tu mesa, la cuento así también.")
+        added = new
+    elif new:
         reply.append("Por el texto no le detectaba " + ", ".join(label(r) for r in sorted(new))
                      + "; te creo y desde ahora la cuento así en los roles del mazo.")
         added = new

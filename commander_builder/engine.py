@@ -29,6 +29,32 @@ BASIC_FOR = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "
 UNDERDOG_RANK = 3000  # global EDHREC rank above which a card is considered "under the radar"
 
 
+TUTOR_CLAUSE = re.compile(r"search your library for (?:a|an|up to \w+|any number of) ([^.]*?)cards?\b([^.]*)")
+TYPES = ("instant", "sorcery", "creature", "artifact", "enchantment", "planeswalker", "land", "equipment", "aura")
+
+
+def tutor_finds(tutor: Card, target: Card | None) -> bool:
+    """Can this tutor fetch that card? target=None asks "is it a tutor for any card?"."""
+    for m in TUTOR_CLAUSE.finditer(tutor.text):
+        what, rest = m.group(1), m.group(2)
+        kinds = [t for t in TYPES if t in what]
+        if target is None:
+            if not kinds and not re.search(r"\d|power|toughness|named|legendary|green|blue|black|red|white", what + rest[:40]):
+                return True
+            continue
+        tl = target.type_line.lower()
+        if kinds and not any(k in tl for k in kinds):
+            continue
+        lim = re.search(r"mana value (\d+) or less", what + rest)
+        if lim and target.cmc > int(lim.group(1)):
+            continue
+        lim = re.search(r"power (\d+) or less", what + rest)
+        if lim and (not (target.power or "").isdigit() or int(target.power) > int(lim.group(1))):
+            continue
+        return True
+    return False
+
+
 def roles_of(card: Card) -> set[str]:
     r = set(tag_card(card).tags["roles"])
     if r & {"removal", "counter"}:
@@ -461,6 +487,15 @@ class Engine:
             if len(present) >= 2:
                 for n in present:
                     protected.setdefault(n, "parece parte de una línea de combo (" + " + ".join(c.cards) + ")")
+        # tutors that can find a combo piece are part of the combo too (Spellseeker → Demonic Consultation)
+        pieces = {n for c in combos for n in c.cards} | {n for c in almost_all for n in c.cards
+                                                        if sum(m in in_deck for m in c.cards) >= 2 and n in in_deck}
+        for p in nonland:
+            if p.card.name in protected or "tutor" not in roles_of(p.card):
+                continue
+            found = [n for n in sorted(pieces) if n != p.card.name and self.db.get(n) and tutor_finds(p.card, self.db.get(n))]
+            if found and not tutor_finds(p.card, None):  # generic tutors find anything: only flag restricted ones
+                protected[p.card.name] = "es tutor de una pieza de combo: puede buscar " + ", ".join(found[:3])
         avg_score = sum(p.score for p in nonland) / max(1, len(nonland))
         weak_list = []
         for p in sorted((p for p in nonland if p.card.name not in protected), key=lambda p: p.score)[:10]:
