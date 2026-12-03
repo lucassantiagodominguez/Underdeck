@@ -39,7 +39,7 @@ python -m commander_builder -c coleccion.csv -b 4 analyze mi_mazo.txt
 
 **https://lucassantiagodominguez.github.io/Underdeck/** — se abre desde cualquier celu o PC, sin instalar nada. El motor corre entero en tu navegador (Python vía Pyodide); la base de cartas de Scryfall, los combos de Commander Spellbook y los torneos de EDHTop16 se actualizan solos cada lunes.
 
-Diferencias con la app de escritorio: las páginas web no pueden leer links de Deckbox ni de Archidekt por sí solas. La colección se carga subiendo o pegando el CSV (queda guardada en ese navegador) y los mazos se analizan pegando la lista. Con el [puente gratuito de Cloudflare](web_src/PUENTE.md) también lee los links.
+La colección se carga con el link de Deckbox o Archidekt (a través del [puente de Underdeck en Cloudflare](web_src/PUENTE.md), gratis, sin configurar nada) o subiendo/pegando el CSV. Queda guardada en ese navegador. Los mazos se analizan con el link de Archidekt o pegando la lista.
 
 La primera carga baja unos 25 MB. Para tenerla como app: en Chrome, ⋮ → «Agregar a la pantalla principal».
 

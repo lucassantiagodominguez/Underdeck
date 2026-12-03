@@ -10,7 +10,7 @@ No usa IA paga ni servicios con costo. Todo el "razonamiento" son reglas escrita
 
 | Versión | Cómo se abre | Lee links de Deckbox/Archidekt |
 |---|---|---|
-| **Web** (celu o PC) | https://lucassantiagodominguez.github.io/Underdeck/ | Sí, a través de un servicio público gratuito (o tu propio puente, ver 7) |
+| **Web** (celu o PC) | https://lucassantiagodominguez.github.io/Underdeck/ | Sí, a través del puente de Underdeck (ver 7) |
 | **Escritorio** (Windows/Mac) | `iniciar_windows.bat` / `iniciar_mac.command` (necesita Python 3.10+) | Sí, directo |
 | **PC sirviendo al celu** | `iniciar_para_celu_windows.bat` / `iniciar_para_celu_mac.command`, abrir en el celu la dirección que muestra | Sí |
 | **Todo en Android** | Termux + `bash iniciar_android.sh` | Sí |
@@ -107,11 +107,11 @@ Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores comb
 
 ---
 
-## 7. Leer links en la web (y el puente de Cloudflare opcional)
+## 7. Leer links en la web: el puente de Underdeck
 
-Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). Por eso la web los lee a través del **puente de Underdeck** (un Worker gratuito de Cloudflare en la cuenta de Lucas, que solo acepta pedidos de la web de Underdeck y solo hacia esos sitios), sin que nadie tenga que configurar nada. Si no responde, prueba con servicios públicos gratuitos (allorigins y codetabs). Solo se usan para páginas públicas y nunca llevan datos tuyos.
+Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). Por eso la web los lee a través del **puente de Underdeck** (un Worker gratuito de Cloudflare en la cuenta de Lucas, que solo acepta pedidos de la web de Underdeck y solo hacia esos sitios), sin que nadie tenga que configurar nada. Está activo desde el 3/12/2026 en `https://underdeck-puente.lucassantiagodominguez.workers.dev`. El plan gratis de Cloudflare permite 100.000 pedidos por día (leer una colección de 8.000 cartas de Deckbox usa unos 200). Si el puente no responde, la web prueba con servicios públicos gratuitos (allorigins y codetabs). Solo se leen páginas públicas.
 
-Si algún día esos servicios fallan o andan lentos, podés armar tu propio puente: un Worker **gratis** de Cloudflare, más rápido y confiable. Si lo configurás, se usa primero. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
+Un amigo también puede armar su propio puente (por ejemplo, si algún día se llega al límite diario). Si lo configura, se usa primero. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
 
 ---
 

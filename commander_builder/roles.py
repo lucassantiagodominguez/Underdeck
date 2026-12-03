@@ -21,7 +21,7 @@ ROLE_PATTERNS = {
         R(r"you may play (an|two) additional lands?"),
         R(r"untap all (permanents|lands|artifacts) you control during each other player's untap step"),
         R(r"put (a|up to (one|two)) (basic )?land cards? from your hand onto the battlefield"),
-        R(r"create (a|two|three) treasure tokens?"),
+        R(r"create (a|an|one|two|three|four|x|that many|\w+) (tapped )?treasure tokens?"),
         R(r"spells you cast cost \{[12]\} less"),
         R(r"add one mana of any color"),
     ],

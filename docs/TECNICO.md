@@ -165,7 +165,12 @@ Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.
 ## Desarrollo
 
 - Correr local: `python -m commander_builder` (agregá `--celu` para servir en la Wi‑Fi; o usá los `iniciar_*`). Variables útiles: `COMMANDER_BUILDER_CACHE` (carpeta de caché), `UNDERDECK_CARDS` (archivo de cartas a usar).
-- Tests: `python -m pytest -q` (parseo de CSV, BOM, archivos sin extensión, etc.).
+- **Batería de pruebas** (`python -m pytest -q`, ~2,5 min). Corre sola en cada publicación: **si falla, la web no se publica**.
+  - `tests/test_collection.py`, `tests/test_decklists.py`: CSV, BOM, exportaciones de Archidekt/Moxfield/MTGA, detección del comandante.
+  - `tests/test_understanding.py`: qué entiende de cartas y comandantes (ramp vs. filtros, tutores, haymakers, Atla, Brass, tribal, Selvala, Judith) y que el comandante cambie el valor de una carta.
+  - `tests/test_builds.py`: mazos armados con una colección que tiene **todas** las cartas, para 6 comandantes de referencia × B3/B4/B5: 100 cartas, singleton, identidad, reglas del bracket, tierras, roles mínimos, sin costos de nieve, combo que gana en B4/B5, curva jugable, y lo propio de cada uno (Atla: bombas; Brass: piratas; Selvala: criaturas grandes y baratas; Judith: aristócratas; Kiki-Jiki: combo con él mismo).
+  - Necesitan la base de Scryfall (`~/.commander-builder/oracle-cards.jsonl.gz` o `UNDERDECK_CARDS`) y los combos (`UNDERDECK_COMBOS`); sin eso se saltean.
+  - **Cada bug nuevo que aparezca se agrega primero como prueba** y después se arregla.
 - Probar la web local: `python tools/build_web.py /tmp/web --cards … --combos … --edhtop16 … --pyodide …` y servir esa carpeta con `python -m http.server`.
 - Agregar entendimiento de cartas: casi todo está en regex de `roles.py` (roles, temas, tribal, cheat, haymakers). Preferir reglas generales a casos por nombre.
 - Paquete de escritorio: `git archive --format=zip --prefix=underdeck/ -o underdeck.zip HEAD`.
@@ -174,4 +179,4 @@ Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.
 - La lectura de cartas es por regex: puede equivocarse con textos raros; los motivos del jugador sirven para corregirla.
 - `mana_value_needed` y las zonas vienen de Spellbook; el costo de armar un combo es una aproximación.
 - La web necesita ~400 MB de RAM libres (celulares muy viejos pueden fallar).
-- Los links de colección en la web requieren el puente de Cloudflare.
+- Los links de colección en la web dependen del puente de Cloudflare (Worker `underdeck-puente` en la cuenta de Lucas; si se cambia, actualizar `carddb.DEFAULT_BRIDGE`). Para editarlo: dash.cloudflare.com → Workers & Pages → underdeck-puente → Edit code (el código está en `web_src/cloudflare-worker.js`).

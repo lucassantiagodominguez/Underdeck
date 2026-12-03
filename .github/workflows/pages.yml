@@ -30,6 +30,10 @@ jobs:
           node-version: "20"
       - name: Armar la versión web
         run: python tools/build_web.py _site
+      - name: Batería de pruebas (si falla, no se publica)
+        run: |
+          pip install pytest
+          UNDERDECK_COMBOS=_site/data/combos.json.gz python -m pytest -q
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

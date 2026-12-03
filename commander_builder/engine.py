@@ -224,10 +224,11 @@ class Engine:
                 n_board += 1
         on_cmd = sum(n in cmd_names for n in c.cards)
         avg = sum(picks[n].score for n in c.cards if n in picks) / max(1, sum(n in picks for n in c.cards))
+        dead = sum(1 for n in c.cards if n in picks and n not in cmd_names and picks[n].score < 4.0)  # useless outside the combo
         w_cost = 0.8 if bracket >= 5 else 0.45
         return (7.0 * c.wins + 2.0 * c.infinite - 4.0 * (c.size - 2) - w_cost * cost
                 + 0.35 * avg + 4.0 * on_cmd - 0.2 * max(0, n_board - 1) - 0.8 * bool(c.prerequisites.strip())
-                - 1.5 * len(c.requires))  # a generic piece we may not even run
+                - 1.5 * len(c.requires) - 2.0 * dead)  # a generic piece we may not even run
 
     # ------------------------------------------------------------------ MODE A
     def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True) -> DeckResult:
@@ -309,6 +310,11 @@ class Engine:
         # 2) land count from the expected curve
         n_lands = BASE_LANDS[bracket]
 
+        max_top = MAX_TOP[bracket] + (4 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0)  # Selvala-style mana pays for big spells
+
+        def top_count():
+            return sum(effective_cmc(q.card) >= 6 and not cheat_fits(q.card, profile.get("cheat")) for q in chosen.values())
+
         # 3) fill role quotas
         def count(role):
             return sum(role in roles_of(p.card) for p in chosen.values())
@@ -328,12 +334,14 @@ class Engine:
                     break
                 if role in ("protection", "tutor", "wincon") and p.score < 6.5 and bracket < 5:
                     break  # don't force weak cards just to fill a minor quota
+                if (effective_cmc(p.card) >= 6 and not cheat_fits(p.card, profile.get("cheat"))
+                        and top_count() >= max_top):
+                    continue  # the top of the curve is full: fill the role with something cheaper
                 if can_add(p):
                     add(p, ROLE_LABEL[role])
                     need -= 1
 
         # 4) fill remaining slots by score, watching the top of the curve
-        max_top = MAX_TOP[bracket] + (7 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0)  # Selvala-style mana pays for big spells
         slots = 100 - len(cmds) - n_lands
         def filler_value(p: Pick) -> float:
             # roles already above target are worth less (avoid 20 ramp pieces)
@@ -382,7 +390,8 @@ class Engine:
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
 
         # 5) mana base
-        land_picks, basics = self._manabase(lands, identity, n_lands, list(chosen.values()), can_add)
+        land_picks, basics = self._manabase(lands, identity, n_lands, list(chosen.values()), can_add,
+                                                 rules["max_game_changers"] - state["gc"])
         for p in land_picks:
             add(p, "tierra")
         total = len(cmds) + len(chosen) + sum(basics.values())
@@ -418,7 +427,7 @@ class Engine:
         col = max(identity, key=lambda c: pips[c])
         return BASIC_FOR[col]
 
-    def _manabase(self, lands: list[Pick], identity, n_lands: int, spells: list[Pick], can_add):
+    def _manabase(self, lands: list[Pick], identity, n_lands: int, spells: list[Pick], can_add, gc_room: int | None = None):
         colors = set(identity)
         fast = self.bracket >= 4
         def land_value(p: Pick) -> float:
@@ -451,7 +460,14 @@ class Engine:
         ranked = sorted(lands, key=land_value, reverse=True)
         min_basics = {0: 0, 1: 14, 2: 10, 3: 6}.get(len(colors), 3)
         max_nonbasic = n_lands - min_basics
-        chosen = [p for p in ranked if land_value(p) >= 1.0 and can_add(p)][:max(0, max_nonbasic)]
+        chosen, gc_room = [], gc_room if gc_room is not None else 99
+        for p in ranked:
+            if len(chosen) >= max(0, max_nonbasic):
+                break
+            if land_value(p) < 1.0 or not can_add(p) or (p.card.game_changer and gc_room <= 0):
+                continue
+            gc_room -= p.card.game_changer  # Gaea's Cradle, Serra's Sanctum… count toward the Game Changer limit
+            chosen.append(p)
         colorless = [p for p in chosen if not set(p.card.produced_mana) & colors]
         if len(colors) >= 3 and len(colorless) > 2:
             for p in colorless[2:]:
