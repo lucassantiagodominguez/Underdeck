@@ -128,6 +128,9 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 4. Roles, tierras, curva, cartas en plan, combos (incluidos, a una carta, y **los mejores de la colección**), bracket estimado, violaciones de B3/B4.
 5. **Protegidas** (no se sugiere sacarlas): comandantes, cartas con motivo, cartas que tu motivo nombra, piezas de combo, piezas de líneas casi completas, tutores restringidos que encuentran una pieza de combo (`tutor_finds`).
 6. Las 10 más flojas no protegidas, con `why_weak`, y un **cambio sugerido** desde la colección si hay algo ≥ 1.5 mejor que haga el mismo trabajo.
+7. En Bracket 3, `_bracket3_cuts`: Game Changers de más (los de menor puntaje), destrucción masiva de tierras, turnos extra de más y una pieza (la más floja) de cada combo no permitido, cada una con reemplazo de la colección del mismo rol (una básica si es tierra).
+
+`api.analyze` corre el análisis tres veces (B3, B4, B5) y devuelve `plans[b] = {swaps, weakest, cuts, roles, violations}`; la UI muestra el plan del bracket que elijas («¿A qué bracket lo querés llevar?»).
 
 ### Motivos (`motives.py`)
 Diccionarios de palabras por rol (español e inglés) y regex de combo/meta/gusto/presupuesto. Devuelve `{roles, linked, reply, kind}` con `kind` ∈ `discusión`, `acuerdo`, `anotado`. Se guardan en `settings.json` por combinación de comandantes.

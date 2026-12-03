@@ -647,11 +647,17 @@ class Engine:
         for p in sorted((p for p in nonland if p.card.name not in protected), key=lambda p: p.score)[:10]:
             weak_list.append((p, self.why_weak(p, profile, avg_score)))
 
+        # to play it in Bracket 3: what has to go (extra Game Changers, MLD, extra turns, 2-card infinites)
+        cuts = self._bracket3_cuts(picks, cmds, combos, cands) if bracket == 3 else []
+        cut_names = {p.card.name for p, _, _ in cuts}
+        weak_list = [(p, why) for p, why in weak_list if p.card.name not in cut_names]
+
         # replacements from the collection
         swaps = []
         if self.col:
             gc_now = sum(c.game_changer for c in deck_cards)
             used = set()
+            used = {r.card.name for _, _, r in cuts if r}
             for weak, why in weak_list:
                 wr = roles_of(weak.card) - {"wincon", "land"}
                 for cand in cands:
@@ -673,9 +679,42 @@ class Engine:
             "size": sum(resolved.values()), "lands": lands, "avg_cmc": avg, "curve": curve,
             "role_counts": role_counts, "targets": targets, "profile": profile,
             "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "violations": violations,
-            "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps,
+            "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
         }
+
+    def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick]) -> list[tuple]:
+        """Cards to take out so the deck fits Bracket 3, each with why and a replacement from the collection."""
+        out: dict[str, tuple[Pick, str]] = {}
+        by = {p.card.name: p for p in picks}
+        gcs = sorted((p for p in picks if p.card.game_changer), key=lambda p: p.score)
+        extra = len(gcs) + sum(c.game_changer for c in cmds) - br.RULES[3]["max_game_changers"]
+        for p in gcs[:max(0, extra)]:
+            out[p.card.name] = (p, f"Game Changer de más: Bracket 3 permite {br.RULES[3]['max_game_changers']} y tenés {len(gcs)}.")
+        for p in picks:
+            if br.is_mld(p.card):
+                out.setdefault(p.card.name, (p, "Destrucción masiva de tierras: no se permite en Bracket 3."))
+        turns = sorted((p for p in picks if br.is_extra_turn(p.card)), key=lambda p: -p.score)
+        for p in turns[br.RULES[3]["max_extra_turn_cards"]:]:
+            out.setdefault(p.card.name, (p, "Turno extra de más: en Bracket 3 conviene uno como máximo."))
+        for c in combos:
+            if br.combo_allowed(c, 3) or any(n in out for n in c.cards):
+                continue
+            pieces = [by[n] for n in c.cards if n in by]
+            if pieces:
+                p = min(pieces, key=lambda p: p.score)
+                out[p.card.name] = (p, "Rompe el combo " + " + ".join(c.cards) + " (Bracket 3 no permite infinitos de 2 cartas ni turnos infinitos).")
+        res, used = [], set()
+        for p, why in out.values():
+            roles = roles_of(p.card) - {"wincon", "land"}
+            rep = None if p.card.is_land else next(  # a land just becomes a basic
+                (q for q in cands if q.card.name not in used and not q.card.game_changer and not br.is_mld(q.card)
+                 and not br.is_extra_turn(q.card)
+                 and ((roles & roles_of(q.card)) if roles else (set(q.reasons) & set(p.reasons) or q.synergy > 0))), None)
+            if rep:
+                used.add(rep.card.name)
+            res.append((p, why, rep))
+        return res
 
     # ------------------------------------------------------------- explanations
     def why_weak(self, p: Pick, profile: dict, avg_score: float) -> list[str]:

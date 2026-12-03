@@ -313,8 +313,16 @@ class AppState:
                 found = eng.detect_commanders(list(deck))
                 commander_, partner_ = (found + [None, None])[:2]
             keep = self.keep_for([n for n in (commander_, partner_) if n])
-            a = eng.analyze(deck, commander_, bracket, partner_, keep=keep)
-            return serialize_analysis(a)
+            # one proposal per target bracket: what to change to take this deck to B3, B4 or B5
+            plans = {}
+            for b in (3, 4, 5):
+                log(f"Analizando para Bracket {b}…")
+                plans[b] = eng.analyze(deck, commander_, b, partner_, keep=keep)
+            out = serialize_analysis(plans[bracket])
+            out["target"] = bracket
+            out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
+                                     if k in ("swaps", "weakest", "cuts", "roles", "violations")} for b, x in plans.items()}
+            return out
         return self.start_job(job)
 
 
@@ -381,6 +389,7 @@ def serialize_analysis(a: dict) -> dict:
         "almost": [combo_json(c, db) for c in a["almost"]],
         "collection_combos": [combo_json(c, db) for c in a.get("collection_combos", [])],
         "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better} for w, c, why, better in a["swaps"]],
+        "cuts": [{"out": pick_json(p), "why": why, "in": pick_json(r) if r else None} for p, why, r in a.get("cuts", [])],
         "weakest": [dict(pick_json(p), why_weak=why) for p, why in a["weakest"]],
         "protected": [{"name": n, "why": w, "mine": n in a["keep"], "reason": a["keep"].get(n, ""),
                        "reply": a["notes"].get(n, {}).get("reply", []), "kind": a["notes"].get(n, {}).get("kind", "")}

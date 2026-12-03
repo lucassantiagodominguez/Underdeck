@@ -106,6 +106,9 @@ def analysis_report(a: dict) -> str:
     if a["almost"]:
         L.append("\n## Combos a una carta (y la tenés)")
         L += [f"- Agregá {', '.join(c.missing)}: {c.short()}" for c in a["almost"]]
+    if a.get("cuts"):
+        L.append("\n## Para que entre en Bracket 3 hay que sacar")
+        L += [f"- **{p.card.name}**: {why}" + (f" → poné **{r.card.name}**" if r else " → poné una básica") for p, why, r in a["cuts"]]
     if a["swaps"]:
         L.append("\n## Cambios sugeridos desde tu colección")
         for weak, cand, why, better in a["swaps"]:

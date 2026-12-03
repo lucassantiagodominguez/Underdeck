@@ -342,6 +342,10 @@ function renderAnalysis() {
   const a = S.analysis; const v = $("#analysisView");
   a.commanders.forEach((c) => CARDS.set(c.name, c));
   const viol = Object.entries(a.violations).filter(([, l]) => l.length);
+  if (!S.plan || !(a.plans || {})[S.plan]) S.plan = String(a.target || S.bracket);
+  const P = (a.plans || {})[S.plan] || a;  // the proposal for the bracket you want to take the deck to
+  const planHelp = { 3: "Casual potenciado: hasta 3 Game Changers, sin infinitos de 2 cartas ni destrucción de tierras.",
+    4: "Optimizado: cualquier carta legal, mejores cartas para tu plan.", 5: "cEDH: velocidad, maná rápido, tutores, interacción barata y combos compactos." };
   v.innerHTML = `
     <div class="deck-head" style="margin-top:20px">
       <div class="cmd">${a.commanders.map((c) => `<img src="${c.image}" data-card="${esc(c.name)}">`).join("")}</div>
@@ -362,7 +366,17 @@ function renderAnalysis() {
       <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
       <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
     </div>
-    ${a.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna está ahí por algo, tocá «Explicar por qué la juego», escribí tu motivo y no la vuelvo a sugerir para este comandante. Tu explicación queda guardada.</p>${a.swaps.map((s) => {
+    <h3>¿A qué bracket lo querés llevar?</h3>
+    <div class="segmented plan-seg" id="planSeg">${["3", "4", "5"].map((b) => `<button data-plan="${b}" class="${b === S.plan ? "active" : ""}">Bracket ${b}${b === "5" ? " (cEDH)" : ""}</button>`).join("")}</div>
+    <p class="muted small">${planHelp[S.plan]}</p>
+    ${(P.cuts || []).length ? `<h3>Para que entre en Bracket 3 hay que sacar</h3>${P.cuts.map((c) => {
+      CARDS.set(c.out.name, c.out); if (c.in) CARDS.set(c.in.name, c.in);
+      return `<div class="swap"><div class="out" data-card="${esc(c.out.name)}"><img src="${c.out.image}" loading="lazy"></div><div class="arrow">→</div>
+        ${c.in ? `<div data-card="${esc(c.in.name)}"><img src="${c.in.image}" loading="lazy"></div>` : "<div></div>"}
+        <div><b>Sacá ${esc(c.out.name)}</b><ul class="why"><li>${esc(c.why)}</li></ul>
+        ${c.in ? `<b>Poné ${esc(c.in.name)}</b> ${c.in.underdog ? "⭐" : ""}<ul class="why good"><li>De tu colección, hace un trabajo parecido y entra en Bracket 3.</li></ul>` : `<ul class="why good"><li>Reemplazala por una tierra básica.</li></ul>`}</div></div>`;
+    }).join("")}` : ""}
+    ${P.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna está ahí por algo, tocá «Explicar por qué la juego», escribí tu motivo y no la vuelvo a sugerir para este comandante. Tu explicación queda guardada.</p>${P.swaps.map((s) => {
       CARDS.set(s.out.name, s.out); CARDS.set(s.in.name, s.in);
       return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
@@ -370,7 +384,7 @@ function renderAnalysis() {
         <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
     }).join("")}` : ""}
-    ${a.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${a.weakest.map((c) => {
+    ${P.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${P.weakest.map((c) => {
       CARDS.set(c.name, c);
       return `<div class="weak"><div data-card="${esc(c.name)}"><img src="${c.image}" loading="lazy"></div><div><b>${esc(c.name)}</b>
         <ul class="why">${c.why_weak.map((w) => `<li>${esc(w)}</li>`).join("")}</ul><button class="btn sm" data-keep="${esc(c.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
@@ -380,6 +394,7 @@ function renderAnalysis() {
     <h3>Combos</h3><div id="anCombos"></div>
     <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
   renderCombos(a.combos, a.almost, $("#anCombos"), a.collection_combos || [], "Los mejores combos de tu colección para este comandante");
+  $$("#planSeg button", v).forEach((b) => b.onclick = () => { S.plan = b.dataset.plan; renderAnalysis(); $("#planSeg").scrollIntoView({ block: "start" }); });
   const cmdNames = a.commanders.map((c) => c.name);
   const saveKeep = async (card, body, msg) => {
     await api("/api/keep", { commanders: cmdNames, card, ...body });

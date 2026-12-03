@@ -78,7 +78,7 @@ Te muestra:
 - **Bracket estimado** y qué habría que sacar para cumplir 3 o 4.
 - **Fortalezas y debilidades**: roles por encima/debajo del objetivo, tierras, curva, cuántas cartas trabajan con el plan del comandante, y mensajes especiales para comandantes que ponen criaturas en juego gratis (Atla Palani) o que reviven un tipo (Admiral Brass).
 - **Combos en el mazo**, **combos a una carta que ya tenés**, y **«Los mejores combos de tu colección para este comandante»** (los que no están en el mazo, con qué sumar).
-- **Cartas más flojas** y por qué, con **cambios sugeridos** desde tu colección.
+- **¿A qué bracket lo querés llevar?**: tres propuestas, **Bracket 3, 4 o 5 (cEDH)**. Cada una tiene sus propios cambios sugeridos desde tu colección y sus cartas más flojas, porque cada bracket valora distinto (en cEDH pesan la velocidad, el maná rápido y los tutores; en 3 y 4, la sinergia con el plan). La de Bracket 3 además dice **qué hay que sacar para cumplir las reglas** (Game Changers de más, destrucción de tierras, turnos extra, combos infinitos de 2 cartas) y con qué reemplazarlo. Arranca mostrando el bracket elegido a la izquierda.
 - **Cartas protegidas**: nunca sugiere sacarlas, y dice por qué (comandante, pieza de combo, tutor que busca una pieza de combo, o tu motivo).
 
 ### Tus motivos
