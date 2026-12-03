@@ -41,6 +41,16 @@ PUBLIC_RELAYS = ("https://api.allorigins.win/raw?url={}", "https://api.codetabs.
 _relay_ok: list[str] = []  # the relay that worked last, tried first next time
 
 
+def web_progress(msg: str):
+    """Web version: show a status line on the page while the engine is busy."""
+    try:
+        from js import Object, postMessage
+        from pyodide.ffi import to_js
+        postMessage(to_js({"type": "progress", "msg": msg}, dict_converter=Object.fromEntries))
+    except Exception:
+        pass
+
+
 def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
     """In the browser, sites like Deckbox and Archidekt don't let other pages read them: go through a relay.
 
@@ -53,7 +63,10 @@ def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
     if not relays:
         raise RuntimeError("esto necesita el puente de Cloudflare")
     errors = []
-    for relay in relays * 2:  # public relays are flaky: give each one a second chance
+    for i, relay in enumerate(relays * 2):  # public relays are flaky: give each one a second chance
+        host = relay.split("/")[2]
+        if i or not _relay_ok:
+            web_progress(f"Conectando a través de {host}" + (f" (intento {i // len(relays) + 1})" if i >= len(relays) else "") + "…")
         try:
             xhr = XMLHttpRequest.new()
             xhr.open("POST" if data else "GET", relay.format(quote(url, safe="")), False)
