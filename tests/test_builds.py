@@ -117,3 +117,16 @@ def test_at_most_two_armageddons(builds, cmd, partner):
     """Valuing Armageddon in Winota must not turn every deck into ten land-destruction spells."""
     for b in (4, 5):
         assert sum(br.is_mld(p.card) for p in builds(cmd, b, partner).picks) <= 2
+
+
+@pytest.mark.parametrize("cmd,partner", REFERENCE)
+def test_every_card_is_explained(engine, builds, cmd, partner):
+    """Lucas: 'quiero entender el razonamiento de cada carta que incluye' (and why others aren't in)."""
+    from commander_builder.explain import why_in, why_not
+    r = builds(cmd, 4, partner)
+    for p in r.picks:
+        lines = why_in(p, r)
+        assert lines and all(isinstance(x, str) and x for x in lines), p.card.name
+    out = why_not("Fact or Fiction", r, engine)
+    assert out["lines"]
+    assert why_not("Sol Ring", r, engine)["in_deck"] or why_not("Sol Ring", r, engine)["lines"]

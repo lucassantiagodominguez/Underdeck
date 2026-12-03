@@ -78,6 +78,8 @@ Regex sobre el texto Oracle: `ramp`, `draw`, `removal`, `counter`, `wipe`, `tuto
 
 Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add one mana of any color`, por ejemplo Arcum's Astrolabe) son filtros: no cuentan como ramp (`_really_ramps`). Las cartas con costo de nieve `{S}` llevan −4 (`needs_snow`), porque el armado no planifica tierras nevadas.
 
+**Calidad de ramp e interacción** (`power_score`): +1.5 a lo que tapea por 2+ sin costo (Sol Ring, Mana Crypt), +0.5 a rocas de ≤2 que arreglan; +1 a respuestas de ≤3 sin condiciones (Counterspell, Swords, Beast Within). `effective_cmc` cuenta el kicker de las cartas de costo 0 (Everflowing Chalice = 2). Las tierras con "{N}, {T}: Add one mana of any color" solo cuentan los colores que dan gratis (`engine.free_colors`).
+
 **Texto de nicho** (`narrow_parts`, `narrow_ok`): las oraciones que solo funcionan con un tipo de criatura ("Dinosaur spells cost {1} less", "for each Elf", "whenever a Dragon enters") o con una mecánica de nicho ("whenever you win a coin flip", "whenever you roll") se separan. Los roles y el poder que salen solo de ese texto cuentan únicamente si el comandante cuida ese tipo (tribal) o esa mecánica (`profile['refs']`); si no, la carta queda marcada `narrow` y se puntúa como si ese texto no existiera. "non-Human" no cuenta como nicho (sirve con casi todo). Los tutores siempre cuentan como tutores (límite de B3).
 
 **Destrucción masiva de tierras** (`is_mld`): cuenta como `stax`, es haymaker si cuesta 3+, y suma +2 de sinergia (`mld_board`) con comandantes que ganan desde la mesa (temas ataque/voltron/tokens/stax/contadores, o que ponen criaturas gratis). En B3 sigue prohibida. Tope de 2 por mazo al armar (`MAX_MLD`).
@@ -142,6 +144,12 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
    - **Staples** (rank ≤ 300: Sol Ring, Swords, Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
    - **Finishers del plan** (haymaker con sinergia, como Armageddon en Winota) nunca se sugieren sacar.
 7. En Bracket 3, `_bracket3_cuts`: Game Changers de más (los de menor puntaje), destrucción masiva de tierras, turnos extra de más y una pieza (la más floja) de cada combo no permitido, cada una con reemplazo de la colección del mismo rol (una básica si es tierra).
+
+### Explicaciones (`explain.py`)
+- `DeckResult` guarda lo que vio el armado: `scored` (todas las cartas puntuadas), `profile`, `identity`, `max_top`.
+- `why_in(pick, res)`: por qué entró (`forced_by`: cupo de rol, sinergia, calidad, combo, tierra), qué hace (`pick_roles`), plan (temas), razones especiales (haymaker, cheat, narrow…), underdog y desglose del puntaje (`score_line`: calidad propia + sinergia + ajustes, con `quality_notes`). Tierras: colores gratis (`free_colors`), tapeada, utilidad. Va en cada carta de `serialize_build` como `explain`.
+- `why_not(name, res, engine)` (ruta `POST /api/why_not`, usa el último armado guardado en `AppState.last_build`): no existe (busca por prefijo), es legal, identidad, no la tenés, reglas del bracket (Game Changers, tutores, turnos extra, MLD en B3), nieve, tierras filtro/tapeadas, rol y plan, puntaje contra la más floja de su rol que entró, tope de cartas de 6+.
+- UI: el hover muestra «Por qué está» debajo de la imagen; el modal lo repite; la pestaña Mazo tiene el cuadro «¿Por qué no está…?».
 
 `api.analyze` corre el análisis tres veces (B3, B4, B5) y devuelve `plans[b] = {swaps, weakest, cuts, roles, violations}`; la UI muestra el plan del bracket que elijas («¿A qué bracket lo querés llevar?»).
 

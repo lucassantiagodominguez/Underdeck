@@ -32,6 +32,7 @@ ROLE_PATTERNS = {
         R(r"at the beginning of [^.]*, (you may )?draw (a|an additional) card"),
         R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
         R(r"look at the top (\w+) cards of your library\. put (two|three|\w+) of them into your hand"),
+        R(r"(reveal|look at) the top (two|three|four|five|six|seven|eight|nine|ten|x) cards of your library[^\n]*?(put (one pile|\w+ of them|any number|all|those|the rest)[^.\n]*into your hand|into your hand)"),
         R(r"\{[^}]*\}[^:]*: draw a card"),
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
     ],
@@ -110,7 +111,8 @@ THEMES = {
                         r"whenever you cast a (\w+ )?creature spell|creature spells you cast cost|whenever you cast a (\w+ )?creature|creature spells you cast have"),
     "legends": (r"^$",  # enabler = being legendary, checked via type line
                 r"legendary (creature|permanent|spell)s? (you control|card)|other legendary|for each [^.]*legendary|\bhistoric\b|legendary permanent card"),
-    "graveyard": (r"mill|surveil|put the top [^.]* cards? of your library into your graveyard|discard|dredge|self-mill",
+    "graveyard": (r"mill|surveil|put the top [^.]* cards? of your library into your graveyard|discard|dredge|self-mill|"
+                  r"(the other|the rest|other pile|rest)[^.]* into your graveyard",
                   r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves) your graveyard"),
     "reanimator": (r"mill|discard|entomb|put [^.]* into your graveyard",
                    r"return target creature card from (a|your) graveyard to the battlefield|put target creature card from a graveyard onto the battlefield|reanimate"),
@@ -306,6 +308,9 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     if re.search(r"(this spell|it) costs \{1\} less to cast for each|costs \{x\} less to cast, where x|^convoke|\bdelve\b|\bimprovise\b|affinity for",
                  card.oracle_text, re.I | re.M) or "Convoke" in card.keywords or "Delve" in card.keywords or "Affinity" in card.keywords:
         return max(min(card.cmc, 2.0), card.cmc - 5)  # usually much cheaper in a real game
+    kick = re.search(r"(?:multi)?kicker \{(\d+)\}", card.oracle_text, re.I)
+    if card.cmc == 0 and kick and not card.is_land:
+        return float(kick.group(1))  # Everflowing Chalice does nothing for {0}
     return card.cmc + 2 * card.mana_cost.count("{X}")
 
 
@@ -332,6 +337,15 @@ def power_score(card: Card, text: str, roles: set) -> float:
     if re.search(r"you may pay \{0\}|without paying its mana cost|free", text):
         s += 0.4
     s += 0.35 * len(roles - {"wincon"})       # multi-role cards are efficient
+    if "ramp" in roles:
+        # net mana: Sol Ring / Mana Crypt tap for two for free; a 2-mana rock that fixes is the normal bar
+        if re.search(r"(^|\n)\{t\}: add (\{c\}\{c\}|\{[wubrgc]\}\{[wubrgc]\}|two mana|three mana)", text):
+            s += 1.5
+        elif cmc <= 2 and re.search(r"(^|\n)\{t\}: add one mana of any color|(^|\n)\{t\}: add \{[wubrg]\} or \{[wubrg]\}", text):
+            s += 0.5
+    if cmc <= 3 and re.search(r"^counter target spell\.?$|(destroy|exile) target (creature|nonland permanent|permanent|artifact or enchantment)\.", text, re.M) \
+            and not re.search(r"unless its controller pays|target (creature|spell) with (mana value|power)", text):
+        s += 1.0  # cheap, unconditional answer (Counterspell, Swords to Plowshares, Beast Within)
     if "wincon" in roles:
         s += 1.0
     if card.game_changer:

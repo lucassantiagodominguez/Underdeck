@@ -193,3 +193,25 @@ def test_winota_analysis_makes_sense(engine):
             if w.card.name == "Sanctum Prelate":
                 assert b == 5 and "stax" in c.reasons, (b, c.card.name)
         assert not ins & {"Icatian Javelineers", "Tavern Scoundrel", "Kinjalli's Caller"}, (b, ins)
+
+
+# ---- Lucas (Tasigur, 3/12): "no sé por qué no pone Fact or Fiction" / "Henge of Ramos me la agrega siempre"
+def test_fact_or_fiction_is_draw_and_fills_the_graveyard(db, engine):
+    assert "draw" in roles(db, "Fact or Fiction")
+    p = profile(db, "Tasigur, the Golden Fang")
+    assert "graveyard" in engine.score(db.get("Fact or Fiction"), p).reasons
+
+
+def test_paid_rainbow_lands_dont_fix_colors(db):
+    from commander_builder.engine import free_colors
+    assert free_colors(db.get("Henge of Ramos")) == {"C"}
+    assert {"U", "B"} <= free_colors(db.get("Underground River"))
+
+
+def test_sol_ring_beats_everflowing_chalice(db):
+    from commander_builder.roles import tag_card
+    from commander_builder.roles import effective_cmc
+    chalice = db.get("Everflowing Chalice")
+    assert effective_cmc(chalice) == 2  # it does nothing for {0}
+    assert tag_card(db.get("Sol Ring")).tags["power"] > tag_card(db.get("Everflowing Chalice")).tags["power"]
+    assert tag_card(db.get("Counterspell")).tags["power"] > tag_card(db.get("Mana Leak")).tags["power"]

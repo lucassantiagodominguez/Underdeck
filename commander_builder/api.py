@@ -271,9 +271,18 @@ class AppState:
 
     def build(self, commander: str, partner: str | None, bracket: int) -> str:
         def job(log):
-            res = Engine(self.db, self.col, log=log).build(commander, bracket, partner)
+            eng = Engine(self.db, self.col, log=log)
+            res = eng.build(commander, bracket, partner)
+            self.last_build = (eng, res)
             return serialize_build(res)
         return self.start_job(job)
+
+    def why_not(self, name: str) -> dict:
+        from .explain import why_not
+        if not getattr(self, "last_build", None):
+            raise ValueError("Primero armá un mazo.")
+        eng, res = self.last_build
+        return why_not(name.strip(), res, eng)
 
     def keep_key(self, commanders: list[str]) -> str:
         return " + ".join(sorted(commanders))
@@ -355,13 +364,14 @@ def _roles_block(counts: dict, targets: dict) -> list[dict]:
 
 
 def serialize_build(res) -> dict:
+    from .explain import why_in
     from .roles import commander_profile
     prof = commander_profile(*res.commanders)
     return {
         "commanders": [card_json(c) for c in res.commanders],
         "bracket": res.bracket,
         "themes": [label(t) for t in prof["themes"]] + [f"tribal {t}" for t in prof["typal"]],
-        "cards": [pick_json(p) for p in res.picks],
+        "cards": [dict(pick_json(p), explain=why_in(p, res)) for p in res.picks],
         "basics": [{"name": b, "n": n} for b, n in sorted(res.basics.items()) if n],
         "roles": _roles_block(res.role_counts, res.targets),
         "lands": res.role_counts.get("land", 0),

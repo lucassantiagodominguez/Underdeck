@@ -42,6 +42,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
             return 200, state.remove_source(int(b["index"]))
         if p == "/api/build":
             return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)))}
+        if p == "/api/why_not":
+            return 200, state.why_not(b["name"])
         if p == "/api/analyze":
             return 200, {"job": state.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)))}
         return 404, {"error": "not found"}

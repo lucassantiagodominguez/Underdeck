@@ -47,7 +47,8 @@ Tocá **Armar mazo**. Tarda unos segundos (en la web, ~10 s).
 
 Pestañas del resultado:
 
-- **Mazo**: arriba, los roles (cuántas cartas de cada uno contra el objetivo del bracket) y la curva de maná. Abajo, las 100 cartas con imagen, agrupadas por tipo. Tocá una carta para ver por qué entró (rol, sinergia, combo, underdog). Filtros por rol, ⭐ underdogs y Game Changers. *Copiar lista* (para Archidekt/Moxfield) y *Descargar reporte*.
+- **Mazo**: arriba, los roles (cuántas cartas de cada uno contra el objetivo del bracket) y la curva de maná. Abajo, las 100 cartas con imagen, agrupadas por tipo. **Pasá el mouse por una carta** (o tocala en el celu) para ver **por qué está**: si entró a cubrir un rol, por sinergia, por calidad o por un combo; qué hace; cómo encaja con el plan del comandante; y de dónde sale su puntaje (calidad propia + sinergia + ajustes). En las tierras explica qué colores da gratis, si entra tapeada y si hace algo más.
+- **¿Por qué no está…?** (en la pestaña Mazo): escribí cualquier carta y te dice por qué quedó afuera: no la tenés, no es de tus colores, la prohíbe el bracket, no tiene un rol claro, no encaja con el plan, o su puntaje no alcanza contra la más floja de su rol que sí entró (y por qué esa suma más). Filtros por rol, ⭐ underdogs y Game Changers. *Copiar lista* (para Archidekt/Moxfield) y *Descargar reporte*.
 - **Combos**: los combos que metió, con la imagen de cada pieza, en qué zona tiene que estar, qué logra, qué necesitás antes, maná necesario y el paso a paso. Abajo, **«Otras líneas que podés armar con tu colección»**, agrupadas en *Comandante + 1 carta*, *2 cartas*, *3 cartas*, cada una diciendo qué tendrías que sumar al mazo.
 - **Mejoras**: cartas que **no** tenés y que más subirían el mazo.
 
@@ -132,6 +133,8 @@ Un amigo también puede armar su propio puente (por ejemplo, si algún día se l
 - **Comandantes que reviven un tipo con P/T fijo** (Admiral Brass): valora las criaturas de ese tipo por sus efectos, no por su tamaño.
 - **Haymakers**: cartas que ganan o rompen la partida al resolverse (Craterhoof, Expropriate…). Valen su costo incluso en cEDH, hasta un punto.
 - **Comandantes que usan el poder de las criaturas** (Selvala, Heart of the Wilds; también "greatest power", ferocious, "equal to its power"…): premia a las criaturas con mucho poder para lo que cuestan (por ejemplo, un 8/8 de 3 manás vale mucho más que un 5/5 de 5), aunque solas sean malas cartas. Si además el comandante genera mucho maná, valora los hechizos caros que ganan partidas y deja entrar más cartas de 6+ manás.
+- **Tierras que solo filtran** (Henge of Ramos: "{2}, {T}: maná de cualquier color"): no cuentan como que arreglan colores, porque gratis solo dan incoloro.
+- **Calidad de ramp e interacción**: las rocas que dan 2 manás por 1 (Sol Ring) y las respuestas baratas sin condiciones (Counterspell, Swords) valen más. Everflowing Chalice cuenta como de 2 manás, no de 0.
 - **Reductores de costo** (convoke, delve, affinity, "cuesta {1} menos por cada…"): los cuenta como más baratos.
 - **Texto para otro tipo o mecánica** ("los hechizos de Dinosaurio cuestan {1} menos", "cada vez que ganás un lanzamiento de moneda"): solo vale si tu comandante cuida ese tipo o esa mecánica.
 - **Destrucción masiva de tierras** (Armageddon, Ravages of War): stax y haymaker en comandantes que ganan con lo que ya tienen en mesa (Winota, voltron, tokens). Prohibida en Bracket 3; como mucho 2 por mazo.

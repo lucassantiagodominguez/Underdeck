@@ -181,11 +181,14 @@ document.addEventListener("mouseover", (e) => {
   const t = e.target.closest("[data-card]"); const pv = $("#preview");
   if (!t) return pv.classList.add("hidden");
   const c = CARDS.get(t.dataset.card); if (!c || !c.image) return;
-  $("img", pv).src = c.image; pv.classList.remove("hidden");
+  $("img", pv).src = c.image;
+  $(".why", pv).innerHTML = c.explain ? `<b>Por qué está</b><ul>${c.explain.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
+  $(".why", pv).classList.toggle("hidden", !c.explain);
+  pv.classList.remove("hidden");
 });
 document.addEventListener("mousemove", (e) => {
   const pv = $("#preview"); if (pv.classList.contains("hidden")) return;
-  const w = 310, h = 430;
+  const w = pv.offsetWidth || 310, h = pv.offsetHeight || 430;
   let x = e.clientX + 24, y = e.clientY - h / 2;
   if (x + w > innerWidth) x = e.clientX - w - 24;
   y = Math.max(8, Math.min(innerHeight - h - 8, y));
@@ -205,6 +208,7 @@ function openCard(c) {
       <div class="chips">${c.underdog ? '<span class="chip accent">⭐ Underdog</span>' : ""}${c.gc ? '<span class="chip">Game Changer</span>' : ""}
         ${(c.reasons || []).map((r) => `<span class="chip">${esc(r)}</span>`).join("")}</div>
       ${c.score != null ? `<p class="muted small">Puntaje ${c.score.toFixed(1)} · sinergia con el comandante ${c.synergy?.toFixed(1) ?? 0}${c.why ? ` · entró por: <b>${esc(c.why)}</b>` : ""}</p>` : ""}
+      ${c.explain ? `<h4>Por qué está en el mazo</h4><ul class="why">${c.explain.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
       <div class="oracle">${esc(c.text || "")}</div>
       <p><a href="${c.url}" target="_blank" style="color:var(--accent2)">Ver en Scryfall ↗</a></p>
       <button class="btn" id="mClose">Cerrar</button></div>`;
@@ -265,11 +269,25 @@ function renderDeck() {
     <div class="toolbar">${filters.map(([k, l]) => `<span class="chip btnlike ${S.filter === k ? "on" : ""}" data-filter="${k}">${l}</span>`).join("")}
       <span class="spacer"></span>
       <button class="btn sm" id="copyList">📋 Copiar lista</button><button class="btn sm" id="dlReport">⬇ Descargar reporte</button></div>
+    <div class="whynot box"><label for="whyNotName"><b>¿Por qué no está…?</b> <span class="muted small">Escribí una carta y te digo por qué quedó afuera.</span></label>
+      <div class="row"><input id="whyNotName" placeholder="Ej.: Fact or Fiction" autocomplete="off"><button class="btn sm" id="whyNotBtn">Explicar</button></div>
+      <div id="whyNotOut"></div></div>
+    <p class="muted small">${TOUCH ? "Tocá" : "Pasá el mouse por"} una carta para ver por qué la puso.</p>
     ${GROUP_ORDER.filter((g) => groups[g]).map((g) => `<div class="group"><h3><b>${g}</b> · ${groups[g].length}</h3>
       <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c)).join("")}</div></div>`).join("")}
     ${S.filter === "all" && d.basics.length ? `<div class="group"><h3><b>Básicas</b></h3><div class="basics">${d.basics.map((b) => `<span class="chip">${b.n} × ${esc(b.name)}</span>`).join("")}</div></div>` : ""}`;
   $$("[data-filter]", v).forEach((c) => c.onclick = () => { S.filter = c.dataset.filter; renderDeck(); });
   $("#copyList").onclick = () => copy(d.decklist);
+  const whyNot = async () => {
+    const name = $("#whyNotName").value.trim(); if (!name) return;
+    const out = $("#whyNotOut"); out.innerHTML = '<p class="muted small">Pensando…</p>';
+    try {
+      const r = await api("/api/why_not", { name });
+      out.innerHTML = `<div class="whynot-res"><b>${esc(r.name)}</b>${r.in_deck ? ' <span class="chip accent">está en el mazo</span>' : ""}<ul class="why">${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`;
+    } catch (e) { out.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
+  };
+  $("#whyNotBtn").onclick = whyNot;
+  $("#whyNotName").onkeydown = (e) => { if (e.key === "Enter") whyNot(); };
   $("#dlReport").onclick = () => download(`${d.commanders[0].name.split(",")[0]} - B${d.bracket}.md`, d.report + "\n\n```\n" + d.decklist + "\n```\n");
 }
 async function copy(text) {

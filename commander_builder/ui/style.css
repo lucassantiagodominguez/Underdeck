@@ -126,6 +126,15 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 
 .hover-preview { position: fixed; z-index: 50; pointer-events: none; }
 .hover-preview img { width: 300px; border-radius: 14px; box-shadow: 0 16px 40px #000c; }
+.hover-preview { width: 300px; }
+.hover-preview .why { margin-top: 8px; background: var(--panel, #221c18); border: 1px solid var(--accent, #ff8a3d); border-radius: 12px;
+  padding: 10px 12px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 12px 30px #000b; }
+.hover-preview .why ul { margin: 4px 0 0; padding-left: 16px; }
+.hover-preview .why li { margin: 2px 0; }
+.whynot { margin: 12px 0; padding: 12px; }
+.whynot .row { display: flex; gap: 8px; margin-top: 8px; }
+.whynot input { flex: 1; min-width: 0; }
+.whynot-res { margin-top: 10px; }
 
 /* ---------- modal ---------- */
 .modal { position: fixed; inset: 0; z-index: 60; background: #000b; display: flex; align-items: center; justify-content: center; padding: 20px; }

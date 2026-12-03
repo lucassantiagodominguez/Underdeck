@@ -91,6 +91,20 @@ def distinct_lines(ranked: list[Combo], taken: list[Combo], n: int) -> list[Comb
     return out
 
 
+def free_colors(card: Card) -> set[str]:
+    """Colors a land makes just by tapping (Henge of Ramos only makes {C} for free; its rainbow costs {2})."""
+    paid_rainbow = re.search(r"\{\d\}, \{t\}: add one mana of any color", card.text)
+    if not paid_rainbow:
+        return set(card.produced_mana)
+    out = set()
+    for line in card.text.split("\n"):
+        if re.match(r"\{t\}(, pay \d life)?: add", line):
+            out |= {m.upper() for m in re.findall(r"\{([wubrgc])\}", line)}
+            if "any color" in line:
+                out |= set("WUBRG")
+    return out
+
+
 PICK_ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "protection", "recursion", "stax", "wincon"}
 DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
 PROVEN_RANK = 1500  # EDHREC rank: used ONLY as a brake on cutting, never to choose what goes in
@@ -162,6 +176,11 @@ class DeckResult:
     upgrades: list[Pick] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     combo_alts: list[Combo] = field(default_factory=list)  # other good combos the collection can make
+    # what the builder saw, so it can explain why a card is (or isn't) in the deck
+    scored: dict = field(default_factory=dict)
+    profile: dict = field(default_factory=dict)
+    identity: frozenset = frozenset()
+    max_top: int = 99
 
     def decklist(self) -> str:
         lines = [f"1 {c.name}" for c in self.commanders]
@@ -373,9 +392,9 @@ class Engine:
             def key(p: Pick):
                 bonus = 0.0
                 if role == "ramp":
-                    bonus = max(0, 3 - p.card.cmc) * 0.8
+                    bonus = max(0, 3 - effective_cmc(p.card)) * 0.8
                 elif role in ("interaction", "protection"):
-                    bonus = (0.8 if "Instant" in p.card.type_line else 0) + max(0, 3 - p.card.cmc) * 0.4
+                    bonus = (0.8 if "Instant" in p.card.type_line else 0) + max(0, 3 - effective_cmc(p.card)) * 0.4
                 return p.score + bonus
             for p in sorted((p for p in spells if role in roles_of(p.card)), key=key, reverse=True):
                 if need <= 0:
@@ -457,7 +476,7 @@ class Engine:
             violations=br.check_deck(deck_cards, combos, bracket),
             role_counts={r: count(r) for r in ROLE_ORDER}, targets=targets,
             curve=Counter(min(7, int(p.card.cmc)) for p in picks if not p.card.is_land),
-            combo_alts=combo_alts,
+            combo_alts=combo_alts, scored=picks_all, profile=profile, identity=frozenset(identity), max_top=max_top,
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
         for r in ROLE_ORDER:
@@ -483,7 +502,7 @@ class Engine:
         def land_value(p: Pick) -> float:
             c = p.card
             t = c.text
-            prod = set(c.produced_mana) & colors
+            prod = free_colors(c) & colors
             utility = bool(c.tags["roles"] - {"land"}) or p.synergy > 0
             fetch = re.search(r"search your library for (a|an) [^.]*(land|plains|island|swamp|mountain|forest)", t)
             v = 0.0
@@ -498,7 +517,7 @@ class Engine:
                 v -= (0.5 if "unless" in t else 2.5) + (1.5 if fast else 0)
             if re.search(r"sacrifice it unless|return a land you control", t):
                 v -= 1.5
-            if re.search(r"\{1\}, \{t\}: add one mana of any color|spend this mana only", t):
+            if re.search(r"\{\d\}, \{t\}: add one mana of any color|spend this mana only", t):
                 v -= 1.5  # filter lands / restricted mana
             if re.search(r"deals 1 damage to you|pay 1 life", t):
                 v -= 0.2
