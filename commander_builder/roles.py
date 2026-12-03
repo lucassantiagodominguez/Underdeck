@@ -553,12 +553,22 @@ HAYMAKER_RE = re.compile(r"you win the game|take an extra turn|extra turn after 
 
 
 def is_mld(card: Card) -> bool:
-    from .bracket import is_mld as _mld
-    return not card.is_land and _mld(card)
+    v = card.__dict__.get("_mld")  # cached: the commander ranking asks ~2 million times
+    if v is None:
+        from .bracket import is_mld as _mld
+        v = card.__dict__["_mld"] = not card.is_land and _mld(card)
+    return v
 
 
 def is_haymaker(card: Card) -> bool:
     """A card that wins or breaks the game when it resolves (Craterhoof, Blightsteel, Expropriate, Armageddon…)."""
+    v = card.__dict__.get("_haymaker")
+    if v is None:
+        v = card.__dict__["_haymaker"] = _is_haymaker(card)
+    return v
+
+
+def _is_haymaker(card: Card) -> bool:
     if card.is_land:
         return False
     if is_mld(card) and card.cmc >= 3:

@@ -261,8 +261,8 @@ $("#buildBtn").onclick = async () => {
   if (!S.commander) return toast("Elegí un comandante primero", true);
   const btn = $("#buildBtn"); btn.disabled = true; showTab("deck");
   try {
+    status("Armando el mazo…");  // before the call: on the web the engine is busy until the job ends
     const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
-    status("Armando el mazo…");
     S.deck = await waitJob(job, status);
     S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos", S.deck.combo_alts || [], "Otras líneas que podés armar con tu colección"); renderUpgrades();
   } catch (e) { toast(e.message, true); }
@@ -375,8 +375,8 @@ $("#analyzeBtn").onclick = async () => {
   if (!deck) return toast("Pegá la lista del mazo", true);
   const btn = $("#analyzeBtn"); btn.disabled = true;
   try {
-    const { job } = await api("/api/analyze", { deck, commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
     status("Analizando…");
+    const { job } = await api("/api/analyze", { deck, commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
     S.analysis = await waitJob(job, status); renderAnalysis();
   } catch (e) { toast(e.message, true); }
   status(); btn.disabled = false;
@@ -498,8 +498,8 @@ function recCard(r) {
 $("#recBtn").onclick = async () => {
   const btn = $("#recBtn"); btn.disabled = true;
   try {
+    status("Evaluando comandantes… (tarda un minuto)");
     const { job } = await api("/api/recommend", { bracket: S.bracket, owned: true });
-    status("Evaluando comandantes…");
     const r = await waitJob(job, status);
     const provenTitle = r.bracket >= 5 ? "🏆 Probados en torneos" : "👑 Los más jugados";
     const provenHelp = r.bracket >= 5 ? (r.meta_available ? "Comandantes con resultados reales en torneos cEDH (EDHTop16), ponderados por lo que podés armar con tu colección." : "No pude bajar datos de torneos; se ordenan solo por tu colección.")
@@ -522,8 +522,8 @@ $("#pxBtn").onclick = async () => {
     const url = $("#pxFolder").value.trim();
     const decks = $("#pxDecks").value.split(/^\s*---\s*$/m).map((t) => t.trim()).filter(Boolean);
     if (!url && !decks.length) throw new Error("Pegá el link de tu carpeta de Archidekt (o alguna lista).");
-    const { job } = await api("/api/proxies", { url, decks, min_staple: +$("#pxMin").value });
     status("Leyendo tus mazos…");
+    const { job } = await api("/api/proxies", { url, decks, min_staple: +$("#pxMin").value });
     PX.data = await waitJob(job, status);
     renderProxies();
   } catch (e) { toast(e.message, true); }

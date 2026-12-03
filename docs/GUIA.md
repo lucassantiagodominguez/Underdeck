@@ -121,7 +121,7 @@ Pestaña **Comandantes**: rankea los comandantes que tenés (y parejas de partne
 - **Probados**: en Bracket 4/5 suma resultados reales de torneos cEDH (EDHTop16).
 - **⭐ Underdogs**: comandantes poco jugados que con tus cartas quedan fuertes.
 
-Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores combos.
+Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores combos. Tarda unos 30 segundos en la web (más en el celu); abajo de las pestañas va mostrando por qué comandante va.
 
 ### Proxies
 
