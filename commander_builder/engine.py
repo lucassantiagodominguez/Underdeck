@@ -176,6 +176,9 @@ class Engine:
             elif cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3:
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
                 reasons = reasons + ["cheat_dud"]
+        if "{S}" in card.mana_cost:  # snow mana: uncastable without snow lands, which the builder doesn't plan for
+            bonus -= 4.0
+            reasons = reasons + ["needs_snow"]
         if self.bracket >= 5:
             total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0) + bonus
         else:

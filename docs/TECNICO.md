@@ -75,6 +75,8 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 ### 1. Roles (`roles.ROLE_PATTERNS`)
 Regex sobre el texto Oracle: `ramp`, `draw`, `removal`, `counter`, `wipe`, `tutor`, `stax`, `protection`, `recursion`, `wincon` (+ `land`). `removal`/`counter` se muestran juntos como **interacción**.
 
+Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add one mana of any color`, por ejemplo Arcum's Astrolabe) son filtros: no cuentan como ramp (`_really_ramps`). Las cartas con costo de nieve `{S}` llevan −4 (`needs_snow`), porque el armado no planifica tierras nevadas.
+
 ### 2. Temas (`roles.THEMES`)
 Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.
 

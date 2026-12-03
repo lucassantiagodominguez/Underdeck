@@ -155,6 +155,23 @@ def _text(card: Card) -> str:
     return t.lower()
 
 
+PAID_MANA_RE = re.compile(r"(?:^|\n|\. )([^:\n.]*\{t\}[^:\n.]*|[^:\n.]*):\s*add ([^.\n]*)")
+
+
+def _really_ramps(text: str) -> bool:
+    """False when every mana ability costs as much mana as it makes (filters), and nothing else ramps."""
+    abilities = PAID_MANA_RE.findall(text)
+    if not abilities:
+        return True
+    for cost, made in abilities:
+        paid = sum(int(n) for n in re.findall(r"\{(\d+)\}", cost)) + len(re.findall(r"\{[wubrgcs]\}", cost))
+        produced = 2 if re.search(r"two|three|\}\{|for each|an amount|x ", made) else 1
+        if produced > paid:
+            return True
+    rest = PAID_MANA_RE.sub(" ", text)  # anything else that ramps (treasure, land search, cost reduction…)?
+    return any(p.search(rest) for p in ROLE_PATTERNS["ramp"])
+
+
 def tag_card(card: Card) -> Card:
     if card.tags:
         return card
@@ -173,6 +190,8 @@ def tag_card(card: Card) -> Card:
             roles.add("wipe")
         if "ramp" in roles and card.cmc > 5:
             roles.discard("ramp")
+        if "ramp" in roles and not _really_ramps(text):
+            roles.discard("ramp")  # "{1}, {T}: Add one mana of any color" only filters mana (Arcum's Astrolabe)
         if card.power and card.power.isdigit() and int(card.power) >= 6 and card.is_creature:
             roles.add("wincon")
     themes = {}
@@ -420,7 +439,7 @@ THEME_LABEL = {
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "needs_snow": "necesita maná de nieve",
 }
 
 
