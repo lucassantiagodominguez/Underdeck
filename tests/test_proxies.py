@@ -22,3 +22,10 @@ def test_minimum_copies_of_staples(db):
     r = proxy_report(db, Counter({"Sol Ring": 1}), [], min_staple=3)
     rows = {x["name"]: x for x in r["rows"]}
     assert rows["Sol Ring"]["missing"] == 2
+
+
+def test_a_card_you_dont_own_in_one_deck_is_listed(db):
+    r = proxy_report(db, Counter(), [{"name": "A", "cards": Counter({"Collector Ouphe": 1})}])
+    assert {x["name"]: x["missing"] for x in r["rows"]}["Collector Ouphe"] == 1
+    r = proxy_report(db, Counter({"Collector Ouphe": 1}), [{"name": "A", "cards": Counter({"Collector Ouphe": 1})}])
+    assert "Collector Ouphe" not in {x["name"] for x in r["rows"]}

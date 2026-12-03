@@ -33,11 +33,11 @@ def proxy_report(db: CardDB, owned: Counter, decks: list[dict], min_staple: int 
             continue
         staple = is_staple(c)
         in_decks = used.get(n, [])
-        if not staple and len(in_decks) < 2:
-            continue  # a card only one deck plays isn't what you print proxies of
         need = sum(q for _, q in in_decks)
-        want = max(need, min_staple if staple else 0)
         have = int(owned.get(n, 0))
+        if not staple and len(in_decks) < 2 and need <= have:
+            continue  # one deck plays it and your copy covers it: nothing to print
+        want = max(need, min_staple if staple else 0)
         rows.append({"name": n, "owned": have, "decks": [d for d, _ in in_decks], "in_decks": need,
                      "missing": max(0, want - have), "staple": staple, "game_changer": bool(c.game_changer),
                      "rank": c.edhrec_rank})
