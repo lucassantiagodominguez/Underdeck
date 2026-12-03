@@ -109,7 +109,7 @@ Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores comb
 
 ## 7. Leer links en la web (y el puente de Cloudflare opcional)
 
-Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). Por eso la web los lee a través de **servicios públicos gratuitos** (allorigins y codetabs), sin que tengas que configurar nada. Solo se usan para páginas públicas y nunca llevan datos tuyos.
+Las páginas web no pueden leer Deckbox ni Archidekt directamente (esos sitios no lo permiten). Por eso la web los lee a través del **puente de Underdeck** (un Worker gratuito de Cloudflare en la cuenta de Lucas, que solo acepta pedidos de la web de Underdeck y solo hacia esos sitios), sin que nadie tenga que configurar nada. Si no responde, prueba con servicios públicos gratuitos (allorigins y codetabs). Solo se usan para páginas públicas y nunca llevan datos tuyos.
 
 Si algún día esos servicios fallan o andan lentos, podés armar tu propio puente: un Worker **gratis** de Cloudflare, más rápido y confiable. Si lo configurás, se usa primero. Instrucciones paso a paso en [`web_src/PUENTE.md`](../web_src/PUENTE.md). Una vez creado, en la web: ☰ Colección → «Puente para leer links» → pegar la dirección → Guardar.
 

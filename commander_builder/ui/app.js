@@ -498,7 +498,7 @@ function applyWebLinks(st) {
   if (!$("#proxyUrl").value) $("#proxyUrl").value = st.proxy || "";
   $("#webHint").textContent = on
     ? "Puente propio activo: los links de Deckbox y Archidekt se leen por tu Worker de Cloudflare."
-    : "Pegá el link de tu colección de Deckbox o Archidekt (se lee a través de un servicio público gratuito; si alguna vez falla, podés armar tu propio puente abajo o subir el CSV). Queda guardada en este navegador.";
+    : "Pegá el link de tu colección de Deckbox o Archidekt (se lee a través del puente de Underdeck). Si alguna vez falla, podés subir o pegar el CSV. Queda guardada en este navegador.";
 }
 (async function boot() {
   for (;;) {

@@ -37,6 +37,7 @@ def http_get(url: str, data: bytes | None = None, headers: dict | None = None, t
 
 
 # Free public CORS relays, used when you haven't set up your own Cloudflare bridge. Only GET, only public pages.
+DEFAULT_BRIDGE = "https://underdeck-puente.lucassantiagodominguez.workers.dev"  # Lucas's Cloudflare Worker (free)
 PUBLIC_RELAYS = ("https://api.allorigins.win/raw?url={}", "https://api.codetabs.com/v1/proxy?quest={}")
 _relay_ok: list[str] = []  # the relay that worked last, tried first next time
 
@@ -58,7 +59,8 @@ def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
     from urllib.parse import quote
     from js import XMLHttpRequest  # Pyodide: synchronous requests are allowed inside the web worker
     own = os.environ.get("UNDERDECK_PROXY", "").strip()
-    relays = ([own.rstrip("/") + "/?url={}"] if own else []) + ([] if data else list(PUBLIC_RELAYS))
+    bridges = [b for b in dict.fromkeys([own.rstrip("/"), DEFAULT_BRIDGE]) if b]
+    relays = [b + "/?url={}" for b in bridges] + ([] if data else list(PUBLIC_RELAYS))
     relays = sorted(relays, key=lambda r: r not in _relay_ok)
     if not relays:
         raise RuntimeError("esto necesita el puente de Cloudflare")
