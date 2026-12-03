@@ -245,3 +245,23 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .theme-box h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
 .theme-box .chips { margin-top: 6px; }
 .theme-box .chip.btnlike { cursor: pointer; font-size: 12px; }
+
+.px-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.px-summary b { color: var(--accent); font-size: 18px; }
+.px-summary .actions { display: flex; gap: 6px; }
+#tab-proxies .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+#tab-proxies select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+#pxDecks { width: 100%; min-height: 110px; margin-top: 6px; }
+.px-table-wrap { overflow-x: auto; }
+.px-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.px-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.px-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.px-table td:nth-child(n+2), .px-table th:nth-child(n+2) { text-align: center; width: 70px; }
+.px-name { cursor: pointer; font-weight: 600; }
+.px-name:hover { color: var(--accent); }
+.px-decks { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.px-tag { font-size: 10px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; border: 1px solid var(--line); color: var(--muted); }
+.px-tag.gc { border-color: var(--accent); color: var(--accent); }
+.px-miss { color: var(--accent); font-weight: 700; }
+.px-ok { color: var(--good); }
+.row .spacer { flex: 1; }

@@ -123,6 +123,10 @@ Pestaña **Comandantes**: rankea los comandantes que tenés (y parejas de partne
 
 Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores combos.
 
+### Proxies
+
+Pestaña **Proxies**: cruza tu colección con todos los mazos de tu carpeta de Archidekt (y listas pegadas, separadas por `---`). Para cada staple (Game Changer o top 1000 de EDHREC) y cada carta que usan 2 o más mazos tuyos muestra cuántas copias **tenés**, cuántas usan tus mazos **sumados** y cuántas **faltan** para tenerlos todos armados a la vez. Con «Copias mínimas de cada staple» podés pedir, por ejemplo, 2 copias de cada staple aunque hoy no estén en tus mazos. Las básicas no se cuentan. **Copiar lista para imprimir** / **Descargar .txt** dan la lista `N Carta` de lo que falta, lista para pegar en tu sitio de proxies.
+
 ---
 
 ## 7. Leer links en la web: el puente de Underdeck

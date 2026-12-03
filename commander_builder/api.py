@@ -212,6 +212,31 @@ class AppState:
         d = archidekt.fetch_deck(deck_id)
         return {"name": d["name"], "commanders": d["commanders"], "text": d["text"], "url": d["url"]}
 
+    def proxies(self, url: str, decks_text: list[str] | None = None, min_staple: int = 0) -> str:
+        """Copies owned vs. copies your decks use, for printing proxies."""
+        from .proxies import proxy_report
+        def job(log):
+            decks = []
+            if url:
+                listed = archidekt.list_decks(url)
+                self.settings_set("archidekt_folder", url)
+                for i, d in enumerate(listed, 1):
+                    log(f"Leyendo mazos de Archidekt: {i} de {len(listed)}")
+                    try:
+                        full = archidekt.fetch_deck(d["id"])
+                    except Exception:
+                        continue
+                    decks.append({"name": full["name"] or d["name"], "cards": full["cards"]})
+            for i, t in enumerate(decks_text or [], 1):
+                cards, _ = parse_deck(t)
+                if cards:
+                    decks.append({"name": f"Lista pegada {i}", "cards": cards})
+            out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0))
+            for r in out["rows"]:
+                r["image"] = self.db.get(r["name"]).image
+            return out
+        return self.start_job(job)
+
     def set_proxy(self, url: str) -> dict:
         import os
         url = (url or "").strip()

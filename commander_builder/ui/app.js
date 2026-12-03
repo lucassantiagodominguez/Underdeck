@@ -315,10 +315,10 @@ function renderDeck() {
   $("#whyNotName").onkeydown = (e) => { if (e.key === "Enter") whyNot(); };
   $("#dlReport").onclick = () => download(`${d.commanders[0].name.split(",")[0]} - B${d.bracket}.md`, d.report + "\n\n```\n" + d.decklist + "\n```\n");
 }
-async function copy(text) {
+async function copy(text, msg = "Lista copiada: pegala en Archidekt o Moxfield") {
   try { await navigator.clipboard.writeText(text); }
   catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-  toast("Lista copiada: pegala en Archidekt o Moxfield");
+  toast(msg);
 }
 function download(name, text) {
   const a = document.createElement("a");
@@ -513,6 +513,57 @@ $("#recBtn").onclick = async () => {
   status(); btn.disabled = false;
 };
 
+/* ===================== proxies ===================== */
+const PX = { data: null, filter: "missing", q: "" };
+$("#pxMore").onclick = () => { $("#pxDecks").classList.toggle("hidden"); };
+$("#pxBtn").onclick = async () => {
+  const btn = $("#pxBtn"); btn.disabled = true;
+  try {
+    const url = $("#pxFolder").value.trim();
+    const decks = $("#pxDecks").value.split(/^\s*---\s*$/m).map((t) => t.trim()).filter(Boolean);
+    if (!url && !decks.length) throw new Error("Pegá el link de tu carpeta de Archidekt (o alguna lista).");
+    const { job } = await api("/api/proxies", { url, decks, min_staple: +$("#pxMin").value });
+    status("Leyendo tus mazos…");
+    PX.data = await waitJob(job, status);
+    renderProxies();
+  } catch (e) { toast(e.message, true); }
+  status(); btn.disabled = false;
+};
+function renderProxies() {
+  const d = PX.data; if (!d) return;
+  d.rows.forEach((r) => { if (!CARDS.has(r.name)) CARDS.set(r.name, { name: r.name, image: r.image }); });
+  const q = PX.q.toLowerCase();
+  const rows = d.rows.filter((r) => (PX.filter === "all" || r.missing > 0) && (!q || r.name.toLowerCase().includes(q)));
+  const nMissing = d.rows.filter((r) => r.missing > 0).length;
+  $("#proxiesView").innerHTML = `
+    <div class="px-summary">
+      <div><b>${d.total_missing}</b> proxies para imprimir (${nMissing} cartas distintas), mirando ${d.decks.length} mazos.</div>
+      <div class="actions">
+        <button class="btn sm" id="pxCopy" ${d.total_missing ? "" : "disabled"}>Copiar lista para imprimir</button>
+        <button class="btn sm" id="pxDl" ${d.total_missing ? "" : "disabled"}>Descargar .txt</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <span class="chip btnlike ${PX.filter === "missing" ? "on" : ""}" data-pxf="missing">Me faltan</span>
+      <span class="chip btnlike ${PX.filter === "all" ? "on" : ""}" data-pxf="all">Todas (${d.rows.length})</span>
+      <input id="pxSearch" placeholder="Buscar carta" value="${esc(PX.q)}" style="max-width:220px">
+    </div>
+    <div class="px-table-wrap"><table class="px-table">
+      <thead><tr><th>Carta</th><th title="Copias en tu colección">Tenés</th><th title="Copias que usan tus mazos sumados">En mazos</th><th>Faltan</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td><span class="px-name" data-card="${esc(r.name)}">${esc(r.name)}</span>
+          ${r.game_changer ? '<span class="px-tag gc" title="Game Changer">GC</span>' : r.staple ? '<span class="px-tag" title="Staple: muy jugada en Commander">staple</span>' : ""}
+          ${r.decks.length ? `<div class="px-decks">${r.decks.map(esc).join(" · ")}</div>` : ""}</td>
+        <td>${r.owned}</td><td>${r.in_decks}</td>
+        <td class="${r.missing ? "px-miss" : "px-ok"}">${r.missing || "✓"}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nada para mostrar.</td></tr>'}</tbody>
+    </table></div>`;
+  $$("[data-pxf]").forEach((c) => c.onclick = () => { PX.filter = c.dataset.pxf; renderProxies(); });
+  const s = $("#pxSearch");
+  s.oninput = () => { PX.q = s.value; renderProxies(); const n = $("#pxSearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  $("#pxCopy").onclick = () => copy(d.print_list, "Lista copiada: pegala en tu sitio de proxies (MPCFill, etc.)");
+  $("#pxDl").onclick = () => download("proxies.txt", d.print_list + "\n");
+}
+
 /* ===================== Archidekt decks ===================== */
 async function loadFolder(url) {
   const box = $("#deckPicker"); box.innerHTML = '<span class="muted small">Cargando mazos… (en la web puede tardar unos segundos)</span>';
@@ -564,6 +615,7 @@ function applyWebLinks(st) {
     try {
       const st = await refreshState();
       if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
+      if (st.archidekt_folder && !$("#pxFolder").value) { $("#pxFolder").value = st.archidekt_folder; }
       if (!st.loading) { if (st.archidekt_folder && (!window.UNDERDECK_WEB || st.proxy)) loadFolder(st.archidekt_folder); break; }
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));

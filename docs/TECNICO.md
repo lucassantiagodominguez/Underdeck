@@ -62,6 +62,7 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 | `motives.py` | Interpreta el motivo que escribe el jugador (reglas, sin IA). |
 | `recommend.py` | Ranking de comandantes propios y parejas de partners. |
 | `cedh_meta.py` | Resultados de torneos de EDHTop16 (caché 7 días). |
+| `proxies.py` | `proxy_report()`: copias propias vs. copias que usan los mazos (suma de todos), staples = Game Changer o EDHREC ≤ 1000, mínimo opcional por staple; ruta `POST /api/proxies` (job). |
 | `report.py` | Reportes Markdown (descarga y CLI). |
 | `api.py`, `router.py`, `app.py` | Estado, rutas, servidor de escritorio (`--celu`/`--lan` sirve en la red local, puerto 8765). |
 | `cli.py` | `python -m commander_builder -c coleccion.csv -b 4 build "Comandante"` / `analyze mazo.txt`. |

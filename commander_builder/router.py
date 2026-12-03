@@ -36,6 +36,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
             return 200, state.archidekt_decks(b["url"])
         if p == "/api/archidekt/deck":
             return 200, state.archidekt_deck(str(b["id"]))
+        if p == "/api/proxies":
+            return 200, {"job": state.proxies(b.get("url", ""), b.get("decks") or [], int(b.get("min_staple", 0)))}
         if p == "/api/proxy":
             return 200, state.set_proxy(b.get("url", ""))
         if p == "/api/file":
