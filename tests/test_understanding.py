@@ -314,3 +314,21 @@ def test_commander_counts_toward_its_roles(db, cmd, role):
     from commander_builder.engine import TARGETS, commander_targets
     t, notes = commander_targets(TARGETS[4], [db.get(cmd)])
     assert t[role] < TARGETS[4][role] and notes
+
+
+def test_rowan_wants_untaps_life_loss_and_x_spells(db):
+    """Lucas: the threatens in Rowan are there to untap her and use her {T} again (more mana)."""
+    from commander_builder.roles import synergy
+    p = profile(db, "Rowan, Scion of War")
+    assert p["themes"]["untap_cmd"]["payoff"] and p["themes"]["life_loss"]["payoff"]
+    assert p["themes"]["big_mana"]["enabler"]  # "cost {X} less" = big mana
+    for n in ("Hijack", "Act of Treason", "Thousand-Year Elixir", "Illusionist's Bracers", "Zealous Conscripts"):
+        assert "untap_cmd" in synergy(db.get(n), p)[1], n
+    for n in ("Hedron Archive", "The One Ring", "Lotus Petal"):  # another {T} card doesn't untap Rowan
+        assert "untap_cmd" not in synergy(db.get(n), p)[1], n
+    for n in ("Fireball", "Shivan Devastator"):  # X lives in the mana cost
+        assert "big_mana" in synergy(db.get(n), p)[1], n
+    for n in ("Necropotence", "Toxic Deluge", "Flame Rift"):
+        assert "life_loss" in synergy(db.get(n), p)[1], n
+    # a commander without a {T} ability doesn't want threatens for that
+    assert "untap_cmd" not in profile(db, "Atraxa, Praetors' Voice")["themes"]

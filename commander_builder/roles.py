@@ -152,6 +152,16 @@ THEMES = {
     "face_down": (r"face[- ]down|\bmanifest|\bcloak|\bdisguise|\bmorph",
                   r"face-down creatures?|turn (target|it|that creature) face (up|down)|turned face up|number of face-down"),
     "villainous": (r"faces? a villainous choice", r"faces? a villainous choice"),
+    # commanders with a {T} ability (Rowan, Selvala): untapping them = using it again (threatens, Thousand-Year Elixir, Bracers)
+    "untap_cmd": (r"untap (target|that|another target|up to one target) (creature|permanent|artifact or creature|nonland permanent)|"
+                  r"untap that creature|gain control of target [^.]*\. untap (it|that)|untap all creatures you control|untap equipped creature|untap enchanted creature|"
+                  r"copy (target|that) activated ability|activate an ability[^\n]*copy (it|that ability)|"
+                  r"ability of equipped creature is activated[^\n]*copy|\{q\}",
+                  r"^\{t\}(, [^:]*)?: |\n\{t\}(, [^:]*)?: "),
+    # commanders that care about the life you lose (Rowan: "X is the amount of life you lost this turn")
+    "life_loss": (r"you lose (\d+|x|that much|two|three) life|pay (\d+|x|any amount of) life|deals? \d+ damage to (you|each player)|"
+                  r"(\{[wubrg]/p\})|you lose life equal|draws? [^.]*and loses? (\d+|x|two|three) life",
+                  r"life you('ve)? lost this turn|whenever you lose life|for each 1 life you lost"),
     "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
                      r"whenever (you|a player) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     # wheels: make OPPONENTS draw (Xyris, Nekusar, Notion Thief…). Cards that only make you draw don't count.
@@ -165,7 +175,7 @@ THEMES = {
     "big_power": (r"^$",  # enabler = a creature with high power for its cost, checked via power/cmc
                   r"greatest power|highest power|power (\d+|x) or greater|with (the )?greatest power|equal to (its|that creature's|the sacrificed creature's|the exiled creature's) power|"
                   r"total power|ferocious|power is greater than|x is (its|that creature's) power|mana equal to [^.]*power"),
-    "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of",
+    "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of|cost \{x\} less",
                  r"\{x\}|costs? \{x\}|spend only|activate only as a sorcery"),
     "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
              r"spells your opponents cast cost|players can't"),
@@ -257,6 +267,8 @@ def tag_card(card: Card) -> Card:
         else:
             e = bool(en.search(text))
         p = bool(pay.search(text))
+        if t == "big_mana" and "{X}" in card.mana_cost and not card.is_land:
+            p = True  # Fireball, Shivan Devastator: the X lives in the cost, not the text
         if e or p:
             themes[t] = {"enabler": e, "payoff": p}
     # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
@@ -426,7 +438,7 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "face_down", "villainous", "legends", "stax", "goad_politics"]
+                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad_politics"]
 
 
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
@@ -591,7 +603,7 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         s = 0.0
         if ct["enabler"]:
             s += w["payoff"] + 0.4 * w["enabler"]
-        if ct["payoff"]:
+        if ct["payoff"] and t != "untap_cmd":  # another {T} card doesn't help untap Rowan
             s += w["enabler"] + 0.6 * w["payoff"]
         if t == "big_power" and ct["enabler"] and w["payoff"]:
             s += big_for_cost(card)  # a 7-power 3-drop is worth far more here than a 5-power 5-drop
@@ -638,7 +650,7 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",

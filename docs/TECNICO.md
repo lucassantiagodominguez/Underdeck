@@ -96,6 +96,8 @@ Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** 
 
 Tema `big_power`: payoff = el texto usa el poder ("greatest power", "power X or greater", "equal to its power", ferocious…); enabler = criatura con poder ≥ 5, con extra `big_for_cost` = min(3, (poder − cmc)/2 + 1 si poder ≥ 8). Si el comandante es enabler de `big_mana`: +hasta 2.5 a cartas de 6+ que ganan/roban (`big_mana_payoff`) y +7 al tope de cartas de 6+. Haymakers: +1 en B3/B4.
 
+Tema `untap_cmd`: payoff = comandante con habilidad `{T}:`; enabler = untapear criatura/permanente (threatens: "gain control… untap"), copiar habilidades activadas (Bracers), `{Q}`. Para este tema sólo cuentan los enablers: otra carta con `{T}` no untapea al comandante. Tema `life_loss`: enabler = perder/pagar vida, maná phyrexiano, daño a vos o a cada jugador; payoff = "life you lost this turn". `big_mana`: "cost {X} less" es enabler, y cualquier carta con `{X}` en el costo es payoff.
+
 ### 4. Sinergia (`synergy`)
 - Carta enabler + comandante payoff: suma `payoff + 0.4·enabler`. Carta payoff + comandante enabler: `enabler + 0.6·payoff`.
 - Tribal: su tipo o changeling → peso del tipo; menciona el tipo → 1.8; apoyo tribal ("choose a creature type") → 1.5.
