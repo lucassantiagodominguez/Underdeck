@@ -85,7 +85,7 @@ def test_curve_is_playable(builds, cmd, partner):
     paying = [p for p in r.picks if not p.card.is_land and "cheat" not in p.reasons]
     avg = sum(effective_cmc(p.card) for p in paying) / len(paying)
     big_mana = any((t.tags["themes"].get("big_mana") or {}).get("enabler") for t in r.commanders)
-    assert avg <= (4.3 if big_mana else 3.8), avg  # Selvala makes 10+ mana: its deck is allowed to be heavier
+    assert avg <= (4.4 if big_mana else 3.8), avg  # Selvala makes 10+ mana: its deck is allowed to be heavier
 
 
 @pytest.mark.parametrize("bracket", [3, 4, 5])

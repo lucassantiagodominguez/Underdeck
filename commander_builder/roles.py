@@ -252,9 +252,10 @@ def tag_card(card: Card) -> Card:
         keep = {r for r, pats in ROLE_PATTERNS.items() if any(p.search(general) for p in pats)}
         narrow_roles = roles - keep - {"tutor", "wincon"}  # tutors always count for the bracket's tutor limit
         roles -= narrow_roles
-    card.tags = {"roles": roles, "themes": themes, "power": power_score(card, general if needs else text, roles),
+    card.tags = {"roles": roles, "themes": themes,
+                 "power": with_popularity(card, power_score(card, general if needs else text, roles)),
                  "types": creature_types(card), "narrow": {"needs": needs, "roles": narrow_roles,
-                                                           "power": power_score(card, text, roles | narrow_roles)}}
+                                                           "power": with_popularity(card, power_score(card, text, roles | narrow_roles))}}
     return card
 
 
@@ -324,6 +325,27 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     return card.cmc + 2 * card.mana_cost.count("{X}")
 
 
+POPULARITY_WEIGHT = 0.6  # Lucas (3/12/2026): "sí, como un peso moderado"
+
+
+def popular_quality(card: Card) -> float | None:
+    """What all of Commander thinks of the card (EDHREC rank across every deck, NOT this commander's): 0..10."""
+    rank = card.edhrec_rank
+    if not rank or card.is_land:
+        return None
+    import math
+    return max(2.0, min(10.0, 10.0 - 1.25 * math.log10(rank)))  # #1 → 10, #100 → 7.5, #1000 → 6.25, #10000 → 5
+
+
+def with_popularity(card: Card, heuristic: float) -> float:
+    """Moderate weight: lifts cards that everyone plays and the text rules underrate (Lightning Greaves, Chaos Warp);
+    never pushes down an obscure card, so underdogs still win on synergy."""
+    pop = popular_quality(card)
+    if pop is None or pop <= heuristic:
+        return heuristic
+    return round(heuristic + POPULARITY_WEIGHT * (pop - heuristic), 2)
+
+
 def power_score(card: Card, text: str, roles: set) -> float:
     """Card quality heuristic from what the card does and what it costs (0..10). No popularity."""
     if card.is_land:
@@ -353,7 +375,8 @@ def power_score(card: Card, text: str, roles: set) -> float:
             s += 1.5
         elif cmc <= 2 and re.search(r"(^|\n)\{t\}: add one mana of any color|(^|\n)\{t\}: add \{[wubrg]\} or \{[wubrg]\}", text):
             s += 0.5
-    if cmc <= 3 and re.search(r"^counter target spell\.?$|(destroy|exile) target (creature|nonland permanent|permanent|artifact or enchantment)\.", text, re.M) \
+    if cmc <= 3 and re.search(r"^counter target spell\.?$|(destroy|exile) target (creature|nonland permanent|permanent|artifact or enchantment)\.|"
+                              r"owner of target permanent shuffles it into", text, re.M) \
             and not re.search(r"unless its controller pays|target (creature|spell) with (mana value|power)", text):
         s += 1.0  # cheap, unconditional answer (Counterspell, Swords to Plowshares, Beast Within)
     if "wincon" in roles:

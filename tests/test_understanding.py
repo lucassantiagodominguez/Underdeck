@@ -243,3 +243,18 @@ def test_player_can_choose_the_themes(db, engine):
     assert set(p["themes"]) == {"treasure"} and p["typal"] == {"Robot"}
     engine.bracket = 4
     assert "treasure" in engine.score(db.get("Smothering Tithe"), p).reasons
+
+
+# ---- Lucas (3/12): popularidad general como peso moderado en la calidad
+def test_popularity_lifts_underrated_staples_but_never_sinks_underdogs(db):
+    from commander_builder.roles import power_score, tag_card, with_popularity, _text
+    greaves = tag_card(db.get("Lightning Greaves"))
+    assert greaves.tags["power"] > power_score(greaves, _text(greaves), greaves.tags["roles"]) + 1.5
+    for name in ("Soulshriek", "Icatian Javelineers"):  # obscure: exactly what the text rules say
+        c = tag_card(db.get(name))
+        assert with_popularity(c, 6.0) == 6.0
+
+
+def test_sol_ring_always_makes_the_deck(builds):
+    for cmd in ("Atla Palani, Nest Tender", "Selvala, Heart of the Wilds", "Judith, the Scourge Diva"):
+        assert "Sol Ring" in {p.card.name for p in builds(cmd, 4).picks}

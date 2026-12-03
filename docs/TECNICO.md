@@ -4,7 +4,7 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 
 ## Principios (decisiones de Lucas)
 
-- Las cartas se eligen por **lo que hacen** (texto Oracle), **nunca por popularidad**. EDHREC se usa solo para marcar ⭐ underdogs (`edhrec_rank` > 3000) y como **freno** al sugerir sacar una carta (ver Modo B): nunca para elegir qué entra.
+- Las cartas se eligen por **lo que hacen** (texto Oracle) y su **sinergia** con el comandante. La popularidad general de EDHREC (rank global, nunca la del comandante) se usa para: marcar ⭐ underdogs (`edhrec_rank` > 3000), **frenar** sugerencias de sacar staples (Modo B) y, desde el 3/12/2026 (decisión de Lucas: «sí, como un peso moderado»), **subir** la calidad de cartas que las reglas de texto subvaloran (`with_popularity`). Nunca baja a una carta poco jugada.
 - **Reglas generales, no casos uno por uno** (pedido de Lucas, 3/12/2026): cada error que aparece se convierte en una regla que cubre la familia entera y en una prueba general sobre todos los mazos de referencia.
 - **Costo cero**: nada de APIs pagas ni IA. Hosting en GitHub Pages (repo público), datos públicos (Scryfall, Commander Spellbook, EDHTop16).
 - El usuario elige el comandante. La app tiene que **entender al comandante** (temas, tribal, si pone criaturas gratis, etc.) de forma genérica, no comandante por comandante.
@@ -100,7 +100,10 @@ Tema `big_power`: payoff = el texto usa el poder ("greatest power", "power X or 
 - Carta enabler + comandante payoff: suma `payoff + 0.4·enabler`. Carta payoff + comandante enabler: `enabler + 0.6·payoff`.
 - Tribal: su tipo o changeling → peso del tipo; menciona el tipo → 1.8; apoyo tribal ("choose a creature type") → 1.5.
 
-### 5. Poder (`power_score`, 0–10)
+### 5. Poder (`power_score`, 0–10, + `with_popularity`)
+**Peso de popularidad** (`with_popularity`): `popular_quality = 10 − 1.25·log10(rank)` (#1 → 10, #100 → 7.5, #1000 → 6.25, #10000 → 5). Si es mayor que la calidad por reglas, la calidad sube el 60 % de la diferencia (`POPULARITY_WEIGHT`); si es menor, no cambia. Así Lightning Greaves pasa de 4.95 a ~7.7 y Soulshriek queda igual.
+
+
 Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que escalan, "each opponent", robo múltiple, modos, multi‑rol, wincon, Game Changer suman; hosers de color y defensores restan. `effective_cmc` trata X como 2, alternativos gratis como 1 y convoke/delve/affinity como más baratos.
 
 ### 6. Puntaje final (`Engine.score`)
@@ -116,6 +119,7 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 2. **Combos** (ver abajo): mete 1/2/3 líneas según bracket (B3/B4/B5).
 3. **Cupos por rol** (`TARGETS[bracket]`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra, tutores.
 4. **Relleno por puntaje**, con rendimientos decrecientes si un rol ya se pasó (+2 sobre el objetivo) y tope de cartas de 6+ (`MAX_TOP`). Las criaturas que el comandante pone gratis no cuentan para ese tope (tienen el suyo: 6 en B5, 18 en el resto) y una bomba mejor reemplaza a la peor.
+4b. **Reparación de roles**: si al final un rol quedó por debajo del 75 % del objetivo (por ejemplo, al cambiar bombas), entra lo mejor de ese rol en lugar del relleno más flojo. En el cupo de ramp, las rocas que tapean por 2 (Sol Ring, Thran Dynamo) llevan +2.
 5. **Tierras**: base por bracket (37/36/30) menos 1 si la curva < 3, < 2.5, y si hay 12+ / 15+ ramp (mínimo 32, 27 en cEDH). Las bombas "gratis" no cuentan en la curva.
 6. **Base de maná** (`_manabase`): duales y fetches valen más en 2+ colores; las que entran tapeadas restan (más en B4/5); tierras con utilidad o sinergia suman. Completa con básicas según los símbolos de maná.
 7. **Mejoras**: cartas que no tenés que superan por +1 a las 15 más flojas.

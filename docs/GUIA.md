@@ -1,6 +1,6 @@
 # Underdeck: guía de uso
 
-Underdeck arma y analiza mazos de Commander usando **tu colección**. Elige las cartas por lo que hacen (texto Oracle, rol en el mazo, sinergia con el comandante y eficiencia), no por cuánta gente las juega. Por eso aparecen *underdogs* (⭐): cartas poco populares que en ese mazo rinden.
+Underdeck arma y analiza mazos de Commander usando **tu colección**. Elige las cartas por lo que hacen (texto Oracle, rol en el mazo, sinergia con el comandante y eficiencia). La popularidad general solo pesa un poco, para no dejar afuera staples que las reglas no entienden bien (Lightning Greaves, Chaos Warp); nunca baja a una carta poco jugada. Por eso aparecen *underdogs* (⭐): cartas poco populares que en ese mazo rinden.
 
 No usa IA paga ni servicios con costo. Todo el "razonamiento" son reglas escritas en el código.
 

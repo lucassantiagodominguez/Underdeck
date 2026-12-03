@@ -394,6 +394,8 @@ class Engine:
                 bonus = 0.0
                 if role == "ramp":
                     bonus = max(0, 3 - effective_cmc(p.card)) * 0.8
+                    if re.search(r"(^|\n)\{t\}: add (\{c\}\{c\}|\{[wubrgc]\}\{[wubrgc]\}|two mana|three mana)", p.card.text):
+                        bonus += 2.0  # Sol Ring, Thran Dynamo: two mana every turn, whatever the plan
                 elif role in ("interaction", "protection"):
                     bonus = (0.8 if "Instant" in p.card.type_line else 0) + max(0, 3 - effective_cmc(p.card)) * 0.4
                 return p.score + bonus
@@ -458,6 +460,29 @@ class Engine:
                 break
             if can_add(p):
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
+
+        # 4b) role repair: swapping bombs or trimming can leave a role short (Atla cEDH ended with 4/8 draw)
+        for role in ROLE_ORDER:
+            short = int(targets[role] * 0.75 + 0.999) - count(role)
+            if short <= 0:
+                continue
+            pool_r = [p for p in spells if p.card.name not in chosen and role in roles_of(p.card)
+                      and not (effective_cmc(p.card) >= 6 and not cheat_fits(p.card, profile.get("cheat")) and top_count() >= max_top)]
+            for p in pool_r:
+                if short <= 0 or (role in ("protection", "tutor", "wincon") and p.score < 6.5 and bracket < 5):
+                    break
+                out = [q for q in chosen.values() if q.forced_by in ("sinergia", "calidad")
+                       and not roles_of(q.card) & {r for r in ROLE_ORDER if count(r) <= targets[r]}]
+                worst = min(out, key=lambda q: q.score, default=None)
+                if worst is None or not can_add(p):
+                    break
+                del chosen[worst.card.name]
+                state["gc"] -= worst.card.game_changer
+                state["et"] -= br.is_extra_turn(worst.card)
+                state["tutor"] -= "tutor" in worst.card.tags["roles"]
+                state["mld"] -= br.is_mld(worst.card)
+                add(p, ROLE_LABEL[role])
+                short -= 1
 
         # 5) mana base
         land_picks, basics = self._manabase(lands, identity, n_lands, list(chosen.values()), can_add,
