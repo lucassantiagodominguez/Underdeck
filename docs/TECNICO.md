@@ -85,6 +85,8 @@ Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** 
 - **Tribal**: peso 2.0 para tipos que el texto "cuida" (propios mencionados, "X you control", "other X", listas de tipos, "sacrifice a X", etc.), 1.0 para tipos que solo crea como tokens. Maneja plurales irregulares.
 - **cheat** (`cheat_profile`): si el comandante pone criaturas en juego sin castearlas (biblioteca, mano o cementerio), con tipos, poder mínimo y si les fija P/T (Admiral Brass).
 
+Tema `big_power`: payoff = el texto usa el poder ("greatest power", "power X or greater", "equal to its power", ferocious…); enabler = criatura con poder ≥ 5, con extra `big_for_cost` = min(3, (poder − cmc)/2 + 1 si poder ≥ 8). Si el comandante es enabler de `big_mana`: +hasta 2.5 a cartas de 6+ que ganan/roban (`big_mana_payoff`) y +7 al tope de cartas de 6+. Haymakers: +1 en B3/B4.
+
 ### 4. Sinergia (`synergy`)
 - Carta enabler + comandante payoff: suma `payoff + 0.4·enabler`. Carta payoff + comandante enabler: `enabler + 0.6·payoff`.
 - Tribal: su tipo o changeling → peso del tipo; menciona el tipo → 1.8; apoyo tribal ("choose a creature type") → 1.5.

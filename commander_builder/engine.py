@@ -154,6 +154,8 @@ class Engine:
         bonus = 0.0
         if is_haymaker(card):
             reasons = reasons + ["haymaker"]
+            if self.bracket < 5:
+                bonus += 1.0  # it wins or breaks the game: worth a slot even if it's expensive
         if cheat_fits(card, cheat):
             b = bomb_score(card) + (1.0 if is_haymaker(card) else 0.0)
             if cheat.get("fixed_pt"):  # it comes back as a fixed-size body: only its abilities matter
@@ -176,6 +178,10 @@ class Engine:
             elif cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3:
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
                 reasons = reasons + ["cheat_dud"]
+        big = profile["themes"].get("big_mana") or {}
+        if big.get("enabler") and card.cmc >= 6 and (is_haymaker(card) or roles & {"wincon", "draw"}):
+            bonus += min(2.5, (card.cmc - 5) * 0.5)  # the commander makes lots of mana (Selvala): big spells are castable
+            reasons = reasons + ["big_mana_payoff"]
         if "{S}" in card.mana_cost:  # snow mana: uncastable without snow lands, which the builder doesn't plan for
             bonus -= 4.0
             reasons = reasons + ["needs_snow"]
@@ -327,7 +333,7 @@ class Engine:
                     need -= 1
 
         # 4) fill remaining slots by score, watching the top of the curve
-        max_top = MAX_TOP[bracket]
+        max_top = MAX_TOP[bracket] + (7 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0)  # Selvala-style mana pays for big spells
         slots = 100 - len(cmds) - n_lands
         def filler_value(p: Pick) -> float:
             # roles already above target are worth less (avoid 20 ramp pieces)
@@ -338,7 +344,7 @@ class Engine:
             remaining.sort(key=filler_value, reverse=True)
             p = remaining.pop(0)
             free = cheat_fits(p.card, profile.get("cheat"))  # the commander puts it into play: cost doesn't clog the curve
-            if p.card.cmc >= 6 and not free and sum(q.card.cmc >= 6 and not cheat_fits(q.card, profile.get("cheat"))
+            if effective_cmc(p.card) >= 6 and not free and sum(effective_cmc(q.card) >= 6 and not cheat_fits(q.card, profile.get("cheat"))
                                                    for q in chosen.values()) >= max_top:
                 continue
             if free and p.card.cmc >= 6:

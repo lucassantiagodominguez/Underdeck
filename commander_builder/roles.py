@@ -130,6 +130,9 @@ THEMES = {
                      r"whenever (you|a player|an opponent) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     "discard": (r"discards?|madness|wheel|each player discards",
                 r"whenever (a player|an opponent|you) discards?|madness|for each card discarded"),
+    "big_power": (r"^$",  # enabler = a creature with high power for its cost, checked via power/cmc
+                  r"greatest power|highest power|power (\d+|x) or greater|with (the )?greatest power|equal to (its|that creature's|the sacrificed creature's|the exiled creature's) power|"
+                  r"total power|ferocious|power is greater than|x is (its|that creature's) power|mana equal to [^.]*power"),
     "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of",
                  r"\{x\}|costs? \{x\}|spend only|activate only as a sorcery"),
     "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
@@ -172,6 +175,17 @@ def _really_ramps(text: str) -> bool:
     return any(p.search(rest) for p in ROLE_PATTERNS["ramp"])
 
 
+def big_for_cost(card: Card) -> float:
+    """How much power a creature brings for its cost (Selvala, Kogla, fling, Garruk's Uprising…). 0 = nothing special."""
+    try:
+        pw = int(card.power)
+    except (TypeError, ValueError):
+        return 0.0
+    if pw < 5 or re.search(r"gets? -x/-x", card.oracle_text, re.I):
+        return 0.0  # Death's Shadow shrinks with your life; that power isn't real
+    return max(0.0, min(3.0, (pw - card.cmc) / 2 + (1.0 if pw >= 8 else 0.0)))
+
+
 def tag_card(card: Card) -> Card:
     if card.tags:
         return card
@@ -202,6 +216,8 @@ def tag_card(card: Card) -> Card:
             e = "Legendary" in card.type_line.split("//")[0]
         elif t == "creature_spells":
             e = card.is_creature and card.cmc <= 4
+        elif t == "big_power":
+            e = card.is_creature and big_for_cost(card) > 0
         else:
             e = bool(en.search(text))
         p = bool(pay.search(text))
@@ -267,7 +283,7 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
-    for t in ("spellslinger", "creature_spells", "legends"):
+    for t in ("spellslinger", "creature_spells", "legends", "big_power"):
         if t in prof and not prof[t]["payoff"]:
             prof.pop(t)
     # typal: commander that cares about its own creature types
@@ -362,6 +378,8 @@ def cheat_fits(card: Card, cheat: dict | None) -> bool:
 HAYMAKER_RE = re.compile(r"you win the game|take an extra turn|extra turn after this one|each opponent loses (half|\d{2}|x)|"
                          r"(destroy|exile) all (nonland )?(permanents|creatures|artifacts)|gain control of all|"
                          r"annihilator|"
+                         r"creatures you control (gain [^.]*? and )?get \+x/\+x[^.]*where x is the number of|"  # Craterhoof, Overwhelming Stampede
+                         r"creatures you control get \+(\d+)/\+\d+ and gain (trample|double strike)|"
                          r"each opponent sacrifices (two|three|half|\w+ permanents)|double (the damage|your life)")
 
 
@@ -408,6 +426,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             s += w["payoff"] + 0.4 * w["enabler"]
         if ct["payoff"]:
             s += w["enabler"] + 0.6 * w["payoff"]
+        if t == "big_power" and ct["enabler"] and w["payoff"]:
+            s += big_for_cost(card)  # a 7-power 3-drop is worth far more here than a 5-power 5-drop
         if s:
             score += s
             reasons.append(t)
@@ -435,7 +455,7 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande",
+    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",

@@ -122,4 +122,5 @@ Si algún día esos servicios fallan o andan lentos, podés armar tu propio puen
 - **Comandantes que ponen criaturas en juego sin pagarlas** (Atla Palani, etc.): no castiga el costo de esas criaturas, premia las bombas y los haymakers, y castiga las criaturas chicas que son un mal golpe.
 - **Comandantes que reviven un tipo con P/T fijo** (Admiral Brass): valora las criaturas de ese tipo por sus efectos, no por su tamaño.
 - **Haymakers**: cartas que ganan o rompen la partida al resolverse (Craterhoof, Expropriate…). Valen su costo incluso en cEDH, hasta un punto.
+- **Comandantes que usan el poder de las criaturas** (Selvala, Heart of the Wilds; también "greatest power", ferocious, "equal to its power"…): premia a las criaturas con mucho poder para lo que cuestan (por ejemplo, un 8/8 de 3 manás vale mucho más que un 5/5 de 5), aunque solas sean malas cartas. Si además el comandante genera mucho maná, valora los hechizos caros que ganan partidas y deja entrar más cartas de 6+ manás.
 - **Reductores de costo** (convoke, delve, affinity, "cuesta {1} menos por cada…"): los cuenta como más baratos.
