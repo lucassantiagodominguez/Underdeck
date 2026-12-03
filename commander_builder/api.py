@@ -126,9 +126,19 @@ class AppState:
         job = {"status": "running", "progress": "", "result": None, "error": None}
         self.jobs[jid] = job
 
+        def report(m):
+            job["progress"] = m
+            if WEB:  # the page can't ask while the engine is busy: push the progress to it
+                try:
+                    from js import Object, postMessage
+                    from pyodide.ffi import to_js
+                    postMessage(to_js({"type": "progress", "msg": str(m)}, dict_converter=Object.fromEntries))
+                except Exception:
+                    pass
+
         def run():
             try:
-                job["result"] = fn(lambda m: job.__setitem__("progress", m))
+                job["result"] = fn(report)
                 job["status"] = "done"
             except Exception as e:
                 job["error"] = str(e)

@@ -9,7 +9,11 @@ window.UNDERDECK_WEB = true;
   const bootMsg = document.getElementById("bootMsg");
   worker.onmessage = (ev) => {
     const m = ev.data;
-    if (m.type === "progress") { if (bootMsg) bootMsg.textContent = m.msg; return; }
+    if (m.type === "progress") {
+      if (bootMsg && !(boot && boot.hidden)) bootMsg.textContent = m.msg;
+      else document.dispatchEvent(new CustomEvent("underdeck-progress", { detail: m.msg }));
+      return;
+    }
     if (m.type === "ready") { if (boot) boot.hidden = true; document.dispatchEvent(new Event("underdeck-ready")); return; }
     if (m.type === "fatal") { if (bootMsg) bootMsg.textContent = "No pude iniciar Underdeck: " + m.error; return; }
     const w = waiting.get(m.id);

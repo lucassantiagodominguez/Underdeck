@@ -67,6 +67,7 @@ async function refreshState() {
 }
 async function colJob(promise) {
   const box = $("#colProgress"); box.classList.remove("hidden");
+  $("span", box).textContent = "Conectando…";
   try {
     const { job } = await promise;
     await waitJob(job, (p) => {
@@ -78,6 +79,14 @@ async function colJob(promise) {
   box.classList.add("hidden"); $(".bar", box).style.width = 0;
   refreshState();
 }
+// web version: the engine pushes its progress while it works (it can't be asked while busy)
+document.addEventListener("underdeck-progress", (e) => {
+  const p = e.detail, box = $("#colProgress");
+  if (!box.classList.contains("hidden")) {
+    $("span", box).textContent = p;
+    const m = p.match(/(\d+) de (\d+)/); if (m) $(".bar", box).style.width = `${(100 * m[1]) / m[2]}%`;
+  } else if (!$("#status").classList.contains("hidden")) status(p);
+});
 $("#deckboxBtn").onclick = () => {
   const url = $("#deckboxUrl").value.trim();
   if (!url) return toast("Pegá el link de tu colección de Deckbox o Archidekt", true);
@@ -447,7 +456,7 @@ $("#recBtn").onclick = async () => {
 
 /* ===================== Archidekt decks ===================== */
 async function loadFolder(url) {
-  const box = $("#deckPicker"); box.innerHTML = '<span class="muted small">Cargando mazos…</span>';
+  const box = $("#deckPicker"); box.innerHTML = '<span class="muted small">Cargando mazos… (en la web puede tardar unos segundos)</span>';
   try {
     const decks = await api("/api/archidekt/decks", { url });
     box.innerHTML = decks.map((d) => `<div class="deck-pick" data-deck="${d.id}">${d.image ? `<img src="${d.image}" onerror="this.remove()">` : ""}

@@ -53,11 +53,12 @@ def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
     if not relays:
         raise RuntimeError("esto necesita el puente de Cloudflare")
     errors = []
-    for relay in relays:
+    for relay in relays * 2:  # public relays are flaky: give each one a second chance
         try:
             xhr = XMLHttpRequest.new()
             xhr.open("POST" if data else "GET", relay.format(quote(url, safe="")), False)
             xhr.overrideMimeType("text/plain; charset=utf-8")
+            xhr.timeout = 30000  # a stuck relay must fail, not hang the app forever
             for k, v in (headers or {}).items():
                 if k.lower() in ("content-type",) and data:
                     xhr.setRequestHeader(k, v)
@@ -69,7 +70,7 @@ def _web_get(url: str, data: bytes | None, headers: dict | None) -> bytes:
                 _relay_ok[:] = [relay]
             return text.encode("utf-8")
         except Exception as e:  # relay down or rate-limited: try the next one
-            errors.append(f"{relay.split('/')[2]}: {e}")
+            errors.append(f"{relay.split('/')[2]}: {str(e)[:80]}")
     raise RuntimeError("no pude leer " + url + " (" + "; ".join(errors) + ")")
 
 

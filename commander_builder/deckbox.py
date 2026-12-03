@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .carddb import CACHE_DIR, http_get
+from .carddb import CACHE_DIR, WEB, http_get
 
 SET_RE = re.compile(r"deckbox\.org/sets/(\d+)")
 ROW_RE = re.compile(r'<tr class="[^"]*" id="(\d+)">(.*?)</tr>', re.S)
@@ -54,7 +54,7 @@ def fetch(url_or_id: str, progress=None, delay: float = 0.6) -> Counter:
                 out[html.unescape(n.group(1)).strip()] += int(c.group(1))
         if progress:
             progress(p, pages)
-        if p < pages:
+        if p < pages and not WEB:  # on the web each page already goes through a slower relay
             time.sleep(delay)  # be gentle with Deckbox
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     with open(cache_path(sid), "w", newline="", encoding="utf-8") as f:
