@@ -10,7 +10,7 @@ from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos, is_loaded as combos_offline
 from .motives import interpret
-from .roles import bomb_score, cheat_fits, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -91,6 +91,42 @@ def distinct_lines(ranked: list[Combo], taken: list[Combo], n: int) -> list[Comb
     return out
 
 
+PICK_ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "protection", "recursion", "stax", "wincon"}
+DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
+PROVEN_RANK = 1500  # EDHREC rank: used ONLY as a brake on cutting, never to choose what goes in
+
+
+def pick_roles(p: "Pick") -> set[str]:
+    """Roles as this commander sees them (includes type-specific text that works here)."""
+    r = set(p.reasons) & PICK_ROLES
+    if br.is_mld(p.card):
+        r = r - {"stax"} | {"mld"}  # breaking lands is its own job, not a hatebear's
+    return r
+
+
+STAPLE_RANK = 300
+MAX_MLD = 2
+
+
+def same_job(a: "Pick", b: "Pick") -> bool:
+    """Both feed the commander's plan the same way: same theme AND same side (Bomat Courier attacks for Winota,
+    Riders of the Mark is what Winota finds: both 'attack', different jobs)."""
+    ta, tb = a.card.tags["themes"], b.card.tags["themes"]
+    for t in set(a.reasons) & set(b.reasons) & set(ta) & set(tb):
+        if ta[t]["enabler"] == tb[t]["enabler"] and ta[t]["payoff"] == tb[t]["payoff"]:
+            return True
+    typal = {r for r in a.reasons if r.startswith("typal")} & set(b.reasons)
+    return bool(typal) and not a.card.tags["roles"] - {"land"} and not b.card.tags["roles"] - {"land"}
+
+
+def proven(card: Card) -> bool:
+    return card.game_changer or (card.edhrec_rank or 99999) <= PROVEN_RANK
+
+
+def staple(card: Card) -> bool:
+    return card.game_changer or (card.edhrec_rank or 99999) <= STAPLE_RANK
+
+
 def roles_of(card: Card) -> set[str]:
     r = set(tag_card(card).tags["roles"])
     if r & {"removal", "counter"}:
@@ -150,6 +186,13 @@ class Engine:
         tag_card(card)
         syn, reasons = synergy(card, profile)
         roles = roles_of(card) - {"land"}
+        nar = card.tags["narrow"]
+        fits = narrow_ok(card, profile)
+        if nar["needs"] and fits:  # its type/mechanic text works here (Goblin Recruiter in Krenko)
+            roles |= nar["roles"] | ({"interaction"} if nar["roles"] & {"removal", "counter"} else set())
+        elif nar["needs"]:
+            reasons = reasons + ["narrow"]  # "Dinosaur spells cost {1} less" in a Human deck: that text does nothing
+        base_power = nar["power"] if nar["needs"] and fits else card.tags["power"]
         cheat = profile.get("cheat")
         bonus = 0.0
         if is_haymaker(card):
@@ -175,7 +218,9 @@ class Engine:
                 reasons = reasons + ["recur_target"]
             elif b >= 1.2 and (card.cmc >= 5 or is_haymaker(card)):
                 reasons = reasons + ["cheat"]
-            elif cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3:
+            elif (cheat["kind"] == "library" and not roles - {"wincon"} and card.cmc <= 3
+                  and not re.search(r"can't|opponents?|whenever|at the beginning|you control (get|have)|spells? cost",
+                                    narrow_parts(card.text)[1] if not fits else card.text)):
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
                 reasons = reasons + ["cheat_dud"]
         big = profile["themes"].get("big_mana") or {}
@@ -186,10 +231,10 @@ class Engine:
             bonus -= 4.0
             reasons = reasons + ["needs_snow"]
         if self.bracket >= 5:
-            total = cedh_power(card) + 0.6 * syn + (0.4 if roles else 0.0) + bonus
+            total = cedh_power(card) + (base_power - card.tags["power"]) + 0.6 * syn + (0.4 if roles else 0.0) + bonus
         else:
             total = bonus
-            total += card.tags["power"] + 1.3 * syn + (0.6 if roles else 0.0)
+            total += base_power + 1.3 * syn + (0.6 if roles else 0.0)
             if self.bracket >= 4 and "stax" in roles:
                 total += 1.2
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
@@ -248,7 +293,7 @@ class Engine:
         self.log(f"{len(pool)} cartas de tu colección entran en la identidad {''.join(sorted(identity)) or 'C'}.")
 
         chosen: dict[str, Pick] = {}
-        state = {"gc": 0, "et": 0, "tutor": 0}
+        state = {"gc": 0, "et": 0, "tutor": 0, "mld": 0}
 
         def can_add(p: Pick) -> bool:
             c = p.card
@@ -256,6 +301,8 @@ class Engine:
                 return False
             if c.game_changer and state["gc"] >= rules["max_game_changers"]:
                 return False
+            if br.is_mld(c) and state["mld"] >= MAX_MLD:
+                return False  # one or two Armageddons win; ten of them is a deck that never plays its own lands
             if br.is_extra_turn(c) and state["et"] >= rules["max_extra_turn_cards"]:
                 return False
             if "tutor" in c.tags["roles"] and state["tutor"] >= rules["max_tutors"]:
@@ -268,6 +315,7 @@ class Engine:
             state["gc"] += p.card.game_changer
             state["et"] += br.is_extra_turn(p.card)
             state["tutor"] += "tutor" in p.card.tags["roles"]
+            state["mld"] += br.is_mld(p.card)
 
         # 1) combos: search the WHOLE collection (a combo piece can be a bad card on its own, like Chain of Smog),
         #    then rank them by how cheap, compact and reliable they are, not by how good each piece is alone
@@ -366,6 +414,7 @@ class Engine:
                     state["gc"] -= worst.card.game_changer
                     state["et"] -= br.is_extra_turn(worst.card)
                     state["tutor"] -= "tutor" in worst.card.tags["roles"]
+                    state["mld"] -= br.is_mld(worst.card)
             if can_add(p):
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
         # recompute land count with the final curve and trim/extend
@@ -383,6 +432,7 @@ class Engine:
             state["gc"] -= weakest.card.game_changer
             state["et"] -= br.is_extra_turn(weakest.card)
             state["tutor"] -= "tutor" in weakest.card.tags["roles"]
+            state["mld"] -= br.is_mld(weakest.card)
         for p in spells:  # top up if we freed space
             if len(chosen) >= slots:
                 break
@@ -681,13 +731,30 @@ class Engine:
             used = set()
             used = {r.card.name for _, _, r in cuts if r}
             for weak, why in weak_list:
-                wr = roles_of(weak.card) - {"wincon", "land"}
+                wr = pick_roles(weak) - {"wincon"}
+                if not wr and (weak.synergy <= 0 or proven(weak.card)):
+                    continue  # we don't understand what it does (or a lot of people play it for a reason): ask, don't cut
+                if "haymaker" in weak.reasons and weak.synergy > 0:
+                    continue  # a finisher that fits the plan (Armageddon in Winota) is the deck's reason to exist
+                # a widely played card, or one that already does a job for the plan, needs a much better reason to go:
+                # the score is a heuristic, a 2-point edge between two on-plan cards is noise
+                margin = 3.0 if proven(weak.card) or (wr and weak.synergy > 0) else 1.5
                 for cand in cands:
-                    if cand.card.name in used or cand.score < weak.score + 1.5:
+                    if cand.card.name in used or cand.score < weak.score + margin:
                         continue
+                    if set(cand.reasons) & DUD_REASONS:
+                        continue  # never offer a card whose own text does nothing here
+                    if proven(weak.card) and cand.card.tags["power"] < weak.card.tags["power"]:
+                        continue  # don't trade a proven card for a weaker one that only wins on "it's a Human"
+                    if staple(weak.card) and not staple(cand.card):
+                        continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
+                    if "haymaker" in weak.reasons and "haymaker" not in cand.reasons:
+                        continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
+                    if not wr and not same_job(weak, cand):
+                        continue  # no role we know of: only something doing the same thing for the plan (Scroll Rack → topdeck)
                     if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
                         continue
-                    cr = roles_of(cand.card)
+                    cr = pick_roles(cand)
                     if wr and not (wr & cr):
                         continue
                     if not wr and not (set(cand.reasons) & set(weak.reasons)) and cand.synergy <= 0:
@@ -744,7 +811,8 @@ class Engine:
         roles = roles_of(c) - {"land", "removal", "counter"}
         out = []
         if not roles - {"wincon"}:
-            out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…).")
+            out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…). "
+                       "Si la jugás por algo, explicámelo con «Explicar por qué la juego».")
         if p.synergy <= 0 and (profile["themes"] or profile["typal"]) and (b < 5 or not roles - {"wincon"}):
             out.append("No encaja con el plan que detecté para el comandante (" + ", ".join([label(t) for t in profile["themes"]] + ["tribal " + "/".join(sorted(profile["typal"]))] * bool(profile["typal"])) + ").")
         cmc = effective_cmc(c, c.tags["roles"])

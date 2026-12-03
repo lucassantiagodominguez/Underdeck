@@ -37,7 +37,7 @@ ROLE_PATTERNS = {
     ],
     "removal": [
         R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
-        R(r"deals? (\d+|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
+        R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
         R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
         R(r"fights? (target|another target|up to one target)"),
@@ -57,6 +57,8 @@ ROLE_PATTERNS = {
     ],
     "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?")],
     "stax": [
+        R(r"spells? with [^.]*(mana value|the chosen)[^.]*can't be cast|can't be cast|spells with the chosen name"),
+        R(r"(each|your) opponents? can't|players can't"),
         R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
         R(r"(creatures|permanents|artifacts) (your opponents control )?(lose all abilities|have no abilities)"),
         R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|spells cost \{[12]\} more"),
@@ -125,7 +127,12 @@ THEMES = {
     "voltron": (r"equip|\baura\b|equipped creature|enchanted creature|double strike",
                 r"equipped creature gets|enchanted creature gets|commander damage|for each (aura|equipment) attached|whenever (an aura|an equipment) (you control )?(enters|becomes attached)|attach"),
     "attack": (r"haste|myriad|melee|battle cry|additional combat",
-               r"whenever (one or more creatures|a creature|~|this creature|you) (you control )?attacks?|whenever you attack|whenever [^.]* deals combat damage to (a|an opponent|a player)"),
+               r"whenever (one or more (non-?\w+ )?creatures|an? (non-?\w+ )?creature|~|this creature|you) (you control )?attacks?|whenever you attack|whenever [^.]* deals combat damage to (a|an opponent|a player)"),
+    "topdeck": (r"on top of (your|their owner's) library in any order|put [^.]*from your hand on top of your library|"
+                r"look at the top card of your library any time|scry \d|rearrange|top of your library in any order|put them back in any order|"
+                r"reveal the top card of your library\. if it's|shuffle your library, then put (that card|it) on top",
+                r"(look at|reveal) the top (\w+ )?cards? of your library\.?[^.]*(onto the battlefield|you may (cast|play|put))|"
+                r"whenever [^.]*attacks, look at the top"),
     "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
                      r"whenever (you|a player|an opponent) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     "discard": (r"discards?|madness|wheel|each player discards",
@@ -208,6 +215,8 @@ def tag_card(card: Card) -> Card:
             roles.discard("ramp")  # "{1}, {T}: Add one mana of any color" only filters mana (Arcum's Astrolabe)
         if card.power and card.power.isdigit() and int(card.power) >= 6 and card.is_creature:
             roles.add("wincon")
+        if is_mld(card):
+            roles.add("stax")  # Armageddon: nobody can cast anything for turns
     themes = {}
     for t, (en, pay) in THEMES_RE.items():
         if t == "spellslinger":
@@ -223,8 +232,70 @@ def tag_card(card: Card) -> Card:
         p = bool(pay.search(text))
         if e or p:
             themes[t] = {"enabler": e, "payoff": p}
-    card.tags = {"roles": roles, "themes": themes, "power": power_score(card, text, roles), "types": creature_types(card)}
+    # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
+    # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
+    needs, general = narrow_parts(text)
+    narrow_roles = set()
+    if needs and not card.is_land:
+        keep = {r for r, pats in ROLE_PATTERNS.items() if any(p.search(general) for p in pats)}
+        narrow_roles = roles - keep - {"tutor", "wincon"}  # tutors always count for the bracket's tutor limit
+        roles -= narrow_roles
+    card.tags = {"roles": roles, "themes": themes, "power": power_score(card, general if needs else text, roles),
+                 "types": creature_types(card), "narrow": {"needs": needs, "roles": narrow_roles,
+                                                           "power": power_score(card, text, roles | narrow_roles)}}
     return card
+
+
+# a card that triggers on these only works if something else flips coins / rolls dice (the commander, usually)
+NICHE_RE = {"coin": r"whenever you (win|lose) a coin flip|whenever you flip|if you win the flip", "dice": r"whenever you roll|if you would roll"}
+NICHE_SOURCE_RE = {"coin": r"flip (a|two|\w+) coins?|coin flip", "dice": r"roll (a|one or more|two|\w+) (d\d+|dice|die)|\bd20\b"}
+
+
+def _type_ref_re(t: str) -> str:
+    """How a card's text 'cares about' a creature type (t is a plural-aware regex from _plural_re)."""
+    return (rf"\b{t} you control|other {t}|\b{t} (creature )?(spells?|cards?)|non-?{t}\b|number of {t}|"
+            rf"each {t}\b|target {t}\b|an? {t} you control|whenever (an?|one or more) (other )?{t}|"
+            rf"\b{t} (get|gets|have|has|gain|deal|attack)|"
+            rf"\b{t}(,|,? or|,? and) [a-z, /]*?(creature )?(cards?|spells?|you control|creatures)\b|"
+            rf"sacrifice an? {t}\b|\b{t} offering|amass {t}|(was|is) an? {t}\b|number of [a-z, /]*\b{t}")
+
+
+LAND_TYPES = {"Forest", "Island", "Mountain", "Plains", "Swamp", "Desert", "Gate", "Cave", "Town", "Sphere", "Lair", "Locus"}
+
+
+def referenced_types(text: str) -> set[str]:
+    """Creature types a line only works with ("Dinosaur spells cost…", "for each Elf", "whenever a Dragon enters").
+    "non-Human" is the opposite (works with almost everything), so it doesn't count."""
+    from .carddb import CREATURE_TYPES
+    out = set()
+    for word in set(re.findall(r"[a-z]+", text)):
+        ty = _singular(word).capitalize()
+        if ty not in CREATURE_TYPES or ty in LAND_TYPES or len(ty) < 3:
+            continue
+        t = _plural_re(ty.lower())
+        if re.search(rf"(?<!non-)(?<!non)\b{t} (creature )?(spells?|cards?)\b|(?<!non-)\b{t} (creatures )?you control|"
+                     rf"(?<!non-)other {t}\b|whenever (an?|one or more) (other )?{t}\b|sacrifice an? {t}\b|"
+                     rf"(?<!non-)\b{t} (get|gets|have|has|gain)\b|for each {t}\b|number of {t}\b", text):
+            out.add(ty)
+    return out
+
+
+def narrow_parts(text: str) -> tuple[set[str], str]:
+    """(conditions, text without the narrow sentences). Conditions are creature types or niche mechanics (coin, dice)."""
+    needs, keep = set(), []
+    for line in re.split(r"\n|(?<=\.) ", text):
+        cond = referenced_types(line) | {k for k, pat in NICHE_RE.items() if re.search(pat, line)}
+        if cond and not re.search(r"choose a creature type|creature type of your choice|chosen type", line):
+            needs |= cond
+        else:
+            keep.append(line)
+    return needs, "\n".join(keep)
+
+
+def narrow_ok(card: Card, profile: dict) -> bool:
+    """Does the commander care about what this card's narrow text needs (its creature type, coin flips, dice)?"""
+    needs = card.tags["narrow"]["needs"]
+    return not needs or bool(needs & (set(profile.get("typal", ())) | set(profile.get("refs", ()))))
 
 
 def effective_cmc(card: Card, roles: set | None = None) -> float:
@@ -302,16 +373,17 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             if ty not in CREATURE_TYPES or len(ty) < 3:
                 continue
             t = _plural_re(ty.lower())
-            if re.search(rf"\b{t} you control|other {t}|\b{t} (creature )?(spells?|cards?)|non-?{t}\b|number of {t}|"
-                         rf"each {t}\b|target {t}\b|an? {t} you control|whenever (an?|one or more) (other )?{t}|"
-                         rf"\b{t} (get|gets|have|has|gain|deal|attack)|"
-                         rf"\b{t}(,|,? or|,? and) [a-z, /]*?(creature )?(cards?|spells?|you control|creatures)\b|"
-                         rf"sacrifice an? {t}\b|\b{t} offering|amass {t}|(was|is) an? {t}\b|number of [a-z, /]*\b{t}", tx):
+            if re.search(_type_ref_re(t), tx):
                 weight[ty] = max(weight.get(ty, 0), 2.0)
             elif re.search(rf"create [^.]*\b{t}\b[^.]*?creature tokens?", tx):
                 weight[ty] = max(weight.get(ty, 0), 1.0)  # makes them, doesn't care much
     typal = {t for t, w in weight.items() if w >= 1.0}
-    return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name,
+    refs = {k for c in filter(None, (commander, partner)) for k, pat in NICHE_SOURCE_RE.items() if re.search(pat, _text(c))}
+    # Winota: "whenever a non-Human creature you control attacks" -> cheap non-Humans are the triggers, Humans are the hits
+    attack_not = {m.capitalize() for c in filter(None, (commander, partner))
+                  for m in re.findall(r"whenever (?:a|one or more) non-?(\w+) creatures? you control attacks?", _text(c))}
+    return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name, "refs": refs,
+            "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c])}
 
 
@@ -383,10 +455,17 @@ HAYMAKER_RE = re.compile(r"you win the game|take an extra turn|extra turn after 
                          r"each opponent sacrifices (two|three|half|\w+ permanents)|double (the damage|your life)")
 
 
+def is_mld(card: Card) -> bool:
+    from .bracket import is_mld as _mld
+    return not card.is_land and _mld(card)
+
+
 def is_haymaker(card: Card) -> bool:
-    """A card that wins or breaks the game when it resolves (Craterhoof, Blightsteel, Expropriate…)."""
+    """A card that wins or breaks the game when it resolves (Craterhoof, Blightsteel, Expropriate, Armageddon…)."""
     if card.is_land:
         return False
+    if is_mld(card) and card.cmc >= 3:
+        return True  # with your board already out, nobody else gets to play the game
     if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):
         return True
     return card.is_creature and card.cmc >= 6 and bomb_score(card) >= 2.4
@@ -416,10 +495,13 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     tag_card(card)
     score = 0.0
     reasons = []
+    attack_not = profile.get("attack_not") or set()
     for t, w in profile["themes"].items():
         ct = card.tags["themes"].get(t)
         if not ct:
             continue
+        if t == "attack" and card.tags["types"] & attack_not:
+            continue  # a Human attacking doesn't trigger Winota
         # enablers feed a payoff commander, payoffs reward an enabler commander
         s = 0.0
         if ct["enabler"]:
@@ -431,6 +513,13 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if s:
             score += s
             reasons.append(t)
+    if attack_not and card.is_creature and not card.tags["types"] & attack_not and "Changeling" not in card.keywords \
+            and effective_cmc(card, card.tags["roles"]) <= 3:
+        score += 1.0 + 0.5 * bool(re.search(r"haste|flying|can't be blocked|menace", card.text))
+        reasons.append("trigger_attacker")
+    if is_mld(card) and (set(profile["themes"]) & BOARD_THEMES or profile.get("cheat")):
+        score += 2.0  # Winota/voltron/tokens: you win from the board, so breaking everyone's lands breaks only them
+        reasons.append("mld_board")
     if profile["typal"]:
         typ = profile["typal"]
         own = card.tags["types"] & typ
@@ -447,6 +536,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     return round(score, 2), reasons
 
 
+BOARD_THEMES = {"attack", "voltron", "tokens", "stax", "counters"}
+
 TYPAL_SUPPORT_RE = re.compile(r"choose a creature type|creature type of your choice|chosen (creature )?type|"
                               r"share a creature type|shares a creature type")
 
@@ -455,11 +546,11 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "needs_snow": "necesita maná de nieve",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve",
 }
 
 

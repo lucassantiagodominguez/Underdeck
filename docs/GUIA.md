@@ -81,6 +81,15 @@ Te muestra:
 - **¿A qué bracket lo querés llevar?**: tres propuestas, **Bracket 3, 4 o 5 (cEDH)**. Cada una tiene sus propios cambios sugeridos desde tu colección y sus cartas más flojas, porque cada bracket valora distinto (en cEDH pesan la velocidad, el maná rápido y los tutores; en 3 y 4, la sinergia con el plan). La de Bracket 3 además dice **qué hay que sacar para cumplir las reglas** (Game Changers de más, destrucción de tierras, turnos extra, combos infinitos de 2 cartas) y con qué reemplazarlo. Arranca mostrando el bracket elegido a la izquierda.
 - **Cartas protegidas**: nunca sugiere sacarlas, y dice por qué (comandante, pieza de combo, tutor que busca una pieza de combo, o tu motivo).
 
+### Cómo decide qué sugerir sacar
+
+Sugerir sacar una carta exige pruebas, no solo un puntaje un poco más alto:
+
+- El reemplazo tiene que hacer **el mismo trabajo** (ramp por ramp, stax por stax). Si Underdeck no entiende para qué está una carta, no te dice que la saques: la lista en «cartas flojas» para que le expliques.
+- Nunca te ofrece una carta cuyo texto **no hace nada en ese mazo** (por ejemplo, una que abarata Dinosaurios en un mazo de Humanos).
+- Una carta muy jugada necesita un reemplazo **claramente** mejor, y los staples (Sol Ring, Swords to Plowshares, Sensei's Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
+- Los **finishers del plan** (Armageddon en Winota) no se sugieren sacar.
+
 ### Tus motivos
 
 En las cartas que sugiere sacar (cambios sugeridos y cartas flojas) podés tocar **«Explicar por qué la juego»** y escribir tu razón. Underdeck:
@@ -124,3 +133,6 @@ Un amigo también puede armar su propio puente (por ejemplo, si algún día se l
 - **Haymakers**: cartas que ganan o rompen la partida al resolverse (Craterhoof, Expropriate…). Valen su costo incluso en cEDH, hasta un punto.
 - **Comandantes que usan el poder de las criaturas** (Selvala, Heart of the Wilds; también "greatest power", ferocious, "equal to its power"…): premia a las criaturas con mucho poder para lo que cuestan (por ejemplo, un 8/8 de 3 manás vale mucho más que un 5/5 de 5), aunque solas sean malas cartas. Si además el comandante genera mucho maná, valora los hechizos caros que ganan partidas y deja entrar más cartas de 6+ manás.
 - **Reductores de costo** (convoke, delve, affinity, "cuesta {1} menos por cada…"): los cuenta como más baratos.
+- **Texto para otro tipo o mecánica** ("los hechizos de Dinosaurio cuestan {1} menos", "cada vez que ganás un lanzamiento de moneda"): solo vale si tu comandante cuida ese tipo o esa mecánica.
+- **Destrucción masiva de tierras** (Armageddon, Ravages of War): stax y haymaker en comandantes que ganan con lo que ya tienen en mesa (Winota, voltron, tokens). Prohibida en Bracket 3; como mucho 2 por mazo.
+- **Comandantes como Winota** ("cada vez que una criatura no Humana ataca"): las criaturas baratas que no son Humanas son las que disparan al comandante, y los Humanos son lo que encuentra.

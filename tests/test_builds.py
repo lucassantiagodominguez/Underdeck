@@ -16,6 +16,7 @@ REFERENCE = [  # (commander, partner) — different colors, plans and kinds of c
     ("Judith, the Scourge Diva", None),
     ("Kiki-Jiki, Mirror Breaker", None),
     ("Jeska, Thrice Reborn", "Ikra Shidiqi, the Usurper"),
+    ("Winota, Joiner of Forces", None),
 ]
 
 
@@ -85,3 +86,34 @@ def test_curve_is_playable(builds, cmd, partner):
     avg = sum(effective_cmc(p.card) for p in paying) / len(paying)
     big_mana = any((t.tags["themes"].get("big_mana") or {}).get("enabler") for t in r.commanders)
     assert avg <= (4.3 if big_mana else 3.8), avg  # Selvala makes 10+ mana: its deck is allowed to be heavier
+
+
+@pytest.mark.parametrize("bracket", [3, 4, 5])
+@pytest.mark.parametrize("cmd,partner", REFERENCE)
+def test_suggested_swaps_are_sane(engine, builds, cmd, partner, bracket):
+    """General rules for every suggestion, on every reference deck (instead of fixing them one by one):
+    same job, a replacement whose text actually works here, and a proven card is only cut for a clearly better one."""
+    from collections import Counter
+    from commander_builder.engine import DUD_REASONS, pick_roles, proven, staple
+    if True:
+        r = builds(cmd, bracket, partner)
+        deck = Counter({c.name: 1 for c in r.commanders}) + Counter({p.card.name: 1 for p in r.picks}) + Counter(r.basics)
+        a = engine.analyze(deck, cmd, bracket, partner=partner)
+        for weak, cand, *_ in a["swaps"]:
+            ctx = (cmd, bracket, weak.card.name, cand.card.name)
+            assert not set(cand.reasons) & DUD_REASONS, ctx
+            wr = pick_roles(weak) - {"wincon"}
+            assert not wr or wr & pick_roles(cand), ctx
+            if proven(weak.card):
+                assert cand.score >= weak.score + 3 and cand.card.tags["power"] >= weak.card.tags["power"], ctx
+            if staple(weak.card):
+                assert staple(cand.card), ctx
+            if "haymaker" in weak.reasons:
+                assert "haymaker" in cand.reasons and weak.synergy <= 0, ctx
+
+
+@pytest.mark.parametrize("cmd,partner", REFERENCE)
+def test_at_most_two_armageddons(builds, cmd, partner):
+    """Valuing Armageddon in Winota must not turn every deck into ten land-destruction spells."""
+    for b in (4, 5):
+        assert sum(br.is_mld(p.card) for p in builds(cmd, b, partner).picks) <= 2

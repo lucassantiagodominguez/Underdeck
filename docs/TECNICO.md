@@ -4,7 +4,8 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 
 ## Principios (decisiones de Lucas)
 
-- Las cartas se eligen por **lo que hacen** (texto Oracle), **nunca por popularidad**. EDHREC se usa solo para marcar ⭐ underdogs (`edhrec_rank` > 3000).
+- Las cartas se eligen por **lo que hacen** (texto Oracle), **nunca por popularidad**. EDHREC se usa solo para marcar ⭐ underdogs (`edhrec_rank` > 3000) y como **freno** al sugerir sacar una carta (ver Modo B): nunca para elegir qué entra.
+- **Reglas generales, no casos uno por uno** (pedido de Lucas, 3/12/2026): cada error que aparece se convierte en una regla que cubre la familia entera y en una prueba general sobre todos los mazos de referencia.
 - **Costo cero**: nada de APIs pagas ni IA. Hosting en GitHub Pages (repo público), datos públicos (Scryfall, Commander Spellbook, EDHTop16).
 - El usuario elige el comandante. La app tiene que **entender al comandante** (temas, tribal, si pone criaturas gratis, etc.) de forma genérica, no comandante por comandante.
 - Combos: buscar en toda la colección; orden = ganan → comandante + 1 → 2 cartas → 3 cartas.
@@ -77,12 +78,17 @@ Regex sobre el texto Oracle: `ramp`, `draw`, `removal`, `counter`, `wipe`, `tuto
 
 Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add one mana of any color`, por ejemplo Arcum's Astrolabe) son filtros: no cuentan como ramp (`_really_ramps`). Las cartas con costo de nieve `{S}` llevan −4 (`needs_snow`), porque el armado no planifica tierras nevadas.
 
+**Texto de nicho** (`narrow_parts`, `narrow_ok`): las oraciones que solo funcionan con un tipo de criatura ("Dinosaur spells cost {1} less", "for each Elf", "whenever a Dragon enters") o con una mecánica de nicho ("whenever you win a coin flip", "whenever you roll") se separan. Los roles y el poder que salen solo de ese texto cuentan únicamente si el comandante cuida ese tipo (tribal) o esa mecánica (`profile['refs']`); si no, la carta queda marcada `narrow` y se puntúa como si ese texto no existiera. "non-Human" no cuenta como nicho (sirve con casi todo). Los tutores siempre cuentan como tutores (límite de B3).
+
+**Destrucción masiva de tierras** (`is_mld`): cuenta como `stax`, es haymaker si cuesta 3+, y suma +2 de sinergia (`mld_board`) con comandantes que ganan desde la mesa (temas ataque/voltron/tokens/stax/contadores, o que ponen criaturas gratis). En B3 sigue prohibida. Tope de 2 por mazo al armar (`MAX_MLD`).
+
 ### 2. Temas (`roles.THEMES`)
 Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.
 
 ### 3. Perfil del comandante (`commander_profile`)
 - Temas del comandante (y partner): enabler = 1.0, payoff = 1.5.
 - **Tribal**: peso 2.0 para tipos que el texto "cuida" (propios mencionados, "X you control", "other X", listas de tipos, "sacrifice a X", etc.), 1.0 para tipos que solo crea como tokens. Maneja plurales irregulares.
+- **attack_not**: "whenever a non-Human creature you control attacks" (Winota) → las criaturas baratas que **no** son de ese tipo son los gatillos (`trigger_attacker`, +1, +0.5 si tienen prisa/evasión) y las de ese tipo no cuentan para el tema ataque (son los golpes).
 - **cheat** (`cheat_profile`): si el comandante pone criaturas en juego sin castearlas (biblioteca, mano o cementerio), con tipos, poder mínimo y si les fija P/T (Admiral Brass).
 
 Tema `big_power`: payoff = el texto usa el poder ("greatest power", "power X or greater", "equal to its power", ferocious…); enabler = criatura con poder ≥ 5, con extra `big_for_cost` = min(3, (poder − cmc)/2 + 1 si poder ≥ 8). Si el comandante es enabler de `big_mana`: +hasta 2.5 a cartas de 6+ que ganan/roban (`big_mana_payoff`) y +7 al tope de cartas de 6+. Haymakers: +1 en B3/B4.
@@ -129,7 +135,12 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 3. Interpreta tus motivos (`motives.interpret`) y suma los roles que declares.
 4. Roles, tierras, curva, cartas en plan, combos (incluidos, a una carta, y **los mejores de la colección**), bracket estimado, violaciones de B3/B4.
 5. **Protegidas** (no se sugiere sacarlas): comandantes, cartas con motivo, cartas que tu motivo nombra, piezas de combo, piezas de líneas casi completas, tutores restringidos que encuentran una pieza de combo (`tutor_finds`).
-6. Las 10 más flojas no protegidas, con `why_weak`, y un **cambio sugerido** desde la colección si hay algo ≥ 1.5 mejor que haga el mismo trabajo.
+6. Las 10 más flojas no protegidas, con `why_weak`, y un **cambio sugerido** desde la colección. El puntaje es una heurística, así que sugerir sacar algo exige pruebas (frenos generales, probados en `test_suggested_swaps_are_sane` sobre todos los mazos de referencia):
+   - **Mismo trabajo**: el reemplazo comparte un rol según este comandante (`pick_roles`; romper tierras es su propio trabajo, `mld`). Si la carta no tiene rol, solo se cambia por otra del mismo tema y del mismo lado enabler/payoff (`same_job`); si además es muy jugada (rank ≤ 1500), no se sugiere sacarla.
+   - **El reemplazo tiene que funcionar acá**: nunca se ofrece algo marcado `cheat_dud`, `narrow` o `needs_snow`.
+   - **Margen**: +1.5 de puntaje; +3 si la carta es probada (Game Changer o rank EDHREC ≤ 1500) o si ya cumple un rol dentro del plan; y una probada solo sale por algo con `power` igual o mayor.
+   - **Staples** (rank ≤ 300: Sol Ring, Swords, Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
+   - **Finishers del plan** (haymaker con sinergia, como Armageddon en Winota) nunca se sugieren sacar.
 7. En Bracket 3, `_bracket3_cuts`: Game Changers de más (los de menor puntaje), destrucción masiva de tierras, turnos extra de más y una pieza (la más floja) de cada combo no permitido, cada una con reemplazo de la colección del mismo rol (una básica si es tierra).
 
 `api.analyze` corre el análisis tres veces (B3, B4, B5) y devuelve `plans[b] = {swaps, weakest, cuts, roles, violations}`; la UI muestra el plan del bracket que elijas («¿A qué bracket lo querés llevar?»).
@@ -168,7 +179,7 @@ Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.
 - **Batería de pruebas** (`python -m pytest -q`, ~2,5 min). Corre sola en cada publicación: **si falla, la web no se publica**.
   - `tests/test_collection.py`, `tests/test_decklists.py`: CSV, BOM, exportaciones de Archidekt/Moxfield/MTGA, detección del comandante.
   - `tests/test_understanding.py`: qué entiende de cartas y comandantes (ramp vs. filtros, tutores, haymakers, Atla, Brass, tribal, Selvala, Judith) y que el comandante cambie el valor de una carta.
-  - `tests/test_builds.py`: mazos armados con una colección que tiene **todas** las cartas, para 6 comandantes de referencia × B3/B4/B5: 100 cartas, singleton, identidad, reglas del bracket, tierras, roles mínimos, sin costos de nieve, combo que gana en B4/B5, curva jugable, y lo propio de cada uno (Atla: bombas; Brass: piratas; Selvala: criaturas grandes y baratas; Judith: aristócratas; Kiki-Jiki: combo con él mismo).
+  - `tests/test_builds.py`: mazos armados con una colección que tiene **todas** las cartas, para 7 comandantes de referencia (incluye Winota) × B3/B4/B5: 100 cartas, singleton, identidad, reglas del bracket, tierras, roles mínimos, sin costos de nieve, combo que gana en B4/B5, curva jugable, y lo propio de cada uno (Atla: bombas; Brass: piratas; Selvala: criaturas grandes y baratas; Judith: aristócratas; Kiki-Jiki: combo con él mismo), máximo 2 destrucciones masivas de tierras, y que **todo cambio sugerido** al analizar cada mazo cumpla los frenos de arriba.
   - Necesitan la base de Scryfall (`~/.commander-builder/oracle-cards.jsonl.gz` o `UNDERDECK_CARDS`) y los combos (`UNDERDECK_COMBOS`); sin eso se saltean.
   - **Cada bug nuevo que aparezca se agrega primero como prueba** y después se arregla.
 - Probar la web local: `python tools/build_web.py /tmp/web --cards … --combos … --edhtop16 … --pyodide …` y servir esa carpeta con `python -m http.server`.

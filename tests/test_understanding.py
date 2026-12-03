@@ -23,6 +23,15 @@ def test_mana_filters_are_not_ramp(db, name):  # pay 1, get 1
     assert "ramp" not in roles(db, name)
 
 
+@pytest.mark.parametrize("name", ["Sanctum Prelate", "Drannith Magistrate", "Thalia, Guardian of Thraben", "Rule of Law"])
+def test_stax(db, name):  # Lucas: "¿cómo me va a recomendar sacar Sanctum Prelate?"
+    assert "stax" in roles(db, name)
+
+
+def test_a_one_damage_ping_is_not_removal(db):
+    assert "removal" not in roles(db, "Icatian Javelineers")
+
+
 def test_spellseeker_is_a_tutor_not_stax(db):
     r = roles(db, "Spellseeker")
     assert "tutor" in r and "stax" not in r
@@ -78,7 +87,109 @@ def test_commander_changes_card_value(engine, cmd, better, worse):
     assert engine.score(engine.db.get(better), p).score > engine.score(engine.db.get(worse), p).score
 
 
+def test_winota_hatebears_are_good_hits(engine):
+    """Winota reveals Humans: a small stax Human (Prelate, Thalia) is a great hit, not a wasted reveal."""
+    engine.bracket = 4
+    p = profile(engine.db, "Winota, Joiner of Forces")
+    for good in ("Sanctum Prelate", "Thalia, Guardian of Thraben"):
+        assert "cheat_dud" not in engine.score(engine.db.get(good), p).reasons
+        assert engine.score(engine.db.get(good), p).score > engine.score(engine.db.get("Icatian Javelineers"), p).score
+
+
+def test_winota_likes_top_of_library_setup(engine):
+    """Winota looks at the top six cards: Scroll Rack / Sensei's Top set up the hit (Lucas: 'acá flasheó')."""
+    engine.bracket = 4
+    p = profile(engine.db, "Winota, Joiner of Forces")
+    for name in ("Scroll Rack", "Sensei's Divining Top"):
+        assert engine.score(engine.db.get(name), p).synergy > 0
+
+
+def test_never_suggest_cutting_a_card_it_doesnt_understand(engine):
+    from collections import Counter
+    deck = Counter({n: 1 for n in ["Winota, Joiner of Forces", "Scroll Rack", "Sanctum Prelate", "Thalia, Guardian of Thraben",
+                                    "Ornithopter", "Sol Ring", "Arcane Signet", "Swords to Plowshares", "Lightning Bolt"]})
+    deck["Plains"] = 10
+    deck["Mountain"] = 10
+    a = engine.analyze(deck, "Winota, Joiner of Forces", 4)
+    outs = {w.card.name: c for w, c, *_ in a["swaps"]}
+    assert "Scroll Rack" not in outs
+    if "Sanctum Prelate" in outs:  # only for another (clearly better) stax piece, never for Icatian Javelineers
+        assert "stax" in outs["Sanctum Prelate"].reasons
+
+
 def test_snow_cost_is_penalized(engine):
     engine.bracket = 5
     p = profile(engine.db, "Thrasios, Triton Hero", "Tymna the Weaver")
     assert engine.score(engine.db.get("Arcum's Astrolabe"), p).score < engine.score(engine.db.get("Arcane Signet"), p).score
+
+
+# ---- Lucas (Winota, 3/12): "me ofrece una que reduce el costo de los dinosaurios, nada que ver"
+def test_type_specific_text_only_counts_for_that_type(engine):
+    """Text about another creature type (or coin flips) does nothing here: no role, no value."""
+    engine.bracket = 4
+    winota = profile(engine.db, "Winota, Joiner of Forces")
+    for name in ("Kinjalli's Caller", "Tavern Scoundrel"):
+        p = engine.score(engine.db.get(name), winota)
+        assert "narrow" in p.reasons and "ramp" not in p.reasons, (name, p.reasons)
+    # ...but the same kind of card is ramp where its type matters
+    krenko = profile(engine.db, "Krenko, Mob Boss")
+    p = engine.score(engine.db.get("Goblin Warchief"), krenko)
+    assert "narrow" not in p.reasons
+
+
+# ---- Lucas: "Armageddon es una carta increíble en Winota: staxeás todo, rompés las tierras y Winota gana sola"
+def test_armageddon_is_a_stax_haymaker_for_board_commanders(engine):
+    engine.bracket = 4
+    winota = profile(engine.db, "Winota, Joiner of Forces")
+    arma = engine.score(engine.db.get("Armageddon"), winota)
+    assert {"stax", "haymaker", "mld_board"} <= set(arma.reasons)
+    for filler in ("Kinjalli's Caller", "Tavern Scoundrel", "Icatian Javelineers"):
+        assert arma.score > engine.score(engine.db.get(filler), winota).score + 2
+    assert not engine._allowed(engine.db.get("Armageddon"), engine.db.get("Winota, Joiner of Forces").color_identity, 3)
+
+
+WINOTA_B4 = """Winota, Joiner of Forces
+Sanctum Prelate
+Scroll Rack
+Armageddon
+Ravages of War
+Thalia, Guardian of Thraben
+Grand Abolisher
+Esper Sentinel
+Ornithopter
+Memnite
+Gingerbrute
+Bomat Courier
+Sol Ring
+Arcane Signet
+Boros Signet
+Talisman of Conviction
+Swords to Plowshares
+Path to Exile
+Lightning Bolt
+Enlightened Tutor
+Gamble
+Sensei's Divining Top
+Ragavan, Nimble Pilferer
+Goblin Bombardment
+Ancient Tomb
+Arid Mesa
+Sacred Foundry
+Plateau
+16 Plains
+16 Mountain"""
+
+
+def test_winota_analysis_makes_sense(engine):
+    """A real-ish Winota list: never cut its stax/topdeck/MLD pieces, never offer vanilla or off-type Humans."""
+    from commander_builder.collection import parse_deck
+    deck, _ = parse_deck(WINOTA_B4)
+    for b in (4, 5):
+        a = engine.analyze(deck, "Winota, Joiner of Forces", b)
+        outs = {w.card.name for w, *_ in a["swaps"]}
+        ins = {c.card.name for _, c, *_ in a["swaps"]}
+        assert not outs & {"Scroll Rack", "Armageddon", "Ravages of War", "Thalia, Guardian of Thraben", "Bomat Courier"}, (b, outs)
+        for w, c, *_ in a["swaps"]:  # in cEDH a stronger hatebear (Drannith Magistrate) may replace Prelate: same job only
+            if w.card.name == "Sanctum Prelate":
+                assert b == 5 and "stax" in c.reasons, (b, c.card.name)
+        assert not ins & {"Icatian Javelineers", "Tavern Scoundrel", "Kinjalli's Caller"}, (b, ins)
