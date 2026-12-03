@@ -215,3 +215,31 @@ def test_sol_ring_beats_everflowing_chalice(db):
     assert effective_cmc(chalice) == 2  # it does nothing for {0}
     assert tag_card(db.get("Sol Ring")).tags["power"] > tag_card(db.get("Everflowing Chalice")).tags["power"]
     assert tag_card(db.get("Counterspell")).tags["power"] > tag_card(db.get("Mana Leak")).tags["power"]
+
+
+# ---- Lucas (Mr. House, 3/12): "¿por qué Vicious Conquistador y Soulshriek?" / "decirle el theme (treasures)"
+def test_mr_house_wants_treasures_and_dice(db):
+    p = profile(db, "Mr. House, President and CEO")
+    assert {"treasure", "dice"} <= set(p["themes"]) and "dice" in p["refs"]
+
+
+def test_trivial_text_is_not_quality(db):
+    from commander_builder.roles import tag_card
+    assert "wincon" not in roles(db, "Vicious Conquistador")  # 1 life when it attacks is not a way to win
+    shriek = tag_card(db.get("Soulshriek")).tags["power"]
+    assert shriek < 7.0  # "sacrifice it at the beginning of the next end step" is a drawback, not repeated value
+
+
+@pytest.mark.parametrize("name,role", [("Lightning Greaves", "protection"), ("Swiftfoot Boots", "protection"), ("Chaos Warp", "removal"),
+                                       ("The One Ring", "draw"), ("Deflecting Swat", "counter"), ("Ghostly Prison", "stax"),
+                                       ("Dark Ritual", "ramp")])
+def test_staple_roles(db, name, role):
+    assert role in roles(db, name)
+
+
+def test_player_can_choose_the_themes(db, engine):
+    from commander_builder.roles import apply_themes, commander_profile
+    p = apply_themes(commander_profile(db.get("Mr. House, President and CEO")), ["treasure", "typal:Robot"])
+    assert set(p["themes"]) == {"treasure"} and p["typal"] == {"Robot"}
+    engine.bracket = 4
+    assert "treasure" in engine.score(db.get("Smothering Tithe"), p).reasons

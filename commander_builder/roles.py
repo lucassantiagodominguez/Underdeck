@@ -24,10 +24,11 @@ ROLE_PATTERNS = {
         R(r"create (a|an|one|two|three|four|x|that many|\w+) (tapped )?treasure tokens?"),
         R(r"spells you cast cost \{[12]\} less"),
         R(r"add one mana of any color"),
+        R(r"(^|\n|\. )(sacrifice an? (creature|artifact)|)[: ]*add \{[wubrgc]\}\{[wubrgc]\}"),  # Ashnod's Altar, Dark Ritual
     ],
     "draw": [
         R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
-        R(r"draw cards equal to"),
+        R(r"draw cards equal to|draws? a card for each"),
         R(r"whenever [^.]*, (you may )?draw a card"),
         R(r"at the beginning of [^.]*, (you may )?draw (a|an additional) card"),
         R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
@@ -37,6 +38,7 @@ ROLE_PATTERNS = {
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
     ],
     "removal": [
+        R(r"owner of target [^.]*permanent shuffles it into|put target (nonland )?permanent (on|into) [^.]*(top|bottom) of (its owner's|their) library"),
         R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
         R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
@@ -46,7 +48,8 @@ ROLE_PATTERNS = {
         R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
         R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
     ],
-    "counter": [R(r"counter target (\w+ )?(spell|ability|activated|triggered)")],
+    "counter": [R(r"counter target (\w+ )?(spell|ability|activated|triggered)"),
+                R(r"change the target of target spell|choose new targets for target spell")],  # Deflecting Swat
     "wipe": [
         R(r"(destroy|exile) all (other )?(nonland permanents|creatures|artifacts|enchantments|permanents|nonland|attacking)"),
         R(r"all (other )?creatures get -(\d+|x)/-(\d+|x)"),
@@ -58,6 +61,7 @@ ROLE_PATTERNS = {
     ],
     "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?")],
     "stax": [
+        R(r"can't attack you( or planeswalkers you control)? unless"),  # Ghostly Prison, Propaganda
         R(r"spells? with [^.]*(mana value|the chosen)[^.]*can't be cast|can't be cast|spells with the chosen name"),
         R(r"(each|your) opponents? can't|players can't"),
         R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
@@ -72,7 +76,8 @@ ROLE_PATTERNS = {
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
     ],
     "protection": [
-        R(r"(creatures|permanents|other creatures) you control (gain|have) (hexproof|indestructible|shroud|protection)"),
+        R(r"(creatures|permanents|other creatures) you control (gain|have) [^.]*?(hexproof|indestructible|shroud|protection)"),
+        R(r"equipped creature has [^.]*?(shroud|hexproof|indestructible|protection)"),  # Lightning Greaves, Swiftfoot Boots
         R(r"phase out"),
         R(r"target (creature|permanent) you control gains? (hexproof|indestructible|protection|shroud)"),
         R(r"your commander (has|gains) (hexproof|indestructible|protection|ward)"),
@@ -84,7 +89,7 @@ ROLE_PATTERNS = {
     ],
     "wincon": [
         R(r"you win the game"),
-        R(r"(each|target) opponent loses (\d+|x|that much|half) life"),
+        R(r"(each|target) opponent loses ([2-9]|\d\d|x|that much|half) life"),  # 1 life a turn isn't a way to win
         R(r"each opponent loses life equal"),
         R(r"(deals?|that much) damage to each opponent"),
         R(r"double (the damage|the power|all damage)|deals double"),
@@ -135,6 +140,11 @@ THEMES = {
                 r"reveal the top card of your library\. if it's|shuffle your library, then put (that card|it) on top",
                 r"(look at|reveal) the top (\w+ )?cards? of your library\.?[^.]*(onto the battlefield|you may (cast|play|put))|"
                 r"whenever [^.]*attacks, look at the top"),
+    "treasure": (r"create [^.]*treasure tokens?",
+                 r"treasures? you control|sacrifice (a|an|x|two|three|\w+) treasures?|whenever [^.]*treasure|for each treasure|"
+                 r"mana from treasures?|treasures? (spent|you sacrificed)|number of treasures?"),
+    "dice": (r"roll (a|one or more|two|\w+) ([\w-]+ )?(d\d+|dice|die)|\bd20\b",
+             r"whenever you roll|if you would roll|reroll|roll (a|one or more|two|\w+) additional"),
     "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
                      r"whenever (you|a player|an opponent) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     "discard": (r"discards?|madness|wheel|each player discards",
@@ -250,7 +260,7 @@ def tag_card(card: Card) -> Card:
 
 # a card that triggers on these only works if something else flips coins / rolls dice (the commander, usually)
 NICHE_RE = {"coin": r"whenever you (win|lose) a coin flip|whenever you flip|if you win the flip", "dice": r"whenever you roll|if you would roll"}
-NICHE_SOURCE_RE = {"coin": r"flip (a|two|\w+) coins?|coin flip", "dice": r"roll (a|one or more|two|\w+) (d\d+|dice|die)|\bd20\b"}
+NICHE_SOURCE_RE = {"coin": r"flip (a|two|\w+) coins?|coin flip", "dice": r"roll (a|one or more|two|\w+) ([\w-]+ )?(d\d+|dice|die)|\bd20\b"}
 
 
 def _type_ref_re(t: str) -> str:
@@ -324,7 +334,7 @@ def power_score(card: Card, text: str, roles: set) -> float:
     s -= max(0.0, cmc - 5) * 0.5            # expensive needs to be worth it
     if "Instant" in card.type_line or "flash" in card.keywords:
         s += 0.8
-    if re.search(r"\bwhenever\b|at the beginning of", text):
+    if re.search(r"\bwhenever\b|at the beginning of", re.sub(r"(sacrifice|exile|destroy) (it|that creature|that token|them)[^.]*at the beginning of the next end step|at the beginning of the next end step, (sacrifice|exile)", "", text)):
         s += 0.8                             # repeatable value
     if re.search(r"for each|\bx\b|double", text):
         s += 0.5                             # scales in multiplayer
@@ -358,6 +368,27 @@ def power_score(card: Card, text: str, roles: set) -> float:
 
 
 # --------------------------------------------------------- commander profile
+def apply_themes(profile: dict, themes: list[str] | None) -> dict:
+    """The player picks the plan (Lucas: 'decirle el theme'): replaces the detected themes and tribes.
+    Entries are theme keys ("treasure", "tokens") or "typal:Robot"."""
+    if themes is None:
+        return profile
+    prof = {}
+    for t in themes:
+        if t.startswith("typal:"):
+            continue
+        prof[t] = profile["themes"].get(t) or {"enabler": 1.0, "payoff": 1.5}
+        prof[t] = {"enabler": max(prof[t]["enabler"], 1.0), "payoff": max(prof[t]["payoff"], 1.5)}  # chosen = it matters
+    typal = {t[6:] for t in themes if t.startswith("typal:")}
+    weight = {t: max(profile.get("typal_weight", {}).get(t, 0), 2.0) for t in typal}
+    return dict(profile, themes=prof, typal=typal, typal_weight=weight, chosen=list(themes))
+
+
+PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
+                   "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "discard",
+                   "big_mana", "big_power", "topdeck", "dice", "legends", "stax", "goad_politics"]
+
+
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
     """What the commander wants: themes with weights and whether it is an enabler or payoff."""
     prof: dict[str, dict] = {}
@@ -560,7 +591,7 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",

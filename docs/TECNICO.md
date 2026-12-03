@@ -87,7 +87,8 @@ Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add
 ### 2. Temas (`roles.THEMES`)
 Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.
 
-### 3. Perfil del comandante (`commander_profile`)
+### 3. Perfil del comandante (`commander_profile`, `apply_themes`)
+- **Temas elegidos por el jugador** (`apply_themes`, ruta `GET /api/themes`, campo `themes` en `/api/build` y `/api/analyze`): reemplazan los temas y tribus detectados; cada tema elegido vale como enabler 1.0 y payoff 1.5; `typal:X` elige tribu (peso 2). `PICKABLE_THEMES` es la lista que ofrece la UI.
 - Temas del comandante (y partner): enabler = 1.0, payoff = 1.5.
 - **Tribal**: peso 2.0 para tipos que el texto "cuida" (propios mencionados, "X you control", "other X", listas de tipos, "sacrifice a X", etc.), 1.0 para tipos que solo crea como tokens. Maneja plurales irregulares.
 - **attack_not**: "whenever a non-Human creature you control attacks" (Winota) → las criaturas baratas que **no** son de ese tipo son los gatillos (`trigger_attacker`, +1, +0.5 si tienen prisa/evasión) y las de ese tipo no cuentan para el tema ataque (son los golpes).

@@ -140,8 +140,33 @@ function setupSearch(input, list, onPick) {
 setupSearch($("#cmdInput"), $("#cmdList"), (c) => {
   S.commander = c.name;
   $("#cmdPreview").innerHTML = `<img src="${c.image}" alt="${esc(c.name)}">`;
+  loadThemes();
 });
-setupSearch($("#partnerInput"), $("#partnerList"), (c) => { S.partner = c.name; });
+setupSearch($("#partnerInput"), $("#partnerList"), (c) => { S.partner = c.name; loadThemes(); });
+
+/* plan del mazo: the player can pick the themes (Mr. House -> treasures) */
+async function loadThemes() {
+  S.themes = null; S.themeInfo = null;
+  if (!S.commander) return $("#themeBox").classList.add("hidden");
+  try {
+    S.themeInfo = await api(`/api/themes?commander=${encodeURIComponent(S.commander)}&partner=${encodeURIComponent(S.partner || "")}`);
+  } catch { return; }
+  renderThemes();
+}
+function renderThemes() {
+  const info = S.themeInfo; if (!info) return;
+  const on = new Set(S.themes || info.detected);
+  $("#themeChips").innerHTML = info.options.map((o) => `<span class="chip btnlike ${on.has(o.key) ? "on" : ""}" data-theme="${esc(o.key)}">${esc(o.label)}</span>`).join("");
+  $("#themeBox").classList.remove("hidden");
+  $("#themeReset").classList.toggle("hidden", !S.themes);
+  $$("[data-theme]", $("#themeChips")).forEach((ch) => ch.onclick = () => {
+    const cur = S.themes || info.detected;
+    const k = ch.dataset.theme;
+    S.themes = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    renderThemes();
+  });
+}
+$("#themeReset").onclick = () => { S.themes = null; renderThemes(); };
 $("#partnerToggle").onclick = () => $("#partnerBox").classList.toggle("hidden");
 $("#ownedOnly").onchange = () => $("#cmdInput").focus();
 
@@ -236,7 +261,7 @@ $("#buildBtn").onclick = async () => {
   if (!S.commander) return toast("Elegí un comandante primero", true);
   const btn = $("#buildBtn"); btn.disabled = true; showTab("deck");
   try {
-    const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket });
+    const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
     status("Armando el mazo…");
     S.deck = await waitJob(job, status);
     S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos", S.deck.combo_alts || [], "Otras líneas que podés armar con tu colección"); renderUpgrades();
@@ -350,7 +375,7 @@ $("#analyzeBtn").onclick = async () => {
   if (!deck) return toast("Pegá la lista del mazo", true);
   const btn = $("#analyzeBtn"); btn.disabled = true;
   try {
-    const { job } = await api("/api/analyze", { deck, commander: S.commander, partner: S.partner, bracket: S.bracket });
+    const { job } = await api("/api/analyze", { deck, commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
     status("Analizando…");
     S.analysis = await waitJob(job, status); renderAnalysis();
   } catch (e) { toast(e.message, true); }
@@ -450,6 +475,7 @@ function setCommander(names) {
   if (names[1]) $("#partnerBox").classList.remove("hidden");
   const c = CARDS.get(names[0]);
   $("#cmdPreview").innerHTML = c && c.image ? `<img src="${c.image}">` : "";
+  loadThemes();
 }
 function recCard(r) {
   r.commanders.forEach((c) => { if (!CARDS.has(c.name)) CARDS.set(c.name, { name: c.name, image: c.image }); });

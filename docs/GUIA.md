@@ -34,6 +34,7 @@ Podés combinar varias fuentes. Si una carta aparece en dos fuentes, se cuenta u
 ## 3. Elegir comandante y bracket
 
 - Buscá el comandante por nombre (por defecto muestra solo los que tenés). **Partner** es opcional.
+- **Plan del mazo**: debajo del comandante aparecen los temas que Underdeck detectó (marcados). Tocá un tema para sumarlo o sacarlo (por ejemplo *treasures* en Mr. House): el armado y el análisis van a buscar cartas de esos temas. «volver a lo detectado» deshace tus cambios.
 - **Bracket**:
   - **3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas (el comandante cuenta como carta), sin combos de turnos infinitos, máx. 3 tutores.
   - **4**: solo la banlist.
@@ -127,7 +128,7 @@ Un amigo también puede armar su propio puente (por ejemplo, si algún día se l
 
 ## 8. Qué entiende de cada comandante
 
-- **Temas**: tokens, sacrificio, contadores +1/+1, instants/sorceries, castear criaturas, legendarias, cementerio, reanimación, artefactos, encantamientos, ganar vida, landfall, ETB/blink, voltron, ataque, robar, descarte, maná grande, stax, política. Distingue si el comandante **habilita** el tema o lo **cobra**, y suma sinergia a las cartas que le encajan.
+- **Temas**: tokens, treasures, dados, sacrificio, contadores +1/+1, instants/sorceries, castear criaturas, legendarias, cementerio, reanimación, artefactos, encantamientos, ganar vida, landfall, ETB/blink, voltron, ataque, robar, descarte, maná grande, stax, política. Distingue si el comandante **habilita** el tema o lo **cobra**, y suma sinergia a las cartas que le encajan.
 - **Tribal**: detecta los tipos que le importan (los suyos, "Pirates you control", "other Dogs", listas de tipos, "sacrifice a Goblin"…) y suma a esas criaturas, a changelings y a cartas de apoyo tribal ("choose a creature type").
 - **Comandantes que ponen criaturas en juego sin pagarlas** (Atla Palani, etc.): no castiga el costo de esas criaturas, premia las bombas y los haymakers, y castiga las criaturas chicas que son un mal golpe.
 - **Comandantes que reviven un tipo con P/T fijo** (Admiral Brass): valora las criaturas de ese tipo por sus efectos, no por su tamaño.

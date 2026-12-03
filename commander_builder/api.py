@@ -269,10 +269,22 @@ class AppState:
         out.sort(key=lambda x: (not x["starts"], not x["owned"], x["name"]))
         return out[:30]
 
-    def build(self, commander: str, partner: str | None, bracket: int) -> str:
+    def themes(self, commander: str, partner: str | None) -> dict:
+        """Detected themes for a commander, and every theme the player can choose instead."""
+        from .roles import PICKABLE_THEMES, commander_profile
+        cmds = [c for c in (self.db.get(commander), self.db.get(partner) if partner else None) if c]
+        if not cmds:
+            return {"detected": [], "options": []}
+        prof = commander_profile(*cmds)
+        detected = list(prof["themes"]) + [f"typal:{t}" for t in sorted(prof["typal"])]
+        opts = [{"key": t, "label": label(t)} for t in PICKABLE_THEMES]
+        opts += [{"key": f"typal:{t}", "label": f"tribal {t}"} for t in sorted(prof["typal"])]
+        return {"detected": detected, "options": opts}
+
+    def build(self, commander: str, partner: str | None, bracket: int, themes: list[str] | None = None) -> str:
         def job(log):
             eng = Engine(self.db, self.col, log=log)
-            res = eng.build(commander, bracket, partner)
+            res = eng.build(commander, bracket, partner, themes=themes)
             self.last_build = (eng, res)
             return serialize_build(res)
         return self.start_job(job)
@@ -301,7 +313,8 @@ class AppState:
         self.save()
         return keep
 
-    def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int) -> str:
+    def analyze(self, deck_text: str, commander: str | None, partner: str | None, bracket: int,
+                themes: list[str] | None = None) -> str:
         def job(log):
             text = deck_text or ""
             m = re.search(r"archidekt\.com/(?:api/)?decks/(\d+)", text)
@@ -326,7 +339,7 @@ class AppState:
             plans = {}
             for b in (3, 4, 5):
                 log(f"Analizando para Bracket {b}…")
-                plans[b] = eng.analyze(deck, commander_, b, partner_, keep=keep)
+                plans[b] = eng.analyze(deck, commander_, b, partner_, keep=keep, themes=themes)
             out = serialize_analysis(plans[bracket])
             out["target"] = bracket
             out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
@@ -366,7 +379,7 @@ def _roles_block(counts: dict, targets: dict) -> list[dict]:
 def serialize_build(res) -> dict:
     from .explain import why_in
     from .roles import commander_profile
-    prof = commander_profile(*res.commanders)
+    prof = res.profile or commander_profile(*res.commanders)
     return {
         "commanders": [card_json(c) for c in res.commanders],
         "bracket": res.bracket,

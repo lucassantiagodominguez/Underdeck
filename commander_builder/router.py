@@ -14,6 +14,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
         if method == "GET":
             if p == "/api/state":
                 return 200, state.state()
+            if p == "/api/themes":
+                return 200, state.themes(q.get("commander", ""), q.get("partner") or None)
             if p == "/api/commanders":
                 return 200, state.commanders(q.get("q", ""), q.get("owned") == "1")
             if p.startswith("/api/job/"):
@@ -41,11 +43,11 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
         if p == "/api/source/remove":
             return 200, state.remove_source(int(b["index"]))
         if p == "/api/build":
-            return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)))}
+            return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)), b.get("themes"))}
         if p == "/api/why_not":
             return 200, state.why_not(b["name"])
         if p == "/api/analyze":
-            return 200, {"job": state.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)))}
+            return 200, {"job": state.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)), b.get("themes"))}
         return 404, {"error": "not found"}
     except Exception as e:
         return 400, {"error": str(e)}

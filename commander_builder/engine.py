@@ -10,7 +10,7 @@ from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos, is_loaded as combos_offline
 from .motives import interpret
-from .roles import bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -295,12 +295,13 @@ class Engine:
                 - 1.5 * len(c.requires) - 2.0 * dead)  # a generic piece we may not even run
 
     # ------------------------------------------------------------------ MODE A
-    def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True) -> DeckResult:
+    def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True,
+              themes: list[str] | None = None) -> DeckResult:
         if self.col is None or not len(self.col):
             raise ValueError("Primero cargá tu colección.")
         self.bracket = bracket
         cmds, identity = self._commanders(commander, partner)
-        profile = commander_profile(*cmds)
+        profile = apply_themes(commander_profile(*cmds), themes)
         rules = br.RULES[bracket]
         targets = TARGETS[bracket]
         cmd_names = {c.name for c in cmds}
@@ -599,7 +600,7 @@ class Engine:
         return [c.name for c in best] if best else []
 
     def analyze(self, deck: Counter, commander: str | None = None, bracket: int = 3, partner: str | None = None,
-                keep: dict | set | None = None) -> dict:
+                keep: dict | set | None = None, themes: list[str] | None = None) -> dict:
         keep = {n: "" for n in keep} if isinstance(keep, (set, list, tuple)) else dict(keep or {})
         self.bracket = bracket
         names = [n for n in deck]
@@ -614,7 +615,7 @@ class Engine:
                 raise ValueError("Indicá cuál es el comandante.")
             commander, partner = found[0], (found[1] if len(found) > 1 else partner)
         cmds, identity = self._commanders(commander, partner)
-        profile = commander_profile(*cmds)
+        profile = apply_themes(commander_profile(*cmds), themes)
         cmd_names = {c.name for c in cmds}
         cards = [self.db.get(n) for n in resolved if n not in cmd_names]
         picks = [self.score(c, profile) for c in cards if c]
