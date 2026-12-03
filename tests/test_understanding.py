@@ -304,3 +304,13 @@ def test_never_cut_a_wheel_from_xyris_for_something_else(engine):
         for w, c, *_ in a["swaps"]:
             if "full_wheel" in w.reasons:
                 assert "full_wheel" in c.reasons, (b, w.card.name, c.card.name)
+
+
+# ---- Lucas (3/12): "considerar cuando el commander ya nos da alguno de estos beneficios"
+@pytest.mark.parametrize("cmd,role", [("Xyris, the Writhing Storm", "draw"), ("Selvala, Heart of the Wilds", "ramp"),
+                                      ("Thrasios, Triton Hero", "draw"), ("Tasigur, the Golden Fang", "draw"),
+                                      ("Mr. House, President and CEO", "ramp")])
+def test_commander_counts_toward_its_roles(db, cmd, role):
+    from commander_builder.engine import TARGETS, commander_targets
+    t, notes = commander_targets(TARGETS[4], [db.get(cmd)])
+    assert t[role] < TARGETS[4][role] and notes

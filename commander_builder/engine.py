@@ -105,6 +105,31 @@ def free_colors(card: Card) -> set[str]:
     return out
 
 
+# a commander does these every game, even through a cost or a condition (Selvala's mana, Thrasios's draw, Missy's chaos draw)
+CMD_ROLE_RE = {
+    "ramp": r": add (x|\{|one|two|three|mana)|create [^.]*treasure|land[^.]*onto the battlefield|search your library for [^.]*land",
+    "draw": r"draws? (a|one|two|three|that many|x) cards?|card[^.]*from your graveyard to your hand|put (it|that card|those cards) into your hand",
+    "interaction": r"(destroy|exile) target|deals? (\d+|x|damage equal to [^.]*) damage to (any target|target creature)|fights? target|"
+                   r"counter target|target (player|opponent) sacrifices",
+    "tutor": r"search your library for (a|an) (?!basic)(?![^.]*land)",
+}
+CMD_ROLE_CREDIT = {"ramp": 2, "draw": 2, "interaction": 2, "tutor": 2, "protection": 1, "wipe": 1}
+
+
+def commander_targets(targets: dict, cmds: list) -> tuple[dict, list[str]]:
+    """The commander is always available: if it already ramps, draws, removes or tutors, the deck needs fewer
+    of those (Lucas: 'considerar cuando el commander ya nos da alguno de estos beneficios')."""
+    out, notes = dict(targets), []
+    for c in cmds:
+        has = roles_of(c) | {r for r, pat in CMD_ROLE_RE.items() if re.search(pat, c.text)}
+        for r in sorted(has & set(CMD_ROLE_CREDIT)):
+            if out.get(r, 0) > 0:
+                cut = min(CMD_ROLE_CREDIT[r], out[r])
+                out[r] -= cut
+                notes.append(f"{c.name.split(',')[0]} ya da {ROLE_LABEL.get(r, r).lower()}: el mazo necesita {cut} menos.")
+    return out, notes
+
+
 GAP_ROLES = ["tutor", "interaction", "draw", "ramp", "protection", "wipe"]
 PICK_ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "protection", "recursion", "stax", "wincon"}
 DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
@@ -309,7 +334,7 @@ class Engine:
         cmds, identity = self._commanders(commander, partner)
         profile = apply_themes(commander_profile(*cmds), themes)
         rules = br.RULES[bracket]
-        targets = TARGETS[bracket]
+        targets, cmd_notes = commander_targets(TARGETS[bracket], cmds)
         cmd_names = {c.name for c in cmds}
 
         pool = [c for c in self.col.cards() if c and c.name not in cmd_names and not is_basic(c.name) and self._allowed(c, identity, bracket)]
@@ -384,7 +409,7 @@ class Engine:
         # 2) land count from the expected curve
         n_lands = BASE_LANDS[bracket]
 
-        max_top = MAX_TOP[bracket] + (4 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0)  # Selvala-style mana pays for big spells
+        max_top = MAX_TOP[bracket] + (3 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0)  # Selvala-style mana pays for big spells
 
         def top_count():
             return sum(effective_cmc(q.card) >= 6 and not cheat_fits(q.card, profile.get("cheat")) for q in chosen.values())
@@ -511,6 +536,7 @@ class Engine:
             combo_alts=combo_alts, scored=picks_all, profile=profile, identity=frozenset(identity), max_top=max_top,
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
+        res.notes += cmd_notes
         for r in ROLE_ORDER:
             if res.role_counts[r] < targets[r]:
                 res.notes.append(f"{ROLE_LABEL[r]}: {res.role_counts[r]}/{targets[r]}. No encontré suficientes cartas buenas de este rol en tu colección para estos colores.")
@@ -651,7 +677,7 @@ class Engine:
         cards = [self.db.get(n) for n in resolved if n not in cmd_names]
         picks = [self.score(c, profile) for c in cards if c]
         nonland = [p for p in picks if not p.card.is_land]
-        targets = TARGETS[bracket]
+        targets, cmd_notes = commander_targets(TARGETS[bracket], cmds)
 
         # collection alternatives (also used to answer the player's own reasons)
         cands = []
@@ -702,7 +728,7 @@ class Engine:
         violations = {b: br.check_deck(deck_cards, combos, b) for b in (3, 4)}
         est = br.estimate(deck_cards, combos)
 
-        strengths, weaknesses = [], []
+        strengths, weaknesses = list(cmd_notes), []
         for r in ROLE_ORDER:
             n, t = role_counts[r], targets[r]
             if n >= t + 2:

@@ -85,6 +85,8 @@ Te muestra:
 
 ### Subir de bracket
 
+**Lo que ya hace el comandante cuenta.** Si el comandante ya da ramp, robo, interacción o tutor (aunque sea con un costo o una condición, como el robo de Xyris o el maná de Selvala), el objetivo de ese rol baja (2 menos; 1 en protección y wipes). Al armar y al analizar aparece un aviso, por ejemplo «Xyris ya da robo: el mazo necesita 2 menos».
+
 Cada propuesta (B3, B4, B5) compara el mazo con lo que ese bracket pide (tutores, interacción, robo, ramp, protección, wipes). Si falta algo, sugiere lo mejor de tu colección para ese rol, empezando por el rol más vacío (0 de 4 tutores antes que 5 de 10 de robo). Para hacerle lugar saca lo más flojo que no sea del plan del comandante: nunca corta piezas del plan (los edicts de Missy, los wheels de Xyris) para meter un tutor.
 
 ### Cómo decide qué sugerir sacar
