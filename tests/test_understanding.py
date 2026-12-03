@@ -258,3 +258,49 @@ def test_popularity_lifts_underrated_staples_but_never_sinks_underdogs(db):
 def test_sol_ring_always_makes_the_deck(builds):
     for cmd in ("Atla Palani, Nest Tender", "Selvala, Heart of the Wilds", "Judith, the Scourge Diva"):
         assert "Sol Ring" in {p.card.name for p in builds(cmd, 4).picks}
+
+
+# ---- Lucas (Missy, 3/12): "para pasarla de B3 a B4/B5, ¿no debería sugerirme tutores, interacción?"
+def test_missy_understands_its_plan(db):
+    p = profile(db, "Missy")
+    assert {"aristocrats", "face_down", "villainous"} <= set(p["themes"])
+    assert "removal" in roles(db, "Innocent Blood") and "ramp" not in roles(db, "Imprisoned in the Moon")
+
+
+def test_upgrading_fills_missing_roles_without_cutting_the_plan(engine):
+    from collections import Counter
+    from commander_builder.engine import pick_roles
+    names = ["Missy", "Innocent Blood", "Killing Wave", "Skirk Alarmist", "Ixidron", "By Force", "Wound Reflection",
+             "Lose Focus", "Reaper from the Abyss", "Shimmer Dragon", "Sol Ring", "Arcane Signet"]
+    deck = Counter({n: 1 for n in names})
+    deck.update({"Island": 12, "Swamp": 12, "Mountain": 12})
+    a = engine.analyze(deck, "Missy", 4)
+    ins = [c for _, c, *_ in a["swaps"]]
+    assert any("tutor" in pick_roles(c) for c in ins), [c.card.name for c in ins]
+    for w, c, *_ in a["swaps"]:
+        if w.card.name in ("Innocent Blood", "Killing Wave", "Skirk Alarmist", "Ixidron"):  # Missy's engine
+            assert set(w.reasons) & set(c.reasons) - {"underdog"}, (w.card.name, c.card.name)
+
+
+# ---- Lucas (Xyris, 3/12): "el mazo es de wheels y el sistema no entiende cómo funcan con el commander"
+def test_xyris_wants_wheels(db, engine):
+    p = profile(db, "Xyris, the Writhing Storm")
+    assert p["themes"]["wheels"]["payoff"]
+    engine.bracket = 4
+    for wheel in ("Windfall", "Wheel of Fortune", "Timetwister", "Wheel and Deal", "Game Plan"):
+        pk = engine.score(db.get(wheel), p)
+        assert "full_wheel" in pk.reasons and "draw" in pk.reasons, (wheel, pk.reasons)
+    # a cantrip only you draw from doesn't make Snakes
+    assert engine.score(db.get("Brainstorm"), p).synergy < engine.score(db.get("Windfall"), p).synergy - 2
+
+
+def test_never_cut_a_wheel_from_xyris_for_something_else(engine):
+    from collections import Counter
+    deck = Counter({n: 1 for n in ["Xyris, the Writhing Storm", "Time Reversal", "Game Plan", "Wheel and Deal", "Windfall",
+                                    "Opposition", "Vicious Shadows", "Sol Ring"]})
+    deck.update({"Forest": 12, "Island": 12, "Mountain": 12})
+    for b in (4, 5):
+        a = engine.analyze(deck, "Xyris, the Writhing Storm", b)
+        for w, c, *_ in a["swaps"]:
+            if "full_wheel" in w.reasons:
+                assert "full_wheel" in c.reasons, (b, w.card.name, c.card.name)

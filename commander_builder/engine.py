@@ -105,6 +105,7 @@ def free_colors(card: Card) -> set[str]:
     return out
 
 
+GAP_ROLES = ["tutor", "interaction", "draw", "ramp", "protection", "wipe"]
 PICK_ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "protection", "recursion", "stax", "wincon"}
 DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
 PROVEN_RANK = 1500  # EDHREC rank: used ONLY as a brake on cutting, never to choose what goes in
@@ -120,6 +121,11 @@ def pick_roles(p: "Pick") -> set[str]:
 
 STAPLE_RANK = 300
 MAX_MLD = 2
+
+
+def plan_of(p: "Pick") -> set[str]:
+    """The commander-plan reasons of a pick (themes, tribal, full wheel…), without roles."""
+    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow"}
 
 
 def same_job(a: "Pick", b: "Pick") -> bool:
@@ -795,6 +801,8 @@ class Engine:
                         continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
                     if "haymaker" in weak.reasons and "haymaker" not in cand.reasons:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
+                    if weak.synergy >= 1.5 and (cand.synergy < weak.synergy or not plan_of(weak) <= set(cand.reasons)):
+                        continue  # never trade a piece of the plan (a wheel in Xyris) for something that does a different part of it
                     if not wr and not same_job(weak, cand):
                         continue  # no role we know of: only something doing the same thing for the plan (Scroll Rack → topdeck)
                     if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
@@ -807,6 +815,47 @@ class Engine:
                     swaps.append((weak, cand, why, self.why_better(weak, cand)))
                     used.add(cand.card.name)
                     break
+
+            # 2) what the bracket asks for and the deck lacks (Lucas: "para pasar Missy de B3 a B4/B5, ¿no debería
+            #    sugerirme tutores, interacción?"): bring in the best of each missing role, cutting the weakest filler
+            counts = dict(role_counts)
+            outs = {w.card.name for w, *_ in swaps}
+            # the emptiest role first, relative to what the bracket asks (0/4 tutors before 5/10 draw)
+            deficits = sorted(((targets[r] - counts.get(r, 0), r) for r in GAP_ROLES if targets.get(r, 0) - counts.get(r, 0) > 0),
+                              key=lambda x: -x[0] / targets[x[1]])
+            tutors_now = counts.get("tutor", 0)
+            for deficit, role in deficits:
+                fill = min(deficit, 3)
+                for cand in cands:
+                    if fill <= 0:
+                        break
+                    if cand.card.name in used or cand.card.name in in_deck or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
+                        continue
+                    if cand.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
+                        continue
+                    if "tutor" in cand.card.tags["roles"] and tutors_now >= br.RULES[bracket]["max_tutors"]:
+                        continue
+                    # cut: the weakest card that isn't protected, isn't a proven staple, isn't an on-plan finisher,
+                    # and doesn't do a job the deck is short on
+                    scarce = {r for r in GAP_ROLES if counts.get(r, 0) <= targets.get(r, 0)}
+                    out = next((p for p in sorted(nonland, key=lambda p: p.score)
+                                if p.card.name not in protected and p.card.name not in outs and not proven(p.card)
+                                and not ("haymaker" in p.reasons and p.synergy > 0) and not pick_roles(p) & scarce
+                                and (p.synergy <= 0 or same_job(p, cand))  # don't cut the plan (Missy's edicts) for a tutor
+                                and p.score < cand.score), None)
+                    if out is None:
+                        break
+                    gap = f"Al mazo le falta {label(role)}: tiene {counts.get(role, 0)} y para Bracket {bracket} conviene {targets[role]}."
+                    swaps.append((out, cand, [gap] + self.why_weak(out, profile, avg_score), self.why_better(out, cand)))
+                    used.add(cand.card.name)
+                    outs.add(out.card.name)
+                    for r in pick_roles(cand):
+                        counts[r] = counts.get(r, 0) + 1
+                    for r in pick_roles(out):
+                        counts[r] = counts.get(r, 0) - 1
+                    gc_now += cand.card.game_changer - out.card.game_changer
+                    tutors_now += ("tutor" in cand.card.tags["roles"]) - ("tutor" in out.card.tags["roles"])
+                    fill -= 1
 
         return {
             "commanders": cmds, "picks": picks, "unknown": unknown, "illegal": illegal,

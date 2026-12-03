@@ -83,6 +83,10 @@ Te muestra:
 - **¿A qué bracket lo querés llevar?**: tres propuestas, **Bracket 3, 4 o 5 (cEDH)**. Cada una tiene sus propios cambios sugeridos desde tu colección y sus cartas más flojas, porque cada bracket valora distinto (en cEDH pesan la velocidad, el maná rápido y los tutores; en 3 y 4, la sinergia con el plan). La de Bracket 3 además dice **qué hay que sacar para cumplir las reglas** (Game Changers de más, destrucción de tierras, turnos extra, combos infinitos de 2 cartas) y con qué reemplazarlo. Arranca mostrando el bracket elegido a la izquierda.
 - **Cartas protegidas**: nunca sugiere sacarlas, y dice por qué (comandante, pieza de combo, tutor que busca una pieza de combo, o tu motivo).
 
+### Subir de bracket
+
+Cada propuesta (B3, B4, B5) compara el mazo con lo que ese bracket pide (tutores, interacción, robo, ramp, protección, wipes). Si falta algo, sugiere lo mejor de tu colección para ese rol, empezando por el rol más vacío (0 de 4 tutores antes que 5 de 10 de robo). Para hacerle lugar saca lo más flojo que no sea del plan del comandante: nunca corta piezas del plan (los edicts de Missy, los wheels de Xyris) para meter un tutor.
+
 ### Cómo decide qué sugerir sacar
 
 Sugerir sacar una carta exige pruebas, no solo un puntaje un poco más alto:
@@ -91,6 +95,7 @@ Sugerir sacar una carta exige pruebas, no solo un puntaje un poco más alto:
 - Nunca te ofrece una carta cuyo texto **no hace nada en ese mazo** (por ejemplo, una que abarata Dinosaurios en un mazo de Humanos).
 - Una carta muy jugada necesita un reemplazo **claramente** mejor, y los staples (Sol Ring, Swords to Plowshares, Sensei's Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
 - Los **finishers del plan** (Armageddon en Winota) no se sugieren sacar.
+- Una **pieza del plan** solo se cambia por otra que haga la misma parte del plan (un wheel por otro wheel).
 
 ### Tus motivos
 
@@ -128,7 +133,7 @@ Un amigo también puede armar su propio puente (por ejemplo, si algún día se l
 
 ## 8. Qué entiende de cada comandante
 
-- **Temas**: tokens, treasures, dados, sacrificio, contadores +1/+1, instants/sorceries, castear criaturas, legendarias, cementerio, reanimación, artefactos, encantamientos, ganar vida, landfall, ETB/blink, voltron, ataque, robar, descarte, maná grande, stax, política. Distingue si el comandante **habilita** el tema o lo **cobra**, y suma sinergia a las cartas que le encajan.
+- **Temas**: tokens, treasures, dados, wheels (que los rivales roben: Xyris, Nekusar; un wheel completo vale más), boca abajo, villainous choice, sacrificio, contadores +1/+1, instants/sorceries, castear criaturas, legendarias, cementerio, reanimación, artefactos, encantamientos, ganar vida, landfall, ETB/blink, voltron, ataque, robar, descarte, maná grande, stax, política. Distingue si el comandante **habilita** el tema o lo **cobra**, y suma sinergia a las cartas que le encajan.
 - **Tribal**: detecta los tipos que le importan (los suyos, "Pirates you control", "other Dogs", listas de tipos, "sacrifice a Goblin"…) y suma a esas criaturas, a changelings y a cartas de apoyo tribal ("choose a creature type").
 - **Comandantes que ponen criaturas en juego sin pagarlas** (Atla Palani, etc.): no castiga el costo de esas criaturas, premia las bombas y los haymakers, y castiga las criaturas chicas que son un mal golpe.
 - **Comandantes que reviven un tipo con P/T fijo** (Admiral Brass): valora las criaturas de ese tipo por sus efectos, no por su tamaño.

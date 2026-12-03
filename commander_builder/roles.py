@@ -28,7 +28,7 @@ ROLE_PATTERNS = {
     ],
     "draw": [
         R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
-        R(r"draw cards equal to|draws? a card for each"),
+        R(r"draws? cards equal to|draws? a card for each|draws? seven cards|draws? that many cards"),
         R(r"whenever [^.]*, (you may )?draw a card"),
         R(r"at the beginning of [^.]*, (you may )?draw (a|an additional) card"),
         R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
@@ -38,11 +38,14 @@ ROLE_PATTERNS = {
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
     ],
     "removal": [
+        R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
+        R(r"target (artifact or creature|creature|nonland permanent) (an opponent controls )?loses all abilities and becomes"),  # Oko
         R(r"owner of target [^.]*permanent shuffles it into|put target (nonland )?permanent (on|into) [^.]*(top|bottom) of (its owner's|their) library"),
         R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
         R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
         R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
+        R(r"each player sacrifices (a|an) (creature|nonland permanent)"),  # edicts: in multiplayer they hit three people
         R(r"fights? (target|another target|up to one target)"),
         R(r"target creature gets -\d+/-\d+|target creature gets -x/-x"),
         R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
@@ -106,8 +109,9 @@ ROLE_PATTERNS = {
 THEMES = {
     "tokens": (r"create (a|an|one|two|three|four|five|x|that many|\w+) [^.]*tokens?|populate|amass",
                r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many"),
-    "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices",
-                    r"whenever [^.]*?(a|another|one or more) (nontoken )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice"),
+    "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
+                    r"its controller sacrifices it|sacrifices the rest|(destroy|exile) all creatures",
+                    r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice"),
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
     "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
@@ -145,8 +149,17 @@ THEMES = {
                  r"mana from treasures?|treasures? (spent|you sacrificed)|number of treasures?"),
     "dice": (r"roll (a|one or more|two|\w+) ([\w-]+ )?(d\d+|dice|die)|\bd20\b",
              r"whenever you roll|if you would roll|reroll|roll (a|one or more|two|\w+) additional"),
+    "face_down": (r"face[- ]down|\bmanifest|\bcloak|\bdisguise|\bmorph",
+                  r"face-down creatures?|turn (target|it|that creature) face (up|down)|turned face up|number of face-down"),
+    "villainous": (r"faces? a villainous choice", r"faces? a villainous choice"),
     "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
-                     r"whenever (you|a player|an opponent) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
+                     r"whenever (you|a player) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
+    # wheels: make OPPONENTS draw (Xyris, Nekusar, Notion Thief…). Cards that only make you draw don't count.
+    "wheels": (r"each player (discards|shuffles) [^.]*(hand|graveyard)[^.]*(draws|then draws)|each player draws|each opponent draws|"
+               r"each other player draws|target (player|opponent) draws|that player draws|players? (draws?|draw) (an additional|two|three|seven)|"
+               r"\bwheel\b|you and (that player|target opponent|each opponent) each draw|opponents? each discards? [^.]*draws?",
+               r"whenever an opponent draws|whenever a player draws|opponent draws a card except|whenever (a player|an opponent) draws|"
+               r"each opponent who drew|for each card (an opponent|that player) drew"),
     "discard": (r"discards?|madness|wheel|each player discards",
                 r"whenever (a player|an opponent|you) discards?|madness|for each card discarded"),
     "big_power": (r"^$",  # enabler = a creature with high power for its cost, checked via power/cmc
@@ -221,6 +234,8 @@ def tag_card(card: Card) -> Card:
                 roles.add(role)
         if "Overload" in card.keywords and roles & {"removal"}:
             roles.add("wipe")
+        if "ramp" in roles and re.search(r"^enchant (creature|permanent|nonland permanent)", text, re.M) and "removal" in roles:
+            roles.discard("ramp")  # Imprisoned in the Moon: the land it makes is the opponent's
         if "ramp" in roles and card.cmc > 5:
             roles.discard("ramp")
         if "ramp" in roles and not _really_ramps(text):
@@ -369,6 +384,8 @@ def power_score(card: Card, text: str, roles: set) -> float:
     if re.search(r"you may pay \{0\}|without paying its mana cost|free", text):
         s += 0.4
     s += 0.35 * len(roles - {"wincon"})       # multi-role cards are efficient
+    if "Planeswalker" in card.type_line:
+        s += 1.0                             # a loyalty ability every turn is repeated value
     if "ramp" in roles:
         # net mana: Sol Ring / Mana Crypt tap for two for free; a 2-mana rock that fixes is the normal bar
         if re.search(r"(^|\n)\{t\}: add (\{c\}\{c\}|\{[wubrgc]\}\{[wubrgc]\}|two mana|three mana)", text):
@@ -408,8 +425,8 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
-                   "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "legends", "stax", "goad_politics"]
+                   "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
+                   "big_mana", "big_power", "topdeck", "dice", "face_down", "villainous", "legends", "stax", "goad_politics"]
 
 
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
@@ -581,6 +598,10 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if s:
             score += s
             reasons.append(t)
+    w = profile["themes"].get("wheels") or {}
+    if w.get("payoff") and FULL_WHEEL_RE.search(card.text):
+        score += 1.0  # a full wheel: every opponent draws seven (Xyris: 21 Snakes)
+        reasons.append("full_wheel")
     if attack_not and card.is_creature and not card.tags["types"] & attack_not and "Changeling" not in card.keywords \
             and effective_cmc(card, card.tags["roles"]) <= 3:
         score += 1.0 + 0.5 * bool(re.search(r"haste|flying|can't be blocked|menace", card.text))
@@ -604,6 +625,9 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     return round(score, 2), reasons
 
 
+FULL_WHEEL_RE = re.compile(r"draws? seven|discards? (their|his or her|your) hands?[^.]*(then )?draws?|"
+                           r"shuffles? (their|his or her|your) hand[^.]*draws?|draws? cards equal to the (greatest|number of cards)")
+
 BOARD_THEMES = {"attack", "voltron", "tokens", "stax", "counters"}
 
 TYPAL_SUPPORT_RE = re.compile(r"choose a creature type|creature type of your choice|chosen (creature )?type|"
@@ -614,11 +638,11 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad_politics": "política/goad",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve",
 }
 
 

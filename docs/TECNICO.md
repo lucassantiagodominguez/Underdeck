@@ -148,6 +148,8 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
    - **Margen**: +1.5 de puntaje; +3 si la carta es probada (Game Changer o rank EDHREC ≤ 1500) o si ya cumple un rol dentro del plan; y una probada solo sale por algo con `power` igual o mayor.
    - **Staples** (rank ≤ 300: Sol Ring, Swords, Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
    - **Finishers del plan** (haymaker con sinergia, como Armageddon en Winota) nunca se sugieren sacar.
+6b. **Roles que faltan para el bracket** (`GAP_ROLES`): por cada rol debajo del objetivo, ordenados por lo vacío que está (faltante/objetivo), hasta 3 cartas de la colección de ese rol (respetando Game Changers y tutores del bracket). Se corta la carta más floja que no esté protegida, no sea probada, no sea finisher del plan, no cumpla un rol escaso y no tenga sinergia (salvo `same_job`). El motivo dice «Al mazo le falta X: tiene N y para Bracket B conviene M».
+   - Frenos extra en los cambios: una carta con sinergia ≥ 1.5 solo sale por otra con igual o más sinergia y las mismas razones de plan (`plan_of`).
 7. En Bracket 3, `_bracket3_cuts`: Game Changers de más (los de menor puntaje), destrucción masiva de tierras, turnos extra de más y una pieza (la más floja) de cada combo no permitido, cada una con reemplazo de la colección del mismo rol (una básica si es tierra).
 
 ### Explicaciones (`explain.py`)
