@@ -418,3 +418,26 @@ def test_restricted_mana_is_only_ramp_where_it_can_be_spent(db, engine):
     assert "ramp" not in engine.score(db.get("Soldevi Machinist"), profile(db, "Tasigur, the Golden Fang")).reasons
     assert "ramp" in engine.score(db.get("Soldevi Machinist"), profile(db, "Urza, Lord High Artificer")).reasons
     assert "ramp" in tag_card(db.get("Sol Ring")).tags["roles"]
+
+
+@pytest.mark.parametrize("name,role", [
+    ("Sylvan Library", "draw"), ("Necropotence", "draw"), ("Howling Mine", "draw"), ("Animate Dead", "recursion"),
+    ("Victimize", "recursion"), ("Past in Flames", "recursion"), ("Flusterstorm", "counter"), ("Snuff Out", "removal"),
+    ("Fire Covenant", "removal"), ("Comet Storm", "removal"), ("Delete", "wipe"), ("Culling Ritual", "wipe"),
+    ("Demonic Consultation", "tutor"), ("Simian Spirit Guide", "ramp"), ("Spirit of the Labyrinth", "stax"),
+    ("Magus of the Moon", "stax"), ("Thalia, Heretic Cathar", "stax"), ("Lena, Selfless Champion", "protection"),
+    ("Blade Historian", "wincon")])
+def test_edhrec_audit_blind_spots(db, name, role):
+    """Good cards Lucas owns that EDHREC plays a lot and the rules saw no job for (tools/edhrec_audit.py)."""
+    assert role in roles(db, name)
+
+
+def test_bracket_4_prefers_staples_over_weak_theme_cards(db, engine):
+    """Lucas: B4 wasn't really optimized — Ghoulsteed (mill theme) beat Demonic Tutor and Rhystic Study."""
+    p = profile(db, "Tasigur, the Golden Fang")
+    engine.bracket = 4
+    weak = engine.score(db.get("Ghoulsteed"), p).score
+    for n in ("Demonic Tutor", "Rhystic Study", "Counterspell"):
+        assert engine.score(db.get(n), p).score > weak, n
+    engine.bracket = 3  # B3 keeps its underdogs: the theme card can still compete there
+    assert engine.score(db.get("Ghoulsteed"), p).score > weak

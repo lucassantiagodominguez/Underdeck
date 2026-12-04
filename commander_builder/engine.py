@@ -11,7 +11,7 @@ from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos, is_loaded as combos_offline, with_sinks
 from .motives import interpret
-from .roles import apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -276,6 +276,7 @@ class DeckResult:
         return len(self.commanders) + len(self.picks) + sum(self.basics.values())
 
 
+B4_POPULARITY = 0.6  # on top of roles.POPULARITY_WEIGHT, only in Bracket 4
 TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
 
 
@@ -313,6 +314,12 @@ class Engine:
         elif nar["needs"]:
             reasons = reasons + ["narrow"]  # "Dinosaur spells cost {1} less" in a Human deck: that text does nothing
         base_power = nar["power"] if nar["needs"] and fits else card.tags["power"]
+        if self.bracket == 4:
+            # Optimized (Lucas, 2026-12-04): proven staples (Rhystic Study, Toxic Deluge) win their slot. General
+            # popularity only, never this commander's; it lifts, it never pushes an underdog down.
+            pop = popular_quality(card)
+            if pop is not None and pop > base_power:
+                base_power += B4_POPULARITY * (pop - base_power)
         cheat = profile.get("cheat")
         bonus = 0.0
         if is_haymaker(card):
@@ -360,7 +367,14 @@ class Engine:
             total = cedh_power(card) + (base_power - card.tags["power"]) + 0.6 * syn + (0.4 if roles else 0.0) + bonus
         else:
             total = bonus
-            total += base_power + 1.3 * syn + (0.6 if roles else 0.0)
+            # mechanics where small cards ARE the plan (Winota's attackers, Brass's Pirates, cheat targets) count in full
+            core = any(r.startswith("typal") or r in ("trigger_attacker", "cheat", "recur_target", "mld_board") for r in reasons)
+            # overlapping themes (graveyard + reanimator both see "mill") shouldn't stack without limit
+            syn_eff = syn if syn <= 2.5 or core else 2.5 + 0.5 * (syn - 2.5)
+            if self.bracket >= 4 and not core:
+                # Optimized: a weak card doesn't get in on a generic theme alone (Ghoulsteed over Demonic Tutor, Lucas)
+                syn_eff *= min(1.0, max(0.4, (base_power - 3.5) / 3))
+            total += base_power + (1.3 if self.bracket <= 3 else 1.0) * syn_eff + (0.6 if roles else 0.0)
             if self.bracket >= 4 and "stax" in roles:
                 total += 1.2
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)

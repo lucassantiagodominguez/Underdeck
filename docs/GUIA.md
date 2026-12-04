@@ -71,6 +71,10 @@ Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si 
 
 ---
 
+### Bracket 4: optimizado
+
+En B4 los staples probados ganan su lugar: además del texto de la carta, pesa más el ranking general de EDHREC (lo jugada que es en todo Commander, nunca la del comandante; solo sube puntaje). Una carta floja no entra solo por encajar con un tema genérico; sí entran las piezas chicas que son el plan (los atacantes de Winota, los Piratas de Brass, lo que el comandante pone gratis). En B3 los underdogs siguen mandando. EDHREC del comandante se usa solo como control (`tools/edhrec_audit.py`) para encontrar cartas que las reglas no entienden.
+
 ### Mazos de torneo del comandante
 
 Al armar o analizar, Underdeck mira en EDHTop16 qué cartas juegan los mazos de torneo de tu comandante (y en qué porcentaje). Esas cartas suman puntos con peso moderado: hasta +2 en Bracket 5 y +1.5 en 3/4, la mitad si es un staple genérico, y menos si el comandante tiene pocas listas. La sinergia propia sigue mandando, así que los underdogs siguen entrando. En «Por qué está» aparece «La juega el 98% de los mazos de torneo de…». No usa EDHREC ni Moxfield (Moxfield no deja leer sus mazos desde programas).

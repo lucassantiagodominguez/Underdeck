@@ -25,6 +25,7 @@ ROLE_PATTERNS = {
         R(r"spells you cast cost \{[12]\} less"),
         R(r"add one mana of any color"),
         R(r"(^|\n|\. )(sacrifice an? (creature|artifact)|)[: ]*add \{[wubrgc]\}\{[wubrgc]\}"),  # Ashnod's Altar, Dark Ritual
+        R(r"exile (this card|~) from your hand: add"),  # Simian / Elvish Spirit Guide
     ],
     "draw": [
         R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
@@ -35,15 +36,18 @@ ROLE_PATTERNS = {
         R(r"look at the top (\w+) cards of your library\. put (two|three|\w+) of them into your hand"),
         R(r"(reveal|look at) the top (two|three|four|five|six|seven|eight|nine|ten|x) cards of your library[^\n]*?(put (one pile|\w+ of them|any number|all|those|the rest)[^.\n]*into your hand|into your hand)"),
         R(r"\{[^}]*\}[^:]*: draw a card"),
+        R(r"draws? (an|two|\w+) additional cards?"),  # Sylvan Library, Howling Mine
+        R(r"pay 1 life: exile the top card of your library"),  # Necropotence
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
     ],
     "removal": [
         R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
         R(r"target (artifact or creature|creature|nonland permanent) (an opponent controls )?loses all abilities and becomes"),  # Oko
         R(r"owner of target [^.]*permanent shuffles it into|put target (nonland )?permanent (on|into) [^.]*(top|bottom) of (its owner's|their) library"),
-        R(r"(destroy|exile) (up to (one|two) )?target (nonland |noncreature |nonartifact )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
+        R(r"(destroy|exile) (up to (one|two) )?target (non-?\w+ )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
         R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
+        R(r"damage divided as you choose among (any number of|one, two, or three|up to \w+) targets?|deals? x damage to each of (them|up to \w+ targets)"),  # Fire Covenant, Comet Storm, Jaya's
         R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
         R(r"each player sacrifices (a|an) (creature|nonland permanent)"),  # edicts: in multiplayer they hit three people
         R(r"fights? (target|another target|up to one target)"),
@@ -51,7 +55,7 @@ ROLE_PATTERNS = {
         R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
         R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
     ],
-    "counter": [R(r"counter target (\w+ )?(spell|ability|activated|triggered)"),
+    "counter": [R(r"counter target ([\w ]+? )?(spell|ability|activated|triggered)"),  # "instant or sorcery spell" (Flusterstorm)
                 R(r"change the target of target spell|choose new targets for target spell")],  # Deflecting Swat
     "wipe": [
         R(r"(destroy|exile) all (other )?(nonland permanents|creatures|artifacts|enchantments|permanents|nonland|attacking)"),
@@ -60,13 +64,17 @@ ROLE_PATTERNS = {
         R(r"return all (nonland permanents|creatures|other creatures|nonland)[^.]* to (their|its) owners'? hands?"),
         R(r"each (player|opponent) sacrifices (all|that many|x|two|three)"),
         R(r"each creature (gets|deals damage)"),
+        R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
         R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
     ],
-    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?")],
+    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?"),
+              R(r"until you reveal a card with the chosen name\. put that card into your hand")],  # Demonic Consultation, Tainted Pact
     "stax": [
         R(r"can't attack you( or planeswalkers you control)? unless"),  # Ghostly Prison, Propaganda
         R(r"spells? with [^.]*(mana value|the chosen)[^.]*can't be cast|can't be cast|spells with the chosen name"),
-        R(r"(each|your) opponents? can't|players can't"),
+        R(r"(each|your) opponents? can't|players can't|each player can't"),
+        R(r"nonbasic lands are (mountains|islands|swamps|forests|plains)"),  # Blood Moon, Magus of the Moon
+        R(r"(creatures|permanents|lands)[^.]*your opponents control enter tapped"),
         R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
         R(r"(creatures|permanents|artifacts) (your opponents control )?(lose all abilities|have no abilities)"),
         R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|spells cost \{[12]\} more"),
@@ -79,7 +87,7 @@ ROLE_PATTERNS = {
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
     ],
     "protection": [
-        R(r"(creatures|permanents|other creatures) you control (gain|have) [^.]*?(hexproof|indestructible|shroud|protection)"),
+        R(r"(creatures|permanents|other creatures) you control( with [^.]*?)? (gain|have) [^.]*?(hexproof|indestructible|shroud|protection)"),
         R(r"equipped creature has [^.]*?(shroud|hexproof|indestructible|protection)"),  # Lightning Greaves, Swiftfoot Boots
         R(r"phase out"),
         R(r"target (creature|permanent) you control gains? (hexproof|indestructible|protection|shroud)"),
@@ -89,6 +97,7 @@ ROLE_PATTERNS = {
         R(r"return (target|up to \w+ target|a|all) [^.]*cards? from your graveyard to (your hand|the battlefield)"),
         R(r"from (your|a) graveyard (to|onto) the battlefield"),
         R(r"you may (cast|play) [^.]* from your graveyard"),
+        R(r"return the chosen cards? to the battlefield|return enchanted creature card to the battlefield|cards? in your graveyard gains? flashback"),  # Victimize, Animate Dead, Past in Flames
     ],
     "wincon": [
         R(r"you win the game"),
@@ -103,7 +112,8 @@ ROLE_PATTERNS = {
         R(r"creatures you control (gain [^.]*? and )?get \+([2-9]|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),  # +1/+1 (Stampede Driver) isn't an Overrun
         R(r"whenever [^.]*creatures? [^.]*(dies|die)[^.]*(loses? \d+ life|deals? \d+ damage)"),
         R(r"\binfect\b|poison counter"),
-        R(r"creatures you control (gain [^.]*? and )?(can't be blocked|gain [^.]*can't be blocked)"),  # the whole team, not one sneaky body
+        R(r"creatures you control (gain [^.]*? and )?(can't be blocked|gain [^.]*can't be blocked)"),
+        R(r"(attacking )?creatures you control (have|gain) double strike"),  # Blade Historian  # the whole team, not one sneaky body
     ],
 }
 

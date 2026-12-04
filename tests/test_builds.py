@@ -99,11 +99,12 @@ def test_suggested_swaps_are_sane(engine, builds, cmd, partner, bracket):
         r = builds(cmd, bracket, partner)
         deck = Counter({c.name: 1 for c in r.commanders}) + Counter({p.card.name: 1 for p in r.picks}) + Counter(r.basics)
         a = engine.analyze(deck, cmd, bracket, partner=partner)
-        for weak, cand, *_ in a["swaps"]:
+        for weak, cand, why, *_ in a["swaps"]:
             ctx = (cmd, bracket, weak.card.name, cand.card.name)
             assert not set(cand.reasons) & DUD_REASONS, ctx
             wr = pick_roles(weak) - {"wincon"}
-            assert not wr or wr & pick_roles(cand), ctx
+            gap = why[0].startswith("Al mazo le falta")  # filling an empty role from a role the deck has extra of
+            assert gap or not wr or wr & pick_roles(cand), ctx
             if proven(weak.card):
                 assert cand.score >= weak.score + 3 and cand.card.tags["power"] >= weak.card.tags["power"], ctx
             if staple(weak.card):

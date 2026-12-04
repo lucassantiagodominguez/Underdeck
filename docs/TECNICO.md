@@ -116,6 +116,10 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 ---
 
+### Sinergia efectiva y B4
+
+`Engine.score` (B3/B4): sinergia > 2.5 suma la mitad del exceso (temas superpuestos), salvo razones de plan central (`typal*`, `trigger_attacker`, `cheat`, `recur_target`, `mld_board`). En B4, sin plan central, la sinergia se multiplica por `clamp((power − 3.5)/3, 0.4, 1)`, el peso es 1.0 (B3: 1.3) y el poder base sube `B4_POPULARITY (0.6) × (popular_quality − poder)` si la popularidad general es mayor. `tools/edhrec_audit.py` compara un armado con la página de EDHREC del comandante (solo diagnóstico).
+
 ### Mazos de torneo (`cedh_meta.commander_cards`, `engine.tourney_weights`)
 
 Lee la pestaña *staples* de `edhtop16.com/commander/<nombre>` (parejas: `A / B`, con la barra codificada): las 100 cartas más jugadas con su `playRateLastYear`, y la cantidad de eventos. Caché 7 días en `edhtop16_cmd/`. Confianza = min(1, 0.4 + eventos/40). Peso en `Engine.score`: `TOURNEY_WEIGHT (2.0) × (1 en B5, 0.75 en B3/B4) × playRate × confianza × (0.5 si es staple)`, razón `tournament`. Se ignoran cartas con playRate < 15%. Las pruebas lo apagan con `UNDERDECK_NO_TOURNEY=1` (conftest) e inyectan `profile["tourney"]`.
