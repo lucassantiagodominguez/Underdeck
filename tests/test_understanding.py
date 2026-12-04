@@ -463,3 +463,11 @@ def test_typed_protection_counts_when_the_commander_has_that_type(db, engine):
     card = db.get("General's Enforcer")
     assert "protection" in engine.score(card, profile(db, "Mr. House, President and CEO")).reasons
     assert "protection" not in engine.score(card, profile(db, "Xyris, the Writhing Storm")).reasons  # a Snake
+
+
+def test_pacts_cost_what_you_pay_next_turn(db):
+    """Lucas: why Pact of the Titan? It looked free (cmc 0) and "repeated value" (a one-time 'next upkeep' trigger)."""
+    from commander_builder.roles import effective_cmc, tag_card
+    titan = tag_card(db.get("Pact of the Titan"))
+    assert effective_cmc(titan) == 5 and titan.tags["power"] < 6
+    assert effective_cmc(tag_card(db.get("Pact of Negation"))) == 0  # free interaction on the winning turn stays free

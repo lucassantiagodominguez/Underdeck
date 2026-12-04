@@ -50,7 +50,7 @@ def quality_notes(card: Card) -> list[str]:
         out.append("cara")
     if "Instant" in card.type_line or "flash" in card.keywords:
         out.append("instantánea")
-    if re.search(r"\bwhenever\b|at the beginning of", t):
+    if re.search(r"\bwhenever\b|at the beginning of (?!(the|your) next)", t):
         out.append("da valor repetido")
     if re.search(r"for each|\bx\b|double", t):
         out.append("escala")

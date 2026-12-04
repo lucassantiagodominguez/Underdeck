@@ -403,6 +403,11 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     if re.search(r"(this spell|it) costs \{1\} less to cast for each|costs \{x\} less to cast, where x|^convoke|\bdelve\b|\bimprovise\b|affinity for",
                  card.oracle_text, re.I | re.M) or "Convoke" in card.keywords or "Delve" in card.keywords or "Affinity" in card.keywords:
         return max(min(card.cmc, 2.0), card.cmc - 5)  # usually much cheaper in a real game
+    pact = re.search(r"at the beginning of your next upkeep, pay ((?:\{[^}]+\})+)\. if you don't, you lose the game", card.oracle_text, re.I)
+    if pact and not roles & {"counter", "tutor", "removal", "protection"}:
+        # Pact of the Titan: free today, five mana tomorrow (or you lose). Free interaction/tutors (Pact of Negation,
+        # Slaughter Pact) are the exception: you cast them on the turn you win or to survive one
+        return float(sum(int(x) if x.isdigit() else 1 for x in re.findall(r"\{([^}]+)\}", pact.group(1))))
     kick = re.search(r"(?:multi)?kicker \{(\d+)\}", card.oracle_text, re.I)
     if card.cmc == 0 and kick and not card.is_land:
         return float(kick.group(1))  # Everflowing Chalice does nothing for {0}
@@ -440,7 +445,7 @@ def power_score(card: Card, text: str, roles: set) -> float:
     s -= max(0.0, cmc - 5) * 0.5            # expensive needs to be worth it
     if "Instant" in card.type_line or "flash" in card.keywords:
         s += 0.8
-    if re.search(r"\bwhenever\b|at the beginning of", re.sub(r"(sacrifice|exile|destroy) (it|that creature|that token|them)[^.]*at the beginning of the next end step|at the beginning of the next end step, (sacrifice|exile)", "", text)):
+    if re.search(r"\bwhenever\b|at the beginning of (?!(the|your) next)", re.sub(r"(sacrifice|exile|destroy) (it|that creature|that token|them)[^.]*at the beginning of the next end step|at the beginning of the next end step, (sacrifice|exile)", "", text)):
         s += 0.8                             # repeatable value
     if re.search(r"for each|\bx\b|double", text):
         s += 0.5                             # scales in multiplayer
