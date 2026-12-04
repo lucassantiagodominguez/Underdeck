@@ -265,3 +265,20 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .px-miss { color: var(--accent); font-weight: 700; }
 .px-ok { color: var(--good); }
 .row .spacer { flex: 1; }
+
+#fitCard { width: 100%; }
+#tab-fit select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.fit-head { display: flex; gap: 16px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.fit-head img { width: 150px; border-radius: 8px; flex: none; cursor: pointer; }
+.fit-verdict { font-weight: 700; font-size: 16px; }
+.fit-verdict.yes { color: var(--good); }
+.fit-verdict.no { color: var(--accent); }
+.fit-group { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.fit-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr; gap: 10px; padding: 9px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.fit-row.fit-entra { border-left: 3px solid var(--good); }
+.fit-deck a { color: var(--text); font-weight: 600; text-decoration: none; }
+.fit-deck a:hover { color: var(--accent); }
+@media (max-width: 640px) {
+  .fit-head img { width: 100px; }
+  .fit-row { grid-template-columns: 1fr; gap: 4px; }
+}

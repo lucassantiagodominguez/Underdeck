@@ -113,7 +113,7 @@ $("#fileInput").onchange = async (e) => {
 };
 
 /* ===================== commander search ===================== */
-function setupSearch(input, list, onPick) {
+function setupSearch(input, list, onPick, endpoint) {
   let items = [], sel = -1, t;
   const render = () => {
     list.innerHTML = items.map((c, i) => `<div class="opt ${i === sel ? "sel" : ""}" data-i="${i}">
@@ -122,7 +122,7 @@ function setupSearch(input, list, onPick) {
     list.classList.remove("hidden");
   };
   const search = async () => {
-    items = await api(`/api/commanders?q=${encodeURIComponent(input.value)}&owned=${$("#ownedOnly").checked ? 1 : 0}`);
+    items = await api(endpoint ? endpoint(input.value) : `/api/commanders?q=${encodeURIComponent(input.value)}&owned=${$("#ownedOnly").checked ? 1 : 0}`);
     sel = -1; render();
   };
   input.oninput = () => { clearTimeout(t); t = setTimeout(search, 150); };
@@ -513,6 +513,63 @@ $("#recBtn").onclick = async () => {
   status(); btn.disabled = false;
 };
 
+/* ===================== ¿dónde va esta carta? ===================== */
+const FIT = { card: "", data: null };
+setupSearch($("#fitCard"), $("#fitList"), (c) => { FIT.card = c.name; CARDS.set(c.name, c); }, (q) => `/api/cards?q=${encodeURIComponent(q)}`);
+$("#fitBtn").onclick = async () => {
+  const btn = $("#fitBtn"); btn.disabled = true;
+  try {
+    const card = FIT.card && FIT.card === $("#fitCard").value ? FIT.card : $("#fitCard").value.trim();
+    if (!card) throw new Error("Escribí el nombre de una carta.");
+    const url = $("#fitFolder").value.trim();
+    status("Probando la carta en tus mazos…");
+    const { job } = await api("/api/card_fit", { card, url, bracket: +$("#fitBracket").value });
+    FIT.data = await waitJob(job, status);
+    renderFit();
+  } catch (e) { toast(e.message, true); }
+  status(); btn.disabled = false;
+};
+function renderFit() {
+  const d = FIT.data; if (!d) return;
+  CARDS.set(d.card, { name: d.card, image: d.image });
+  const q = d.quality;
+  const head = { entra: "Entra", encaja: "Encaja, pero no mejora", no: "No le sirve", ya: "Ya la tiene", colores: "Fuera de colores", error: "No pude analizarlo" };
+  const groups = {};
+  d.rows.forEach((r) => (groups[r.status] = groups[r.status] || []).push(r));
+  const row = (r) => {
+    if (r.out) CARDS.set(r.out, { name: r.out, image: r.out_image });
+    if (r.rival) CARDS.set(r.rival, { name: r.rival, image: r.rival_image });
+    const deck = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.deck)}</a>` : esc(r.deck);
+    let body = "";
+    if (r.status === "entra") {
+      body = `Sacaría <b class="px-name" data-card="${esc(r.out)}">${esc(r.out)}</b> (${r.out_score} → ${r.score}).`
+        + (r.plan && r.plan.length ? ` Le suma: ${r.plan.map(esc).join(", ")}.` : "")
+        + (r.why && r.why.length ? `<div class="muted small">${r.why.map(esc).join(" ")}</div>` : "")
+        + (r.why_out && r.why_out.length ? `<div class="muted small">${esc(r.out)}: ${r.why_out.map(esc).join(" ")}</div>` : "");
+    } else {
+      const rv = r.rival ? `<b class="px-name" data-card="${esc(r.rival)}">${esc(r.rival)}</b>` : "";
+      body = esc(r.text || "") + (!r.rival ? "" : r.rival_score >= r.score
+        ? ` <span class="muted small">La más floja que hace lo mismo es ${rv} y puntúa más (${r.rival_score} contra ${r.score}).</span>`
+        : r.score - r.rival_score < 1.5
+          ? ` <span class="muted small">Le gana por poco a ${rv} (${r.score} contra ${r.rival_score}): no alcanza para cambiarla.</span>`
+          : ` <span class="muted small">Puntúa más que ${rv} (${r.score} contra ${r.rival_score}), pero esa carta cumple un rol que el mazo necesita o es mucho más jugada: no la cambiaría.</span>`);
+    }
+    return `<div class="fit-row fit-${r.status}"><div class="fit-deck">${deck} <span class="muted small">B${r.bracket}</span></div><div>${body}</div></div>`;
+  };
+  $("#fitView").innerHTML = `
+    <div class="fit-head">
+      <img src="${esc(d.image)}" data-card="${esc(d.card)}" alt="${esc(d.card)}">
+      <div>
+        <h3 style="margin:0 0 6px">${esc(d.card)}</h3>
+        <div class="fit-verdict ${d.worth ? "yes" : "no"}">${esc(d.verdict)}</div>
+        <div class="muted small" style="margin-top:6px">Sola, es una carta <b>${esc(q.label)}</b>: mejor que el ${q.percentile}% de las cartas de Commander.</div>
+      </div>
+    </div>
+    ${["entra", "encaja", "no", "ya", "colores", "error"].filter((k) => groups[k]).map((k) => `
+      <h4 class="fit-group">${head[k]} (${groups[k].length})</h4>
+      ${k === "colores" ? `<p class="muted small">${groups[k].map((r) => esc(r.deck)).join(" · ")}</p>` : groups[k].map(row).join("")}`).join("")}`;
+}
+
 /* ===================== proxies ===================== */
 const PX = { data: null, filter: "missing", q: "" };
 $("#pxMore").onclick = () => { $("#pxDecks").classList.toggle("hidden"); };
@@ -616,6 +673,7 @@ function applyWebLinks(st) {
       const st = await refreshState();
       if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
       if (st.archidekt_folder && !$("#pxFolder").value) { $("#pxFolder").value = st.archidekt_folder; }
+      if (st.archidekt_folder && !$("#fitFolder").value) { $("#fitFolder").value = st.archidekt_folder; }
       if (!st.loading) { if (st.archidekt_folder && (!window.UNDERDECK_WEB || st.proxy)) loadFolder(st.archidekt_folder); break; }
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));

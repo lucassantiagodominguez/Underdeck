@@ -239,9 +239,21 @@ def creature_types(card: Card) -> set[str]:
     return set(m.group(1).split()) if m and "Creature" in card.type_line else set()
 
 
+def _keep_action_reminder(m: re.Match) -> str:
+    """Reminder text goes, except after a triggered or activated ability: there it explains a keyword action the
+    rules may not know by name (The Queen of Dale: "you recruit. (Draw a card, then discard…, create a 1/1 …)"),
+    while after a static keyword (Flying, Ward, Kicker) it only repeats the rules."""
+    line = m.string[m.string.rfind("\n", 0, m.start()) + 1: m.start()]
+    if not re.match(r"\s*(When|Whenever|At)\b|[^(]*:", line):
+        return m.group(1)
+    # kept inside the sentence it explains, so a narrow sentence stays narrow with its explanation
+    # (Tavern Scoundrel: "whenever you win a coin flip, create two Treasures (… add one mana …)" is still coin-only)
+    return " — " + m.group(2).strip().rstrip(".").replace(". ", "; ") + m.group(1)
+
+
 def _text(card: Card) -> str:
     # remove reminder text, replace card name with ~ so patterns about "this" match
-    t = re.sub(r"\([^)]*\)", "", card.oracle_text)
+    t = re.sub(r"(\.?)\s*\(([^)]*)\)", _keep_action_reminder, card.oracle_text)
     for part in card.name.split(" // "):
         t = t.replace(part, "~")
     return t.lower()

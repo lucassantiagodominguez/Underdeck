@@ -133,6 +133,17 @@ Pestaña **Comandantes**: rankea los comandantes que tenés (y parejas de partne
 
 Cada uno muestra cartas clave, temas detectados, roles flojos y sus mejores combos. Tarda unos 30 segundos en la web (más en el celu); abajo de las pestañas va mostrando por qué comandante va.
 
+### ¿Dónde va esta carta?
+
+Pestaña **¿Dónde va?**: escribís una carta (cualquiera, la tengas o no) y la app la prueba en cada mazo de tu carpeta de Archidekt con las mismas reglas que «Analizar un mazo». Usa el bracket que tenga cada mazo en Archidekt (o el que elijas). Para cada mazo dice:
+- **Entra**: mejora el mazo, y te dice qué carta sacarías y por qué.
+- **Encaja, pero no mejora**: le sirve al plan, pero no le gana con claridad a nada (te muestra con cuál competiría).
+- **No le sirve**, **Ya la tiene** o **Fuera de colores**.
+
+Arriba va el veredicto: «Vale la pena en…» solo si entra en algún mazo; si no, te dice que no la recomienda. También dice qué tan buena es la carta sola (mejor que el X% de las cartas de Commander). Los mazos de Archidekt se leen una vez y se recuerdan 30 minutos, así que preguntar por varias cartas seguidas es rápido.
+
+La app ahora también lee las acciones nuevas que se explican entre paréntesis en las habilidades que se disparan o se activan (recruit, connive, explore, investigate, Food…). El paréntesis de las palabras clave fijas (vuela, ward, kicker) se sigue ignorando.
+
 ### Proxies
 
 Pestaña **Proxies**: cruza tu colección con todos los mazos de tu carpeta de Archidekt (y listas pegadas, separadas por `---`). Para cada staple (Game Changer o top 1000 de EDHREC), cada carta que usan 2 o más mazos tuyos y cada carta de un mazo que no tenés muestra cuántas copias **tenés**, cuántas usan tus mazos **sumados** y cuántas **faltan** para tenerlos todos armados a la vez. Con «Copias mínimas de cada staple» podés pedir, por ejemplo, 2 copias de cada staple aunque hoy no estén en tus mazos. Las básicas no se cuentan. **Copiar lista para imprimir** / **Descargar .txt** dan la lista `N Carta` de lo que falta, lista para pegar en tu sitio de proxies.

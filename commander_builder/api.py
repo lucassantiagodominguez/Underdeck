@@ -222,8 +222,23 @@ class AppState:
         """Copies owned vs. copies your decks use, for printing proxies."""
         from .proxies import proxy_report
         def job(log):
-            decks = []
-            if url:
+            decks = self._read_decks(url, decks_text, log)
+            out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0))
+            for r in out["rows"]:
+                r["image"] = self.db.get(r["name"]).image
+            return out
+        return self.start_job(job)
+
+    def _read_decks(self, url: str, decks_text: list[str] | None, log, fresh: bool = False) -> list[dict]:
+        """Every deck in an Archidekt folder (kept for 30 minutes, so asking about several cards is quick) + pasted lists."""
+        import time
+        decks = []
+        if url:
+            cache = self.__dict__.setdefault("_decks_cache", {})
+            hit = cache.get(url)
+            if hit and not fresh and time.time() - hit[0] < 1800:
+                decks = list(hit[1])
+            else:
                 listed = archidekt.list_decks(url)
                 self.settings_set("archidekt_folder", url)
                 for i, d in enumerate(listed, 1):
@@ -232,16 +247,43 @@ class AppState:
                         full = archidekt.fetch_deck(d["id"])
                     except Exception:
                         continue
-                    decks.append({"name": full["name"] or d["name"], "cards": full["cards"]})
-            for i, t in enumerate(decks_text or [], 1):
-                cards, _ = parse_deck(t)
-                if cards:
-                    decks.append({"name": f"Lista pegada {i}", "cards": cards})
-            out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0))
-            for r in out["rows"]:
-                r["image"] = self.db.get(r["name"]).image
-            return out
+                    decks.append({"name": full["name"] or d["name"], "cards": full["cards"], "commanders": full["commanders"],
+                                  "bracket": full.get("bracket"), "url": full["url"]})
+                cache[url] = (time.time(), list(decks))
+        for i, t in enumerate(decks_text or [], 1):
+            cards, _ = parse_deck(t)
+            if cards:
+                decks.append({"name": f"Lista pegada {i}", "cards": cards})
+        return decks
+
+    def card_fit(self, card: str, url: str, decks_text: list[str] | None = None, bracket: int = 4, fresh: bool = False) -> str:
+        """«¿Dónde va esta carta?»: which of your decks it improves, and what it replaces."""
+        from .cardfit import card_fit
+        from .engine import Engine
+        if not url and not decks_text:
+            raise ValueError("Pegá el link de tu carpeta de Archidekt (o alguna lista).")
+        if not self.db.get(card or ""):
+            raise ValueError(f"No encuentro «{card}». Elegila de la lista que aparece al escribir.")
+        def job(log):
+            decks = self._read_decks(url, decks_text, log, fresh)
+            if not decks:
+                raise ValueError("No pude leer ningún mazo.")
+            return card_fit(Engine(self.db, self.col, log=lambda m: None), card, decks, int(bracket or 4), log)
         return self.start_job(job)
+
+    def search_cards(self, q: str) -> list[dict]:
+        if not self.db:
+            return []
+        q = q.lower().strip()
+        if len(q) < 2:
+            return []
+        out = []
+        for c in self.db.cards:
+            if q in c.name.lower() and "Basic" not in c.type_line:
+                out.append({"name": c.name, "image": c.image, "identity": "".join(sorted(c.color_identity)),
+                            "owned": bool(self.col and self.col.owns(c.name)), "starts": c.name.lower().startswith(q)})
+        out.sort(key=lambda x: (not x["starts"], not x["owned"], len(x["name"]), x["name"]))
+        return out[:30]
 
     def set_proxy(self, url: str) -> dict:
         import os

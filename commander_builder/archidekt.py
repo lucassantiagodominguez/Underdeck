@@ -114,5 +114,5 @@ def fetch_deck(url_or_id: str) -> dict:
             commanders.append(name)
     order = commanders + [n for n in cards if n not in commanders]
     text = "\n".join(f"{cards[n]} {n}" for n in order)
-    return {"id": str(did), "name": d.get("name", ""), "commanders": commanders, "cards": cards, "text": text,
+    return {"id": str(did), "name": d.get("name", ""), "commanders": commanders, "bracket": d.get("edhBracket"), "cards": cards, "text": text,
             "url": f"https://archidekt.com/decks/{did}"}

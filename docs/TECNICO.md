@@ -62,6 +62,7 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 | `motives.py` | Interpreta el motivo que escribe el jugador (reglas, sin IA). |
 | `recommend.py` | Ranking de comandantes propios y parejas de partners. |
 | `cedh_meta.py` | Resultados de torneos de EDHTop16 (caché 7 días). |
+| `cardfit.py` | «¿Dónde va esta carta?»: `card_fit(engine, carta, mazos)` corre `Engine.analyze` en cada mazo con una colección que solo tiene esa carta. Si aparece como cambio (mismos frenos que Analizar), la carta **entra** y se muestra qué sale; si no, **encaja** (sinergia > 0, con la carta más floja del mismo plan que no esté protegida como rival) o **no**. Los cortes obligatorios de B3 no cuentan como "entra". Bracket = `edhBracket` de Archidekt o el elegido. `quality()` = percentil del `power` contra todas las cartas legales. Rutas `GET /api/cards?q=` (buscador) y `POST /api/card_fit` (job). Los mazos de la carpeta se cachean 30 min (`AppState._read_decks`, compartido con Proxies). |
 | `proxies.py` | `proxy_report()`: copias propias vs. copias que usan los mazos (suma de todos), staples = Game Changer o EDHREC ≤ 1000, mínimo opcional por staple; ruta `POST /api/proxies` (job). |
 | `report.py` | Reportes Markdown (descarga y CLI). |
 | `api.py`, `router.py`, `app.py` | Estado, rutas, servidor de escritorio (`--celu`/`--lan` sirve en la red local, puerto 8765). |
@@ -88,6 +89,8 @@ Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add
 **Lectura guardada** (`tagcache.py`): leer el texto de toda la base (~34.000 cartas, ~190 regex por carta) tarda ~25 s en PC y más de un minuto en el navegador, y pasaba la primera vez que se armaba un mazo (las mejoras y el ranking de comandantes miran toda la base). Se guarda en `CACHE_DIR/tags.json.gz` (escritorio, en segundo plano la primera vez) y en `data/tags.json.gz` (web, generado por `build_web.py`; ~0,8 MB). La clave es un hash de `roles.py`, `carddb.py`, `bracket.py`, `tagcache.py` y del texto/rank de cada carta: si cambian las reglas o la base, se vuelve a leer. Medido: primer armado en la web de ~11 s a ~2 s.
 
 **Destrucción masiva de tierras** (`is_mld`): cuenta como `stax`, es haymaker si cuesta 3+, y suma +2 de sinergia (`mld_board`) con comandantes que ganan desde la mesa (temas ataque/voltron/tokens/stax/contadores, o que ponen criaturas gratis). En B3 sigue prohibida. Tope de 2 por mazo al armar (`MAX_MLD`).
+
+**Texto de recordatorio** (`_keep_action_reminder`): se borra, salvo cuando sigue a una habilidad disparada (When/Whenever/At) o activada (`…:`). Ahí explica una acción con nombre propio que las reglas no conocen (recruit, connive, explore, investigate, Food, Treasure). Después de una palabra clave fija (Flying, Ward, Kicker) solo repite reglas y se ignora.
 
 ### 2. Temas (`roles.THEMES`)
 Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.

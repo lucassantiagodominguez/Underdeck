@@ -83,6 +83,7 @@
       <button data-tab="upgrades">Mejoras</button>
       <button data-tab="analyze">Analizar un mazo</button>
       <button data-tab="proxies">Proxies</button>
+      <button data-tab="fit">¿Dónde va?</button>
     </nav>
 
     <div id="status" class="status hidden"><div class="spinner"></div><span></span></div>
@@ -120,6 +121,22 @@
         <button id="analyzeBtn" class="btn primary">Analizar mazo</button>
       </div>
       <div id="analysisView"></div>
+    </section>
+
+    <section id="tab-fit" class="tab">
+      <div class="box" style="margin-bottom:14px">
+        <h4>¿En qué mazo pongo esta carta?</h4>
+        <p class="muted small" style="margin-top:0">Escribí una carta y la app la prueba en cada mazo de tu carpeta de Archidekt, con las mismas reglas que «Analizar un mazo». Solo la recomienda donde mejora algo, y te dice qué carta saldría. Si no vale la pena, te lo dice.</p>
+        <div class="search" style="position:relative"><input id="fitCard" placeholder="Nombre de la carta…" autocomplete="off"><div id="fitList" class="dropdown hidden"></div></div>
+        <div class="row" style="margin-top:8px"><input id="fitFolder" placeholder="Link de tu carpeta de Archidekt (archidekt.com/folders/…)"></div>
+        <div class="row" style="align-items:center; flex-wrap:wrap">
+          <label class="small muted" for="fitBracket">Bracket si el mazo no lo dice:</label>
+          <select id="fitBracket"><option value="3">3</option><option value="4" selected>4</option><option value="5">5 (cEDH)</option></select>
+          <span class="spacer"></span>
+          <button id="fitBtn" class="btn primary">¿Dónde va?</button>
+        </div>
+      </div>
+      <div id="fitView"><div class="empty"><div class="empty-icon">🃏</div><p>Elegí una carta y tocá <b>¿Dónde va?</b>. La primera vez lee tus mazos de Archidekt (unos segundos); después es casi instantáneo.</p></div></div>
     </section>
 
     <section id="tab-proxies" class="tab">

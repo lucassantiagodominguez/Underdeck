@@ -16,6 +16,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
                 return 200, state.state()
             if p == "/api/themes":
                 return 200, state.themes(q.get("commander", ""), q.get("partner") or None)
+            if p == "/api/cards":
+                return 200, state.search_cards(q.get("q", ""))
             if p == "/api/commanders":
                 return 200, state.commanders(q.get("q", ""), q.get("owned") == "1")
             if p.startswith("/api/job/"):
@@ -38,6 +40,9 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
             return 200, state.archidekt_deck(str(b["id"]))
         if p == "/api/proxies":
             return 200, {"job": state.proxies(b.get("url", ""), b.get("decks") or [], int(b.get("min_staple", 0)))}
+        if p == "/api/card_fit":
+            return 200, {"job": state.card_fit(b.get("card", ""), b.get("url", ""), b.get("decks") or [], int(b.get("bracket", 4)),
+                                               bool(b.get("fresh")))}
         if p == "/api/proxy":
             return 200, state.set_proxy(b.get("url", ""))
         if p == "/api/file":
