@@ -483,3 +483,41 @@ def test_typed_power_payoff_only_counts_that_type(db):
     selvala = profile(db, "Selvala, Heart of the Wilds")
     assert not selvala["big_power_types"]
     assert "big_power" in synergy(db.get("Phyrexian Soulgorger"), selvala)[1]
+
+
+# families of widely played cards that used to get no role at all (audit of the 3,000 most played cards)
+@pytest.mark.parametrize("name,role", [
+    ("Wild Growth", "ramp"), ("Fertile Ground", "ramp"), ("Land Tax", "ramp"),            # land auras, land search to hand
+    ("Mind's Dilation", "draw"), ("Charred Foyer // Warped Space", "draw"), ("Sunbird's Invocation", "draw"),  # repeated impulse
+    ("Defense Grid", "stax"), ("Crawlspace", "stax"), ("No Mercy", "stax"),              # tax / pillowfort
+    ("Fiery Emancipation", "wincon"), ("Grievous Wound", "wincon"), ("Archetype of Imagination", "wincon"),
+])
+def test_once_blind_families(db, name, role):
+    assert role in roles(db, name)
+
+
+@pytest.mark.parametrize("name", ["Mana Reflection", "Nyxbloom Ancient", "Omniscience", "Darksteel Monolith"])
+def test_big_mana_engines(db, name):
+    assert tag_card(db.get(name)).tags["themes"].get("big_mana", {}).get("enabler")
+
+
+def test_divine_visitation_is_a_token_payoff(db):
+    assert tag_card(db.get("Divine Visitation")).tags["themes"]["tokens"]["payoff"]
+
+
+@pytest.mark.parametrize("name,wins", [("Rampaging Baloths", True), ("Blightsteel Colossus", True),
+                                       ("Uro, Titan of Nature's Wrath", False), ("Sun Titan", False)])
+def test_a_big_body_is_a_wincon_only_if_it_connects(db, name, wins):
+    assert ("wincon" in roles(db, name)) == wins
+
+
+def test_saved_tags_match_fresh_reading(db, tmp_path):
+    from commander_builder import tagcache
+    from commander_builder.carddb import CardDB
+    sample = [db.get(n) for n in ("Sol Ring", "Phantasmal Image", "Kinjalli's Caller", "Rhystic Study", "Mishra's Workshop")]
+    tagcache.save(sample, tmp_path / "t.json.gz")
+    fresh = [type(c)(**{k: v for k, v in c.__dict__.items() if k != "tags" and not k.startswith("_")}) for c in sample]
+    assert tagcache.load(fresh, tmp_path / "t.json.gz") == len(sample)
+    assert [c.tags for c in fresh] == [c.tags for c in sample]
+    other = [type(c)(**{k: v for k, v in c.__dict__.items() if k != "tags" and not k.startswith("_")}) for c in sample[:4]]
+    assert tagcache.load(other, tmp_path / "t.json.gz") == 0  # another card base: read again

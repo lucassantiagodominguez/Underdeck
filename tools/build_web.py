@@ -71,6 +71,14 @@ def main():
         cards = ensure_bulk(refresh=True)
     print("cartas:", slim_cards(cards, out / "data" / "cards.jsonl.gz"))
 
+    # 1b) card tags, read once here so the browser doesn't spend a minute reading every card's text
+    import os
+    os.environ["UNDERDECK_CARDS"] = str(out / "data" / "cards.jsonl.gz")
+    from commander_builder.carddb import CardDB
+    from commander_builder import tagcache
+    tagcache.save(CardDB.load(out / "data" / "cards.jsonl.gz", log=lambda m: None).cards, out / "data" / "tags.json.gz")
+    print("etiquetas:", (out / "data" / "tags.json.gz").stat().st_size // 1024, "KB")
+
     # 2) combos
     combos = Path(a.combos) if a.combos else out / "combos.tmp.json"
     if not a.combos:

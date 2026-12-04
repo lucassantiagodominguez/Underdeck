@@ -88,6 +88,11 @@ class AppState:
             cards = os.environ.get("UNDERDECK_CARDS")  # the web version ships its own slim copy
             self.db = CardDB.load(Path(cards) if cards else None, log=lambda m: setattr(self, "loading", m))
             _DB["db"] = self.db
+            # card tags saved from an earlier run (or shipped with the web): no need to read every card's text again
+            from . import tagcache
+            saved = Path(os.environ.get("UNDERDECK_TAGS") or CACHE_DIR / "tags.json.gz")
+            if not tagcache.load(self.db.cards, saved) and not WEB:
+                threading.Thread(target=tagcache.save, args=(self.db.cards, CACHE_DIR / "tags.json.gz"), daemon=True).start()
             self.loading = ""
             self.rebuild_collection()
             if not WEB:  # all combos locally, so builds search the whole collection (in the background)

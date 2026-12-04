@@ -34,12 +34,14 @@ async function init() {
   py.FS.writeFile("/app/cards.jsonl.gz", await download("data/cards.jsonl.gz", "Base de cartas de Scryfall"));
   py.FS.writeFile("/app/combos.json.gz", await download("data/combos.json.gz", "Combos de Commander Spellbook"));
   py.FS.writeFile("/data/edhtop16.json", await download("data/edhtop16.json", "Torneos cEDH"));
+  try { py.FS.writeFile("/app/tags.json.gz", await download("data/tags.json.gz", "Lectura de las cartas")); } catch (e) { /* optional: read on the fly */ }
   say("Preparando la base de cartas…");
   py.runPython(`
 import os, sys, json
 sys.path.insert(0, "/app")
 os.environ["COMMANDER_BUILDER_CACHE"] = "/data"
 os.environ["UNDERDECK_CARDS"] = "/app/cards.jsonl.gz"
+os.environ["UNDERDECK_TAGS"] = "/app/tags.json.gz"
 from commander_builder import combos
 combos.load_offline("/app/combos.json.gz")
 from commander_builder.api import AppState

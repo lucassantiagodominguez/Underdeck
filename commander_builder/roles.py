@@ -22,10 +22,16 @@ ROLE_PATTERNS = {
         R(r"untap all (permanents|lands|artifacts) you control during each other player's untap step"),
         R(r"put (a|up to (one|two)) (basic )?land cards? from your hand onto the battlefield"),
         R(r"create (a|an|one|two|three|four|x|that many|\w+) (tapped )?treasure tokens?"),
-        R(r"spells you cast cost \{[12]\} less"),
+        R(r"spells (you cast )?cost \{[12]\} less"),
         R(r"add one mana of any color"),
         R(r"(^|\n|\. )(sacrifice an? (creature|artifact)|)[: ]*add \{[wubrgc]\}\{[wubrgc]\}"),  # Ashnod's Altar, Dark Ritual
         R(r"exile (this card|~) from your hand: add"),  # Simian / Elvish Spirit Guide
+        # mana doublers and land auras (Wild Growth, Mana Reflection, Nyxbloom Ancient, Mana Flare, Doubling Cube)
+        R(r"is tapped for mana, its controller adds|taps? (a|an) [^.]*for mana, (that player )?adds? (an additional|one (additional )?mana)|"
+          r"produces? (twice|three times) as much|double the amount of (each type of )?(unspent )?mana"),
+        R(r"search your library for up to (two|three|x) basic land cards[^.]*into your hand"),  # Land Tax
+        R(r"put any number of land cards [^.]*onto the battlefield under your control"),  # Oblivion Sower
+        R(r"cast [^.]*spells? (from your hand )?without paying (its|their) mana costs?\.?$|you may pay \{0\} rather than pay the mana cost for"),  # Omniscience, Rooftop Storm
     ],
     "draw": [
         R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
@@ -39,6 +45,9 @@ ROLE_PATTERNS = {
         R(r"draws? (an|two|\w+) additional cards?"),  # Sylvan Library, Howling Mine
         R(r"pay 1 life: exile the top card of your library"),  # Necropotence
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
+        # repeated impulse draw, also from the opponents' libraries (Charred Foyer, Mind's Dilation, Sunbird's Invocation)
+        R(r"(at the beginning of|whenever) [^.]*, (that player )?exiles? the top card of (your|their|that player's) library[^\n]*you may (play|cast)"),
+        R(r"(whenever|at the beginning of) [^.]*, reveal the top x cards of your library[^.]*\. you may cast"),
     ],
     "removal": [
         R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
@@ -77,7 +86,8 @@ ROLE_PATTERNS = {
         R(r"(creatures|permanents|lands)[^.]*your opponents control enter tapped"),
         R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
         R(r"(creatures|permanents|artifacts) (your opponents control )?(lose all abilities|have no abilities)"),
-        R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|spells cost \{[12]\} more"),
+        R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|(each spell|spells) costs? \{[1-3]\} more"),
+        R(r"no more than (one|two) creatures can attack you|whenever a creature deals (combat )?damage to you, destroy it"),  # Crawlspace, No Mercy
         R(r"(players|opponents|each opponent|your opponents) can't (cast|search|draw|activate|play|gain)"),
         R(r"can't cast more than one spell|each player can't cast more than"),
         R(r"if an opponent would (search|draw|gain)|while (an opponent is|they're) searching|you control your opponents while"),
@@ -119,7 +129,10 @@ ROLE_PATTERNS = {
         R(r"repeat the following process x times[^.]*\. each opponent loses"),  # Torment of Hailfire
         R(r"each opponent loses life equal"),
         R(r"(deals?|that much) damage to each opponent"),
-        R(r"double (the damage|the power|all damage)|deals double"),
+        R(r"double (the damage|the power|all damage)|deals double|deals? (triple|double|twice|three times) that damage"),  # Fiery Emancipation
+        R(r"(whenever|at the beginning)[^.]*deals? ([3-9]|\d\d|x) damage to each opponent"),  # Reaver Titan
+        R(r"(that player|they) loses? half (their|his or her) life"),  # Grievous Wound
+        R(r"creatures you control have flying\.\s*creatures your opponents control lose flying"),
         R(r"additional combat phase"),
         R(r"creatures you control (gain [^.]*? and )?get \+([2-9]|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),  # +1/+1 (Stampede Driver) isn't an Overrun
         R(r"whenever [^.]*creatures? [^.]*(dies|die)[^.]*(loses? \d+ life|deals? \d+ damage)"),
@@ -133,7 +146,7 @@ ROLE_PATTERNS = {
 # ---------------------------------------------------------------- themes (enabler, payoff)
 THEMES = {
     "tokens": (r"create (a|an|one|two|three|four|five|x|that many|\w+) [^.]*tokens?|populate|amass",
-               r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many"),
+               r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many|tokens would be created"),
     "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
                     r"its controller sacrifices it|sacrifices the rest|(destroy|exile) all creatures",
                     r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice"),
@@ -158,7 +171,7 @@ THEMES = {
                  r"whenever you gain life|if you would gain life|for each 1 life you gained|life total becomes"),
     "landfall": (r"play an additional land|search your library for [^.]*lands?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (target|a) land card",
                  r"landfall|whenever a land (you control )?enters|for each land you control|lands you control"),
-    "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
+    "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|exile (this creature|~|it), then return (it|that card) to the battlefield|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
               r"when [^.]* enters|whenever (a|another) (creature|nontoken creature) (you control )?enters"),
     "voltron": (r"equip|\baura\b|equipped creature|enchanted creature|double strike",
                 r"equipped creature gets|enchanted creature gets|commander damage|for each (aura|equipment) attached|whenever (an aura|an equipment) (you control )?(enters|becomes attached)|attach"),
@@ -181,7 +194,7 @@ THEMES = {
     "untap_cmd": (r"untap (target|that|another target|up to one target) (creature|permanent|artifact or creature|nonland permanent)|"
                   r"untap that creature|gain control of target [^.]*\. untap (it|that)|untap all creatures you control|untap equipped creature|untap enchanted creature|"
                   r"copy (target|that) activated ability|activate an ability[^\n]*copy (it|that ability)|"
-                  r"ability of equipped creature is activated[^\n]*copy|\{q\}",
+                  r"ability of equipped creature is activated[^\n]*copy|\{q\}|untap all nonland permanents you control",
                   r"^\{t\}(, [^:]*)?: |\n\{t\}(, [^:]*)?: "),
     # commanders that care about the life you lose (Rowan: "X is the amount of life you lost this turn")
     "life_loss": (r"you lose (\d+|x|that much|two|three) life|pay (\d+|x|any amount of) life|deals? \d+ damage to (you|each player)|"
@@ -200,14 +213,17 @@ THEMES = {
     "big_power": (r"^$",  # enabler = a creature with high power for its cost, checked via power/cmc
                   r"greatest power|highest power|power (\d+|x) or greater|with (the )?greatest power|equal to (its|that creature's|the sacrificed creature's|the exiled creature's) power|"
                   r"total power|ferocious|power is greater than|x is (its|that creature's) power|mana equal to [^.]*power"),
-    "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of|cost \{x\} less",
+    "big_mana": (r"add \{c\}\{c\}|double the (mana|amount of mana)|untap all lands|add x mana|add an amount of|cost \{x\} less|"
+                 r"produces? (twice|three times) as much|for mana, (its controller |that player )?adds? (an )?additional|"
+                 r"spells? (from your hand )?without paying (its|their) mana costs?\.?$|pay \{0\} rather than pay the mana cost for",
                  r"\{x\}|costs? \{x\}|spend only|activate only as a sorcery"),
     "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
              r"spells your opponents cast cost|players can't"),
     # goad: make opponents' creatures attack each other (Disrupt Decorum, Kardur, The Rani's aura)
     "goad": (r"\bgoad|(creatures? (your opponents|target opponent|defending player|that player|an opponent|each opponent) controls?|"
              r"target creature an opponent controls)[^.]*attacks? (each combat|this turn|during [^.]*) if able|attacks? a player other than you|"
-             r"can't attack you( or (a )?planeswalkers? you control)? unless|creatures can't attack you",  # pillowfort: the attacks go elsewhere
+             r"can't attack you( or (a )?planeswalkers? you control)? unless|creatures can't attack you|no more than (one|two) creatures can attack you|"
+             r"whenever a creature deals (combat )?damage to you, destroy it",  # pillowfort: the attacks go elsewhere
              r"goaded|whenever a creature (an opponent controls|you don't control) attacks|attacks one of your opponents|"
              r"attacking (one of )?your opponents|creatures? (your opponents control|you don't control) deals? combat damage"),
     "goad_politics": (r"monarch|initiative|\bvote|council's dilemma|each opponent may",
@@ -281,8 +297,9 @@ def tag_card(card: Card) -> Card:
             roles.discard("ramp")
         if "ramp" in roles and not _really_ramps(text):
             roles.discard("ramp")  # "{1}, {T}: Add one mana of any color" only filters mana (Arcum's Astrolabe)
-        if card.power and card.power.isdigit() and int(card.power) >= 6 and card.is_creature:
-            roles.add("wincon")
+        if card.power and card.power.isdigit() and card.is_creature and (int(card.power) >= 10 or int(card.power) >= 6 and re.search(
+                r"\b(flying|trample|haste|menace|double strike|infect|annihilator|shadow|horsemanship|can't be blocked)\b", text)):
+            roles.add("wincon")  # a big body only ends games if it connects (Rampaging Baloths, yes; Uro or Sun Titan, no)
         if is_mld(card):
             roles.add("stax")  # Armageddon: nobody can cast anything for turns
     themes = {}
