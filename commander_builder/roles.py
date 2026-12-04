@@ -284,9 +284,9 @@ def tag_card(card: Card) -> Card:
     # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
     needs, general = narrow_parts(text)
     narrow_roles = set()
-    if needs and not card.is_land:
+    if needs and (not card.is_land or needs & {"artifacts", "spellslinger", "big_mana"}):  # Mishra's Workshop too
         keep = {r for r, pats in ROLE_PATTERNS.items() if any(p.search(general) for p in pats)}
-        narrow_roles = roles - keep - {"tutor", "wincon"}  # tutors always count for the bracket's tutor limit
+        narrow_roles = roles - keep - {"tutor", "wincon", "land"}  # tutors always count for the bracket's tutor limit
         roles -= narrow_roles
     card.tags = {"roles": roles, "themes": themes,
                  "power": with_popularity(card, power_score(card, general if needs else text, roles)),
@@ -334,6 +334,10 @@ def narrow_parts(text: str) -> tuple[set[str], str]:
     needs, keep = set(), []
     for line in re.split(r"\n|(?<=\.) ", text):
         cond = referenced_types(line) | {k for k, pat in NICHE_RE.items() if re.search(pat, line)}
+        rm = restricted_mana(line)
+        if rm and keep and re.search(r"\badd\b", keep[-1]):
+            keep.pop()  # "{T}: Add {C}{C}." belongs to the restriction that follows it
+        cond |= rm
         if cond and not re.search(r"choose a creature type|creature type of your choice|chosen type", line):
             needs |= cond
         else:
@@ -341,10 +345,29 @@ def narrow_parts(text: str) -> tuple[set[str], str]:
     return needs, "\n".join(keep)
 
 
+def restricted_mana(line: str) -> set[str]:
+    """Mana you can only spend on one kind of thing (Soldevi Machinist: artifact abilities; Mishra's Workshop: artifact
+    spells; Pentad Prism-like "instant or sorcery" mana): it's only ramp in a deck built around that kind of thing.
+    Creature types ("Elemental spells") are already caught as narrow text."""
+    m = re.search(r"spend this mana only (?:to|on) ([^.]*)|can't be spent to cast non(\w+)", line)
+    if not m:
+        return set()
+    what = (m.group(1) or m.group(2) or "").lower()
+    out = set()
+    if "artifact" in what:
+        out.add("artifacts")
+    if re.search(r"instant|sorcery", what) and "creature" not in what:
+        out.add("spellslinger")
+    if "{x}" in what:
+        out.add("big_mana")
+    return out
+
+
 def narrow_ok(card: Card, profile: dict) -> bool:
-    """Does the commander care about what this card's narrow text needs (its creature type, coin flips, dice)?"""
+    """Does the commander care about what this card's narrow text needs (its creature type, coin flips, dice, or the
+    one kind of spell its mana can pay for)?"""
     needs = card.tags["narrow"]["needs"]
-    return not needs or bool(needs & (set(profile.get("typal", ())) | set(profile.get("refs", ()))))
+    return not needs or bool(needs & (set(profile.get("typal", ())) | set(profile.get("refs", ())) | set(profile.get("themes", {}))))
 
 
 def effective_cmc(card: Card, roles: set | None = None) -> float:

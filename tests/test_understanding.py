@@ -406,3 +406,15 @@ def test_combo_board_conditions_the_deck_can_meet(db):
               bracket_tag="", description="")
     cmd = {"Tasigur, the Golden Fang"}
     assert combo_order(b, cmd, 10.7) < combo_order(a, cmd, 6.7)
+
+
+def test_restricted_mana_is_only_ramp_where_it_can_be_spent(db, engine):
+    """Lucas: Soldevi Machinist's mana only pays artifact abilities; it was ramp in every deck."""
+    from commander_builder.roles import tag_card
+    for n in ("Soldevi Machinist", "Mishra's Workshop"):
+        c = tag_card(db.get(n))
+        assert "ramp" not in c.tags["roles"] and "artifacts" in c.tags["narrow"]["needs"], n
+    engine.bracket = 3
+    assert "ramp" not in engine.score(db.get("Soldevi Machinist"), profile(db, "Tasigur, the Golden Fang")).reasons
+    assert "ramp" in engine.score(db.get("Soldevi Machinist"), profile(db, "Urza, Lord High Artificer")).reasons
+    assert "ramp" in tag_card(db.get("Sol Ring")).tags["roles"]
