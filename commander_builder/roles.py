@@ -179,8 +179,14 @@ THEMES = {
                  r"\{x\}|costs? \{x\}|spend only|activate only as a sorcery"),
     "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
              r"spells your opponents cast cost|players can't"),
-    "goad_politics": (r"\bgoad|monarch|initiative|vote|council's dilemma|each opponent may",
-                      r"\bgoad|monarch|whenever a goaded|vote"),
+    # goad: make opponents' creatures attack each other (Disrupt Decorum, Kardur, The Rani's aura)
+    "goad": (r"\bgoad|(creatures? (your opponents|target opponent|defending player|that player|an opponent|each opponent) controls?|"
+             r"target creature an opponent controls)[^.]*attacks? (each combat|this turn|during [^.]*) if able|attacks? a player other than you|"
+             r"can't attack you( or (a )?planeswalkers? you control)? unless|creatures can't attack you",  # pillowfort: the attacks go elsewhere
+             r"goaded|whenever a creature (an opponent controls|you don't control) attacks|attacks one of your opponents|"
+             r"attacking (one of )?your opponents|creatures? (your opponents control|you don't control) deals? combat damage"),
+    "goad_politics": (r"monarch|initiative|\bvote|council's dilemma|each opponent may",
+                      r"monarch|\bvote"),
 }
 THEMES_RE = {t: (R(e), R(p)) for t, (e, p) in THEMES.items()}
 
@@ -438,7 +444,7 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad_politics"]
+                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics"]
 
 
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
@@ -450,6 +456,13 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             p = prof.setdefault(t, {"enabler": 0.0, "payoff": 0.0})
             p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
+    # "inverted voltron" (The Rani): the aura/equipment it hands out goads the creature it buffs, which is an
+    # opponent's: that's goad, not a reason to load your own creatures with auras
+    for c in filter(None, (commander, partner)):
+        if "voltron" in prof and re.search(r"(enchanted|equipped) creature [^.]*(is goaded|attacks each combat)", c.text):
+            prof.pop("voltron")
+            g = prof.setdefault("goad", {"enabler": 0.0, "payoff": 0.0})
+            g["enabler"], g["payoff"] = 1.0, max(g["payoff"], 1.5)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
     for t in ("spellslinger", "creature_spells", "legends", "big_power"):
         if t in prof and not prof[t]["payoff"]:
@@ -661,7 +674,7 @@ THEME_LABEL = {
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
     "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
-    "stax": "stax", "goad_politics": "política/goad",
+    "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
     "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve",

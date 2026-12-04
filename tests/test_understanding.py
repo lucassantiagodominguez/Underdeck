@@ -346,3 +346,17 @@ def test_tournament_lists_guide_the_theme(db, engine):
     assert 1.0 <= boosted.score - base.score <= 2.0  # moderate: a strong synergy card still beats it
     sol = db.get("Sol Ring")  # generic staples get in anyway: half the push
     assert engine.score(sol, dict(p2, tourney={"Sol Ring": 0.98})).score - engine.score(sol, p).score < 0.8
+
+
+def test_the_rani_is_goad_not_voltron(db):
+    """Lucas: The Rani is an "inverted voltron" — its aura goes on an opponent's creature. Wanted Disrupt Decorum,
+    goad artifacts and Propaganda; got Leather Armor and Sicken instead."""
+    from commander_builder.roles import synergy
+    p = profile(db, "The Rani")
+    assert "voltron" not in p["themes"] and p["themes"]["goad"]["payoff"]
+    for n in ("Disrupt Decorum", "Kardur, Doomscourge", "Bloodthirsty Blade", "Fumiko the Lowblood", "Propaganda", "Ghostly Prison"):
+        assert "goad" in synergy(db.get(n), p)[1], n
+    for n in ("Leather Armor", "Sicken", "Juggernaut", "Palace Jailer"):  # own-creature auras, self-attackers, monarch
+        assert "goad" not in synergy(db.get(n), p)[1], n
+    # a real voltron commander keeps voltron
+    assert "voltron" in profile(db, "Uril, the Miststalker")["themes"]
