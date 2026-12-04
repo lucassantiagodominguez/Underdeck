@@ -1,6 +1,7 @@
 """Mode A (build a deck from the collection) and Mode B (analyze a deck and suggest upgrades)."""
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -55,6 +56,55 @@ def tutor_finds(tutor: Card, target: Card | None) -> bool:
     return False
 
 
+NUM = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+PRE_RE = re.compile(r"(?:you control (?:at least )?(\w+)(?: or more)?|there (?:are|is) at least (\w+)) (?:additional |other |nontoken )?"
+                    r"([a-z][a-z ,-]*?)(?: on the battlefield| you control)?\.", re.I)
+PRE_SKIP = {"land", "lands", "mountain", "island", "swamp", "forest", "plains", "basic", "permanent", "permanents", "token", "tokens"}
+CARD_TYPES = {"creature", "artifact", "enchantment", "planeswalker", "instant", "sorcery", "legendary", "equipment", "aura", "vehicle"}
+
+
+def _singular_word(w: str) -> str:
+    from .roles import IRREGULAR, _singular
+    if w in IRREGULAR or _singular(w) != w:
+        return _singular(w)
+    for suf, rep in (("ies", "y"), ("ses", "s"), ("s", "")):  # "creatures", "sorceries"
+        if w.endswith(suf) and len(w) > 3:
+            return w[: -len(suf)] + rep
+    return w
+
+
+EASY_PRE = re.compile(r"^(you have (a|an|at least one) (nonland )?card in (your )?hand|you have at least (one|two|three) opponents?|"
+                      r"you have a way to|.*can tap to produce at least \{[^}]*\}\.?$)", re.I)
+
+
+def hard_prereqs(c: Combo) -> int:
+    """Board conditions beyond "a card in hand" or "some mana": devotion, a 5-power creature, four enchantments…"""
+    sents = [x.strip() for x in re.split(r"(?<=\.)\s+", c.prerequisites or "") if x.strip()]
+    return sum(1 for x in sents if not EASY_PRE.search(x))
+
+
+def prereqs_ok(c: Combo, deck: list[Card]) -> bool:
+    """Can this deck meet the combo's board conditions? "There are at least four Elves on the battlefield" (Priest of
+    Titania) or "four creatures with defender" needs a deck full of them: ask for about twice that many in the deck.
+    Conditions we can't read (life, counters, graveyard…) are assumed met; Spellbook's own penalty still applies."""
+    from .carddb import CREATURE_TYPES
+    for m in PRE_RE.finditer(c.prerequisites or ""):
+        n = NUM.get((m.group(1) or m.group(2) or "").lower()) or (int(m.group(1) or m.group(2)) if (m.group(1) or m.group(2) or "").isdigit() else None)
+        if not n:
+            continue
+        words = [w for w in re.findall(r"[a-z+/-]+", m.group(3).lower()) if w not in ("with", "and", "or", "that", "untapped")]
+        toks = [_singular_word(w) for w in words]
+        if not toks or set(words) & PRE_SKIP or set(toks) & PRE_SKIP:
+            continue
+        known = CARD_TYPES | {t.lower() for t in CREATURE_TYPES} | {"defender", "flying", "haste", "trample", "vigilance", "deathtouch", "lifelink"}
+        if not all(t in known for t in toks):
+            continue
+        have = sum(1 for k in deck if all(t in (k.type_line.lower() + " " + " ".join(k.keywords).lower()) for t in toks))
+        if have < max(3, 2 * n):
+            return False
+    return True
+
+
 def combo_pieces(c: Combo, cmd_names) -> int:
     """Cards the deck has to draw/find: the commander is always there, generic extra pieces count."""
     return sum(n not in cmd_names for n in c.cards) + len(c.requires)
@@ -66,7 +116,9 @@ def combo_order(c: Combo, cmd_names, value: float) -> tuple:
     on_cmd = any(x in cmd_names for x in c.cards)
     c.group = (("Comandante + 1 carta" if n == 1 else f"Comandante + {n} cartas") if on_cmd
                else f"{n} cartas")
-    return (not c.wins, n, not on_cmd, -value)
+    # within the same number of pieces, the better line wins (combo_value already rewards using the commander):
+    # Thoracle + Consultation beats Tasigur + Mind Over Matter + "four enchantments" (Lucas)
+    return (not c.wins, n, -value, not on_cmd)
 
 
 def pick_alternatives(ranked: list[Combo], taken: list[Combo], cmd_names, short: int = 6, long: int = 4) -> list[Combo]:
@@ -347,6 +399,7 @@ class Engine:
         w_cost = 0.8 if bracket >= 5 else 0.45
         return (7.0 * c.wins + 2.0 * c.infinite - 4.0 * (c.size - 2) - w_cost * cost
                 + 0.35 * avg + 4.0 * on_cmd - 0.2 * max(0, n_board - 1) - 0.8 * bool(c.prerequisites.strip())
+                - 1.2 * hard_prereqs(c)
                 - 1.5 * len(c.requires) - 2.0 * dead)  # a generic piece we may not even run
 
     # ------------------------------------------------------------------ MODE A
@@ -402,8 +455,9 @@ class Engine:
             if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
                 cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
             found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds)
+            likely = [p.card for p in spells[:70]]  # roughly the deck we're about to build
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
-                  and all(n in picks_all or n in cmd_names for n in c.cards)]
+                  and all(n in picks_all or n in cmd_names for n in c.cards) and prereqs_ok(c, likely)]
             value = {c.id: self.combo_value(c, cmd_names, picks_all, bracket) for c in ok}
             ok.sort(key=lambda c: combo_order(c, cmd_names, value[c.id]))
             max_combos = {3: 1, 4: 2, 5: 3}[bracket]
@@ -444,6 +498,8 @@ class Engine:
             return sum(role in roles_of(p.card) for p in chosen.values())
         for role in ROLE_ORDER:
             need = targets[role] - count(role)
+            if role == "wincon":
+                need -= sum(c.wins for c in combos)  # a winning combo is a way to win: no filler "wincons" on top
             if need <= 0:
                 continue
             def key(p: Pick):
@@ -520,6 +576,8 @@ class Engine:
         # 4b) role repair: swapping bombs or trimming can leave a role short (Atla cEDH ended with 4/8 draw)
         for role in ROLE_ORDER:
             short = int(targets[role] * 0.75 + 0.999) - count(role)
+            if role == "wincon":
+                short -= sum(c.wins for c in combos)
             if short <= 0:
                 continue
             pool_r = [p for p in spells if p.card.name not in chosen and role in roles_of(p.card)
@@ -556,7 +614,7 @@ class Engine:
         res = DeckResult(
             commanders=cmds, picks=picks, basics=basics, combos=combos, bracket=bracket,
             violations=br.check_deck(deck_cards, combos, bracket),
-            role_counts={r: count(r) for r in ROLE_ORDER}, targets=targets,
+            role_counts={r: count(r) + (sum(c.wins for c in combos) if r == "wincon" else 0) for r in ROLE_ORDER}, targets=targets,
             curve=Counter(min(7, int(p.card.cmc)) for p in picks if not p.card.is_land),
             combo_alts=combo_alts, scored=picks_all, profile=profile, identity=frozenset(identity), max_top=max_top,
         )
@@ -742,7 +800,7 @@ class Engine:
                 pool = list(score_of) + [c.name for c in self.col.cards() if c and c.is_land and self._allowed(c, identity, bracket)]
                 have = {c.id for c in combos}
                 ok = [c for c in with_sinks(find_combos(pool, list(cmd_names))["included"], [self.db.get(n) for n in cmd_names])
-                      if c.id not in have and c.infinite and br.combo_allowed(c, bracket)
+                      if c.id not in have and c.infinite and br.combo_allowed(c, bracket) and prereqs_ok(c, [p.card for p in picks])
                       and all(n in score_of or n in cmd_names for n in c.cards)]
                 ok.sort(key=lambda c: combo_order(c, cmd_names, self.combo_value(c, cmd_names, score_of, bracket)))
                 for c in pick_alternatives(ok, combos, cmd_names):
@@ -755,6 +813,7 @@ class Engine:
         violations = {b: br.check_deck(deck_cards, combos, b) for b in (3, 4)}
         est = br.estimate(deck_cards, combos)
 
+        role_counts["wincon"] += sum(c.wins for c in combos)  # a winning combo in the deck is a way to win
         strengths, weaknesses = list(cmd_notes), []
         for r in ROLE_ORDER:
             n, t = role_counts[r], targets[r]

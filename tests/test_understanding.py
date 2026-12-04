@@ -379,3 +379,30 @@ def test_mana_sink_commanders_win_with_infinite_mana(db):
               mana_value_needed=6, bracket_tag="", description="")
     assert not with_sinks([c], [db.get("Tasigur, the Golden Fang")])[0].wins  # colorless can't pay {G/U}{G/U}
     assert not combo_allowed(with_sinks([k], [db.get("Thrasios, Triton Hero")])[0], 3)  # still a 2-card infinite in B3
+
+
+def test_wincons_are_real_ways_to_win(db):
+    """Lucas: Gonti's Machinations (drain 3 once) and Stampede Driver (+1/+1 team) aren't wincons."""
+    for n in ("Gonti's Machinations", "Stampede Driver", "Daring Saboteur"):
+        assert "wincon" not in roles(db, n), n
+    for n in ("Craterhoof Behemoth", "Overrun", "Gray Merchant of Asphodel", "Torment of Hailfire", "Sanguine Bond", "Exsanguinate"):
+        assert "wincon" in roles(db, n), n
+
+
+def test_combo_board_conditions_the_deck_can_meet(db):
+    """Lucas: Priest of Titania 'with 4+ Elves' in a Tasigur deck with no Elves isn't a real line."""
+    from commander_builder.combos import Combo
+    from commander_builder.engine import combo_order, hard_prereqs, prereqs_ok
+    elves = Combo(id="e", cards=("Priest of Titania",), produces=("Infinite green mana",), mana_value_needed=2, bracket_tag="",
+                  description="", prerequisites="You have a nonland card in hand. There are at least four Elves on the battlefield.")
+    assert not prereqs_ok(elves, [db.get(n) for n in ("Llanowar Elves", "Sol Ring", "Counterspell")])
+    assert prereqs_ok(elves, [db.get(n) for n in ("Llanowar Elves", "Elvish Mystic", "Fyndhorn Elves", "Elvish Archdruid",
+                                                  "Elvish Visionary", "Elves of Deep Shadow", "Elvish Spirit Guide", "Heritage Druid")])
+    assert hard_prereqs(elves) == 1
+    # same number of pieces: the cleaner line wins even if it doesn't use the commander
+    a = Combo(id="a", cards=("Tasigur, the Golden Fang", "Mind Over Matter", "Sanctum Weaver"), produces=("Win the game",),
+              mana_value_needed=8, bracket_tag="", description="")
+    b = Combo(id="b", cards=("Demonic Consultation", "Thassa's Oracle"), produces=("Win the game",), mana_value_needed=3,
+              bracket_tag="", description="")
+    cmd = {"Tasigur, the Golden Fang"}
+    assert combo_order(b, cmd, 10.7) < combo_order(a, cmd, 6.7)

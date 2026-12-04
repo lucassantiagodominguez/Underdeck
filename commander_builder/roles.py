@@ -92,15 +92,18 @@ ROLE_PATTERNS = {
     ],
     "wincon": [
         R(r"you win the game"),
-        R(r"(each|target) opponent loses ([2-9]|\d\d|x|that much|half) life"),  # 1 life a turn isn't a way to win
+        # draining wins when it repeats or scales; a one-shot "each opponent loses 3 life" (Gonti's Machinations) doesn't
+        R(r"(whenever|at the beginning)[^.]*(each|target) opponent loses ([2-9]|\d\d|x) life"),  # 1 life a turn isn't a way to win
+        R(r"(each|target) opponent loses (\d\d|[5-9]|x|that much|half)( their)? life"),
+        R(r"repeat the following process x times[^.]*\. each opponent loses"),  # Torment of Hailfire
         R(r"each opponent loses life equal"),
         R(r"(deals?|that much) damage to each opponent"),
         R(r"double (the damage|the power|all damage)|deals double"),
         R(r"additional combat phase"),
-        R(r"creatures you control (gain [^.]*? and )?get \+(\d+|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),
+        R(r"creatures you control (gain [^.]*? and )?get \+([2-9]|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),  # +1/+1 (Stampede Driver) isn't an Overrun
         R(r"whenever [^.]*creatures? [^.]*(dies|die)[^.]*(loses? \d+ life|deals? \d+ damage)"),
         R(r"\binfect\b|poison counter"),
-        R(r"can't be blocked"),
+        R(r"creatures you control (gain [^.]*? and )?(can't be blocked|gain [^.]*can't be blocked)"),  # the whole team, not one sneaky body
     ],
 }
 
