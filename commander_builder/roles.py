@@ -87,11 +87,23 @@ ROLE_PATTERNS = {
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
     ],
     "protection": [
-        R(r"(creatures|permanents|other creatures) you control( with [^.]*?)? (gain|have) [^.]*?(hexproof|indestructible|shroud|protection)"),
-        R(r"equipped creature has [^.]*?(shroud|hexproof|indestructible|protection)"),  # Lightning Greaves, Swiftfoot Boots
-        R(r"phase out"),
-        R(r"target (creature|permanent) you control gains? (hexproof|indestructible|protection|shroud)"),
+        # the whole board
+        R(r"(creatures|permanents|other creatures|you and other creatures|legendary [a-z]+|[a-z]+s) you control( with [^.]*?)? (gain|have) [^.]*?(hexproof|indestructible|shroud|protection)"),
+        R(r"\byou (have|gain) (hexproof|shroud|protection from everything)|you and (permanents|other creatures) you control (have|gain)"),
+        R(r"(permanents|creatures|artifacts) you control phase out|target [^.]*you control[^.]* phases? out|you control[^.]*\. (it|they) phases? out"),
+        R(r"regenerate each creature you control|prevent all damage that would be dealt to (creatures|you and )"),
+        # one card: a spell or equipment that saves it (Blossoming Defense, Tyvar's Stand, Loran's Escape, Greaves, Champion's Helm)
+        R(r"target (creature|permanent|artifact or creature|creature or planeswalker|nonland permanent)( you control)?( gets [^.]*? and)? gains? [^.]*?(hexproof|indestructible|protection|shroud)"),
+        R(r"target creature you control[^.]*\. it gains (hexproof|indestructible|protection|shroud)|target creature can't be the target of spells or abilities your opponents control"),
+        R(r"target creature[^.]*\. it phases out"),  # Slip Out the Back
+        R(r"equipped creature (has|gets [^.]* and has|can't be blocked and has) [^.]*?(shroud|hexproof|indestructible|protection)|"
+          r"as long as equipped creature is legendary, it has (hexproof|indestructible)|enchanted (creature|permanent) has [^.]*?(hexproof|indestructible|shroud)"),
         R(r"your commander (has|gains) (hexproof|indestructible|protection|ward)"),
+        # it dies and comes back (Undying Malice, Feign Death, Kaya's Ghostform)
+        R(r"gains \"when this creature dies, return it to the battlefield|when enchanted [^.]* dies or is put into exile, return (that card|it) to the battlefield"),
+        # your spells resolve (Deflecting Swat, Spellskite, Silence, Grand Abolisher, Veil of Summer)
+        R(r"choose new targets for target spell|change the target of target spell|change a target of target spell or ability to|spells you control can't be countered|"
+          r"your opponents can't cast spells (this turn|during your turn)|during your turn, your opponents can't cast|target player can't cast spells this turn"),
     ],
     "recursion": [
         R(r"return (target|up to \w+ target|a|all) [^.]*cards? from your graveyard to (your hand|the battlefield)"),
@@ -377,7 +389,10 @@ def narrow_ok(card: Card, profile: dict) -> bool:
     """Does the commander care about what this card's narrow text needs (its creature type, coin flips, dice, or the
     one kind of spell its mana can pay for)?"""
     needs = card.tags["narrow"]["needs"]
-    return not needs or bool(needs & (set(profile.get("typal", ())) | set(profile.get("refs", ())) | set(profile.get("themes", {}))))
+    if not needs or needs & (set(profile.get("typal", ())) | set(profile.get("refs", ())) | set(profile.get("themes", {}))):
+        return True
+    # "Legendary Humans you control have indestructible" (General's Enforcer) protects a Human commander (Mr. House)
+    return card.tags["narrow"]["roles"] <= {"protection"} and bool(card.tags["narrow"]["roles"]) and needs <= profile.get("cmd_types", set())
 
 
 def effective_cmc(card: Card, roles: set | None = None) -> float:
@@ -530,7 +545,8 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
                   for m in re.findall(r"whenever (?:a|one or more) non-?(\w+) creatures? you control attacks?", _text(c))}
     return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name, "refs": refs,
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
-            "cheat": cheat_profile([c for c in (commander, partner) if c])}
+            "cheat": cheat_profile([c for c in (commander, partner) if c]),
+            "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)}}
 
 
 IRREGULAR = {"elves": "elf", "dwarves": "dwarf", "wolves": "wolf", "werewolves": "werewolf", "fungi": "fungus",

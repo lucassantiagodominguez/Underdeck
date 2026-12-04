@@ -441,3 +441,25 @@ def test_bracket_4_prefers_staples_over_weak_theme_cards(db, engine):
         assert engine.score(db.get(n), p).score > weak, n
     engine.bracket = 3  # B3 keeps its underdogs: the theme card can still compete there
     assert engine.score(db.get("Ghoulsteed"), p).score > weak
+
+
+@pytest.mark.parametrize("name", ["Heroic Intervention", "Teferi's Protection", "Blossoming Defense", "Tyvar's Stand",
+                                  "Snakeskin Veil", "Loran's Escape", "Lightning Greaves", "Whispersilk Cloak", "Champion's Helm",
+                                  "Undying Malice", "Feign Death", "Kaya's Ghostform", "Deflecting Swat", "Spellskite", "Silence",
+                                  "Grand Abolisher", "Veil of Summer", "Slip Out the Back", "Vines of Vastwood", "Mother of Runes"])
+def test_protection(db, name):
+    """Lucas: "la app lee mal la categoría protection"."""
+    assert "protection" in roles(db, name)
+
+
+@pytest.mark.parametrize("name", ["Ertai's Familiar", "Temporal Firestorm", "Cyclonic Rift", "Counterspell"])
+def test_not_protection(db, name):
+    assert "protection" not in roles(db, name)
+
+
+def test_typed_protection_counts_when_the_commander_has_that_type(db, engine):
+    """General's Enforcer: "Legendary Humans you control have indestructible" protects Mr. House (a Human)."""
+    engine.bracket = 3
+    card = db.get("General's Enforcer")
+    assert "protection" in engine.score(card, profile(db, "Mr. House, President and CEO")).reasons
+    assert "protection" not in engine.score(card, profile(db, "Xyris, the Writhing Storm")).reasons  # a Snake

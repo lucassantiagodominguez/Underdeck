@@ -73,7 +73,7 @@ Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si 
 
 ### Bracket 4: optimizado
 
-En B4 los staples probados ganan su lugar: además del texto de la carta, pesa más el ranking general de EDHREC (lo jugada que es en todo Commander, nunca la del comandante; solo sube puntaje). Una carta floja no entra solo por encajar con un tema genérico; sí entran las piezas chicas que son el plan (los atacantes de Winota, los Piratas de Brass, lo que el comandante pone gratis). En B3 los underdogs siguen mandando. EDHREC del comandante se usa solo como control (`tools/edhrec_audit.py`) para encontrar cartas que las reglas no entienden.
+En B4 los staples probados ganan su lugar: además del texto de la carta, pesa más el ranking general de EDHREC (lo jugada que es en todo Commander, nunca la del comandante; solo sube puntaje). Protección: equipos y hechizos que salvan una carta, todo el tablero, lo que vuelve al morir y lo que hace que tus hechizos resuelvan; también la que protege a un tipo de criatura si tu comandante es de ese tipo (General's Enforcer con Mr. House). Una carta floja no entra solo por encajar con un tema genérico; sí entran las piezas chicas que son el plan (los atacantes de Winota, los Piratas de Brass, lo que el comandante pone gratis). En B3 los underdogs siguen mandando. EDHREC del comandante se usa solo como control (`tools/edhrec_audit.py`) para encontrar cartas que las reglas no entienden.
 
 ### Mazos de torneo del comandante
 
