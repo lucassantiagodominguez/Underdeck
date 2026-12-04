@@ -116,6 +116,10 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 ---
 
+### Mazos de torneo (`cedh_meta.commander_cards`, `engine.tourney_weights`)
+
+Lee la pestaña *staples* de `edhtop16.com/commander/<nombre>` (parejas: `A / B`, con la barra codificada): las 100 cartas más jugadas con su `playRateLastYear`, y la cantidad de eventos. Caché 7 días en `edhtop16_cmd/`. Confianza = min(1, 0.4 + eventos/40). Peso en `Engine.score`: `TOURNEY_WEIGHT (2.0) × (1 en B5, 0.75 en B3/B4) × playRate × confianza × (0.5 si es staple)`, razón `tournament`. Se ignoran cartas con playRate < 15%. Las pruebas lo apagan con `UNDERDECK_NO_TOURNEY=1` (conftest) e inyectan `profile["tourney"]`.
+
 ## Modo A: armar (`Engine.build`)
 
 1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.

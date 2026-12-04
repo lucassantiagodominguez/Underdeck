@@ -332,3 +332,17 @@ def test_rowan_wants_untaps_life_loss_and_x_spells(db):
         assert "life_loss" in synergy(db.get(n), p)[1], n
     # a commander without a {T} ability doesn't want threatens for that
     assert "untap_cmd" not in profile(db, "Atraxa, Praetors' Voice")["themes"]
+
+
+def test_tournament_lists_guide_the_theme(db, engine):
+    """Lucas (2026-12-04): use what tournament decks of the commander play, moderately (EDHTop16, not EDHREC)."""
+    p = profile(db, "Rowan, Scion of War")
+    engine.bracket = 3
+    card = db.get("K'rrik, Son of Yawgmoth")
+    base = engine.score(card, p)
+    p2 = dict(p, tourney={"K'rrik, Son of Yawgmoth": 0.98}, tourney_rates={"K'rrik, Son of Yawgmoth": 0.98})
+    boosted = engine.score(card, p2)
+    assert "tournament" in boosted.reasons and "tournament" not in base.reasons
+    assert 1.0 <= boosted.score - base.score <= 2.0  # moderate: a strong synergy card still beats it
+    sol = db.get("Sol Ring")  # generic staples get in anyway: half the push
+    assert engine.score(sol, dict(p2, tourney={"Sol Ring": 0.98})).score - engine.score(sol, p).score < 0.8

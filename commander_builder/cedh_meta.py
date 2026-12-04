@@ -42,3 +42,32 @@ def load(max_age_days: int = 7) -> dict[frozenset, dict]:
         r["strength"] = round(0.5 * min(1.0, conv / 0.3) + 0.5 * math.log1p(r["top_cuts"]) / best, 3)
         out[frozenset(normalize(n.strip()) for n in r["name"].split("/"))] = r
     return out
+
+
+STAPLE_RE = re.compile(r'"name":"((?:[^"\\]|\\.)+)","type":"(?:[^"\\]|\\.)*","manaCost":"(?:[^"\\]|\\.)*","playRateLastYear":([0-9.e-]+)')
+STATS_RE = re.compile(r'"stats":\{"conversionRate":[0-9.e-]+,"metaShare":[0-9.e-]+,"count":(\d+)\}')
+
+
+def commander_cards(names: list[str], max_age_days: int = 7) -> dict:
+    """What tournament decks of THIS commander play (EDHTop16 "staples" tab, last year).
+
+    Returns {"cards": {name: play rate 0-1}, "events": n, "confidence": 0-1}; empty cards when offline or unknown.
+    A commander with few lists (Mr. House, Missy) gets a low confidence: one odd list shouldn't steer the build."""
+    from urllib.parse import quote
+    key = " / ".join(sorted(names))
+    cache = CACHE_DIR / "edhtop16_cmd" / (re.sub(r"[^\w]+", "_", key)[:120] + ".json")
+    if cache.exists() and time.time() - cache.stat().st_mtime < max_age_days * 86400:
+        return json.loads(cache.read_text())
+    out = {"cards": {}, "events": 0, "confidence": 0.0}
+    try:
+        html = http_get(f"https://edhtop16.com/commander/{quote(key, safe='')}?tab=staples", headers={"Accept": "text/html"}).decode("utf-8", "replace")
+        cards = {json.loads(f'"{n}"'): float(r) for n, r in STAPLE_RE.findall(html)}
+        m = STATS_RE.search(html)
+        events = int(m.group(1)) if m else 0
+        out = {"cards": cards, "events": events, "confidence": round(min(1.0, 0.4 + events / 40), 2) if cards else 0.0}
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(out))
+    except Exception:
+        if cache.exists():
+            return json.loads(cache.read_text())
+    return out

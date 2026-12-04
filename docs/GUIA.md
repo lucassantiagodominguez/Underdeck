@@ -69,6 +69,10 @@ Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si 
 
 ---
 
+### Mazos de torneo del comandante
+
+Al armar o analizar, Underdeck mira en EDHTop16 qué cartas juegan los mazos de torneo de tu comandante (y en qué porcentaje). Esas cartas suman puntos con peso moderado: hasta +2 en Bracket 5 y +1.5 en 3/4, la mitad si es un staple genérico, y menos si el comandante tiene pocas listas. La sinergia propia sigue mandando, así que los underdogs siguen entrando. En «Por qué está» aparece «La juega el 98% de los mazos de torneo de…». No usa EDHREC ni Moxfield (Moxfield no deja leer sus mazos desde programas).
+
 ## 5. Analizar un mazo
 
 Pestaña **Analizar un mazo**: pegá el **link de un mazo de Archidekt** (`archidekt.com/decks/…`), elegí un mazo de tu carpeta de Archidekt («Ver mazos»), o pegá la lista.

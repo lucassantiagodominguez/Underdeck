@@ -224,6 +224,24 @@ class DeckResult:
         return len(self.commanders) + len(self.picks) + sum(self.basics.values())
 
 
+TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
+
+
+def tourney_weights(cmds, log=None) -> tuple[dict, dict]:
+    """{card: 0..1} how strongly this commander's tournament decks (EDHTop16) play each card, scaled by how many lists exist."""
+    import os
+    if os.environ.get("UNDERDECK_NO_TOURNEY"):
+        return {}, {}
+    from .cedh_meta import commander_cards
+    try:
+        if log:
+            log("Mirando qué juegan los mazos de torneo de tu comandante…")
+        d = commander_cards([c.name for c in cmds])
+    except Exception:
+        return {}, {}
+    return {n: round(r * d["confidence"], 3) for n, r in d["cards"].items() if r >= 0.15}, d["cards"]
+
+
 class Engine:
     def __init__(self, db: CardDB, collection: Collection | None = None, log=print):
         self.bracket = 3
@@ -277,6 +295,12 @@ class Engine:
         if big.get("enabler") and card.cmc >= 6 and (is_haymaker(card) or roles & {"wincon", "draw"}):
             bonus += min(2.5, (card.cmc - 5) * 0.5)  # the commander makes lots of mana (Selvala): big spells are castable
             reasons = reasons + ["big_mana_payoff"]
+        t = (profile.get("tourney") or {}).get(card.name)
+        if t and not card.is_land:
+            # what tournament lists of this commander actually run; generic staples get in anyway, so half for them
+            # cEDH lists carry meta hate (Pyroblast) that matters less below Bracket 5
+            bonus += TOURNEY_WEIGHT * (1.0 if self.bracket >= 5 else 0.75) * t * (0.5 if staple(card) else 1.0)
+            reasons = reasons + ["tournament"]
         if "{S}" in card.mana_cost:  # snow mana: uncastable without snow lands, which the builder doesn't plan for
             bonus -= 4.0
             reasons = reasons + ["needs_snow"]
@@ -333,6 +357,7 @@ class Engine:
         self.bracket = bracket
         cmds, identity = self._commanders(commander, partner)
         profile = apply_themes(commander_profile(*cmds), themes)
+        profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
         rules = br.RULES[bracket]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds)
         cmd_names = {c.name for c in cmds}
@@ -673,6 +698,7 @@ class Engine:
             commander, partner = found[0], (found[1] if len(found) > 1 else partner)
         cmds, identity = self._commanders(commander, partner)
         profile = apply_themes(commander_profile(*cmds), themes)
+        profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
         cmd_names = {c.name for c in cmds}
         cards = [self.db.get(n) for n in resolved if n not in cmd_names]
         picks = [self.score(c, profile) for c in cards if c]

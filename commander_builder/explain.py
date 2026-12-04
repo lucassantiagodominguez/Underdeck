@@ -28,6 +28,7 @@ SPECIAL = {  # reasons that deserve a full sentence
     "narrow": "Parte de su texto es para otro tipo de criatura o mecánica: acá esa parte no hace nada.",
     "needs_snow": "Necesita maná de nieve, y el mazo no lleva tierras nevadas.",
     "typal_support": "Apoya al tipo de criatura de tu comandante.",
+    "tournament": "",
 }
 
 
@@ -124,7 +125,11 @@ def why_in(p: Pick, res: DeckResult) -> list[str]:
     plan = _plan(p)
     if plan:
         out.append(f"Encaja con el plan de {cmd}: {', '.join(plan)}.")
-    out += [SPECIAL[r] for r in p.reasons if r in SPECIAL]
+    out += [SPECIAL[r] for r in p.reasons if SPECIAL.get(r)]
+    if "tournament" in p.reasons:
+        rate = ((res.profile or {}).get("tourney_rates") or {}).get(p.card.name)
+        out.append(f"La juega el {round(100 * rate)}% de los mazos de torneo de {cmd} (EDHTop16)." if rate
+                   else f"La juegan los mazos de torneo de {cmd} (EDHTop16).")
     if p.underdog:
         out.append("⭐ Underdog: poca gente la juega, pero acá rinde por lo que hace.")
     out.append(score_line(p, res.bracket))

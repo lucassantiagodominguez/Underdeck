@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+os.environ.setdefault("UNDERDECK_NO_TOURNEY", "1")  # builds stay deterministic and offline; tests inject the data
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
