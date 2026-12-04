@@ -548,7 +548,19 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
     # Winota: "whenever a non-Human creature you control attacks" -> cheap non-Humans are the triggers, Humans are the hits
     attack_not = {m.capitalize() for c in filter(None, (commander, partner))
                   for m in re.findall(r"whenever (?:a|one or more) non-?(\w+) creatures? you control attacks?", _text(c))}
+    # Minn: "whenever an Illusion you control dies ... that creature's power" -> only big Illusions count, not any fatty
+    big_types: set[str] = set()
+    if "big_power" in prof:
+        for c in filter(None, (commander, partner)):
+            for sent in re.split(r"(?<=[.\n])\s*", _text(c)):
+                if not THEMES_RE["big_power"][1].search(sent):
+                    continue
+                for word in re.findall(r"[a-z]+", sent):
+                    ty = _singular(word).capitalize()
+                    if ty in CREATURE_TYPES and len(ty) >= 3 and ty not in ("Creature",):
+                        big_types.add(ty)
     return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name, "refs": refs,
+            "big_power_types": big_types,
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c]),
             "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)}}
@@ -679,6 +691,9 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             continue
         if t == "attack" and card.tags["types"] & attack_not:
             continue  # a Human attacking doesn't trigger Winota
+        if t == "big_power" and profile.get("big_power_types") and not ct["payoff"] \
+                and not (card.tags["types"] & profile["big_power_types"] or "Changeling" in card.keywords):
+            continue  # Minn only cares about the power of its Illusions
         # enablers feed a payoff commander, payoffs reward an enabler commander
         s = 0.0
         if ct["enabler"]:

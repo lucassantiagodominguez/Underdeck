@@ -471,3 +471,15 @@ def test_pacts_cost_what_you_pay_next_turn(db):
     titan = tag_card(db.get("Pact of the Titan"))
     assert effective_cmc(titan) == 5 and titan.tags["power"] < 6
     assert effective_cmc(tag_card(db.get("Pact of Negation"))) == 0  # free interaction on the winning turn stays free
+
+
+def test_typed_power_payoff_only_counts_that_type(db):
+    # Lucas: Minn only uses the power of a dying Illusion, so a random fatty (Phyrexian Soulgorger) isn't a payoff like in Selvala
+    from commander_builder.roles import synergy
+    minn = profile(db, "Minn, Wily Illusionist")
+    assert minn["big_power_types"] == {"Illusion"}
+    assert "big_power" not in synergy(db.get("Phyrexian Soulgorger"), minn)[1]
+    assert synergy(db.get("Phantasmal Image"), minn)[0] > 0
+    selvala = profile(db, "Selvala, Heart of the Wilds")
+    assert not selvala["big_power_types"]
+    assert "big_power" in synergy(db.get("Phyrexian Soulgorger"), selvala)[1]
