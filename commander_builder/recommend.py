@@ -9,7 +9,7 @@ from itertools import combinations
 from . import cedh_meta
 from .carddb import normalize
 from .collection import is_basic
-from .combos import find_combos
+from .combos import find_combos, with_sinks
 from .engine import TARGETS, Engine, roles_of
 from .roles import commander_profile, is_fast_mana, label, tag_card
 
@@ -117,7 +117,7 @@ def recommend(engine: Engine, bracket: int = 4, owned_only: bool = True, limit: 
                 continue
             log(f"Buscando combos: {r['name']} ({i + 1} de {len(cands)})")
             try:
-                found = find_combos(r["_top"], [c.name for c in r["cmds"]])["included"]
+                found = with_sinks(find_combos(r["_top"], [c.name for c in r["cmds"]])["included"], r["cmds"])
             except Exception:
                 return
             wins = sorted((c for c in found if c.wins or c.infinite), key=lambda c: (not c.wins, c.size, c.mana_value_needed))

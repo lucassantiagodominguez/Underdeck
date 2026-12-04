@@ -120,6 +120,10 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 Lee la pestaña *staples* de `edhtop16.com/commander/<nombre>` (parejas: `A / B`, con la barra codificada): las 100 cartas más jugadas con su `playRateLastYear`, y la cantidad de eventos. Caché 7 días en `edhtop16_cmd/`. Confianza = min(1, 0.4 + eventos/40). Peso en `Engine.score`: `TOURNEY_WEIGHT (2.0) × (1 en B5, 0.75 en B3/B4) × playRate × confianza × (0.5 si es staple)`, razón `tournament`. Se ignoran cartas con playRate < 15%. Las pruebas lo apagan con `UNDERDECK_NO_TOURNEY=1` (conftest) e inyectan `profile["tourney"]`.
 
+### Comandantes mana sink (`roles.mana_sink`, `combos.with_sinks`)
+
+Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra, sin «once each turn», y que no sean solo dar una habilidad o regenerar. `mana_sink` devuelve los símbolos de color que pide la más barata; `mana_pays` mira si el `produces` de Spellbook (colored / colorless / de un color / «mana … can produce») la paga. `with_sinks` devuelve copias de los combos con «Win the game with X's ability (infinite mana)» al frente, así `Combo.wins` es verdadero; el índice compartido no se toca. Se aplica en build, analyze y recommend.
+
 ## Modo A: armar (`Engine.build`)
 
 1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.

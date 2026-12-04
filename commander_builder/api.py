@@ -19,6 +19,7 @@ from .roles import label
 SETTINGS = CACHE_DIR / "settings.json"
 FEATURES_ES = [
     (r"^Win the game$", "Ganás la partida"),
+    (r"^Win the game with (.+)'s ability \(infinite mana\)$", r"Ganás con la habilidad de \1 (maná infinito)"),
     (r"^Infinite (.*)$", r"\1 infinito"),
     (r"^Near-infinite (.*)$", r"\1 casi infinito"),
     (r"^Arbitrarily large (.*)$", r"\1 arbitrariamente grande"),

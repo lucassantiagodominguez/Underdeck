@@ -55,6 +55,8 @@ Pestañas del resultado:
 
 ### Cómo elige los combos
 
+Si tu comandante tiene una habilidad que podés activar una y otra vez pagando maná (sin girarse ni sacrificar nada: Thrasios, Tasigur, Kenrith), un combo de maná infinito que pueda pagarla cuenta como combo ganador: «Ganás con la habilidad de Thrasios (maná infinito)». Mira los colores: maná incoloro infinito no paga {G/U}{G/U} de Tasigur. En Bracket 3 siguen sin entrar los infinitos de 2 cartas.
+
 Busca en **toda** tu colección todos los combos conocidos de Commander Spellbook (≈125.000), incluso los oscuros. Después los ordena así:
 
 1. Los que **ganan la partida** (daño/pérdida de vida infinita, combate infinito, tokens con prisa infinitos, etc.) antes que los infinitos que no ganan solos.

@@ -734,3 +734,50 @@ def cedh_power(card: Card) -> float:
     if card.game_changer:
         s += 2.0  # WotC's list of the most powerful cards: exactly what cEDH wants
     return round(s, 2)
+
+
+SINK_LINE_RE = re.compile(r"^((?:\{[^}]+\})+)((?:, [^:]+)?): (.+)$", re.M)
+KEYWORD_ONLY_RE = re.compile(r"^[^.]* gains? (flying|haste|hexproof|indestructible|trample|first strike|vigilance|menace|lifelink|deathtouch|shroud)"
+                             r"( and \w+)? until end of turn\.?$|^regenerate", re.I)
+
+
+def mana_sink(card: Card) -> list[set[str]] | None:
+    """A commander whose mana ability you can activate again and again (Thrasios, Tasigur, Kenrith): with infinite
+    mana it wins by itself. Returns the colored symbols the cheapest such ability needs (each a set of colors that
+    can pay it, for hybrid), or None. Tap/sacrifice costs, once-per-turn and keyword-only abilities don't count."""
+    best = None
+    for m in SINK_LINE_RE.finditer(card.oracle_text or ""):
+        cost, extra, effect = m.groups()
+        if "{T}" in cost or "{Q}" in cost or extra or re.search(r"activate (only|this ability only) once", effect, re.I):
+            continue
+        syms = re.findall(r"\{([^}]+)\}", cost)
+        if not any(re.fullmatch(r"\d+|X|[WUBRGC]|[WUBRG2]/[WUBRGP]|[WUBRG]/P", s) for s in syms):
+            continue
+        if KEYWORD_ONLY_RE.search(effect.strip()) and not re.search(r"[+-]\d|\bgets?\b|deals?|draws?|create|counter|search", effect):
+            continue
+        need = [set(s.replace("P", "").split("/")) - {"", "2"} or {"any"} for s in syms
+                if not s.isdigit() and s != "X" and s != "C"]
+        need = [n for n in need if n != {"any"}]
+        if best is None or len(need) < len(best):
+            best = need
+    return best
+
+
+def mana_pays(produces: tuple[str, ...], need: list[set[str]]) -> bool:
+    """Does a combo's infinite mana pay this cost?"""
+    color = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
+    for p in produces:
+        p = p.lower()
+        if "infinite" not in p or "mana" not in p or "spent" in p and "abilit" not in p:
+            continue
+        if "colorless" in p:
+            if not need:
+                return True
+            continue
+        m = re.search(r"infinite (white|blue|black|red|green) mana", p)
+        if m:
+            if all(color[m.group(1)] in n for n in need):
+                return True
+            continue
+        return True  # colored / any color / "mana creatures you control can produce"
+    return False

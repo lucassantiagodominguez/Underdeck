@@ -360,3 +360,22 @@ def test_the_rani_is_goad_not_voltron(db):
         assert "goad" not in synergy(db.get(n), p)[1], n
     # a real voltron commander keeps voltron
     assert "voltron" in profile(db, "Uril, the Miststalker")["themes"]
+
+
+def test_mana_sink_commanders_win_with_infinite_mana(db):
+    """Lucas: Tasigur, Thrasios… have abilities you can activate again and again: infinite mana wins by itself."""
+    from commander_builder.bracket import combo_allowed
+    from commander_builder.combos import Combo, with_sinks
+    from commander_builder.roles import mana_sink
+    assert mana_sink(db.get("Thrasios, Triton Hero")) == []
+    assert mana_sink(db.get("Tasigur, the Golden Fang")) == [{"G", "U"}, {"G", "U"}]
+    for n in ("Rowan, Scion of War", "Selvala, Heart of the Wilds", "The Rani"):  # {T} abilities / triggers don't loop
+        assert mana_sink(db.get(n)) is None, n
+    k = Combo(id="x", cards=("Dramatic Reversal", "Isochron Scepter"), produces=("Infinite colored mana",),
+              mana_value_needed=4, bracket_tag="", description="")
+    assert with_sinks([k], [db.get("Thrasios, Triton Hero")])[0].wins
+    assert not with_sinks([k], [db.get("Rowan, Scion of War")])[0].wins and not k.wins  # the shared combo isn't touched
+    c = Combo(id="y", cards=("Basalt Monolith", "Rings of Brighthearth"), produces=("Infinite colorless mana",),
+              mana_value_needed=6, bracket_tag="", description="")
+    assert not with_sinks([c], [db.get("Tasigur, the Golden Fang")])[0].wins  # colorless can't pay {G/U}{G/U}
+    assert not combo_allowed(with_sinks([k], [db.get("Thrasios, Triton Hero")])[0], 3)  # still a 2-card infinite in B3

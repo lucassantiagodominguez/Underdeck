@@ -178,3 +178,24 @@ def estimate_bracket(cards: list[str], commanders: list[str]) -> dict:
     for c in data.get("cards", []):
         flags[c["card"]["name"]] = {"game_changer": c.get("gameChanger"), "mld": c.get("massLandDenial"), "extra_turn": c.get("extraTurn")}
     return {"tag": data.get("bracketTag"), "flags": flags, "combos": [_parse(x["combo"]) for x in data.get("combos", []) if "combo" in x]}
+
+
+def with_sinks(found: list[Combo], cmds) -> list[Combo]:
+    """Commanders with an ability you can activate over and over (Thrasios, Tasigur): an infinite mana combo that can pay
+    for it wins the game (Lucas). Returns copies marked as winning; the shared combo index is left untouched."""
+    from dataclasses import replace
+    from .roles import mana_pays, mana_sink
+    sinks = [(c, mana_sink(c)) for c in cmds if c is not None]
+    sinks = [(c, need) for c, need in sinks if need is not None]
+    if not sinks:
+        return found
+    out = []
+    for k in found:
+        if not k.wins:
+            for c, need in sinks:
+                if mana_pays(k.produces, need):
+                    short = c.name.split(",")[0]
+                    k = replace(k, produces=(f"Win the game with {short}'s ability (infinite mana)",) + tuple(k.produces))
+                    break
+        out.append(k)
+    return out

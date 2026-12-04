@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
-from .combos import Combo, find_combos, is_loaded as combos_offline
+from .combos import Combo, find_combos, is_loaded as combos_offline, with_sinks
 from .motives import interpret
 from .roles import apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
@@ -401,7 +401,7 @@ class Engine:
             cand = [p.card.name for p in spells] + [p.card.name for p in lands]
             if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
                 cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
-            found = find_combos(cand, [c.name for c in cmds])["included"]
+            found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds)
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
                   and all(n in picks_all or n in cmd_names for n in c.cards)]
             value = {c.id: self.combo_value(c, cmd_names, picks_all, bracket) for c in ok}
@@ -727,9 +727,10 @@ class Engine:
         combos, almost, almost_all = [], [], []
         try:
             r = find_combos([p.card.name for p in picks], list(cmd_names))
-            combos = r["included"]
-            almost_all = r["almost"]
-            owned_almost = [c for c in r["almost"] if self.col and all(self.col.owns(m) for m in c.missing)
+            sink_cmds = [self.db.get(n) for n in cmd_names]
+            combos = with_sinks(r["included"], sink_cmds)
+            almost_all = with_sinks(r["almost"], sink_cmds)
+            owned_almost = [c for c in almost_all if self.col and all(self.col.owns(m) for m in c.missing)
                             and br.combo_allowed(c, bracket)]
             almost = owned_almost[:10]
         except Exception as e:
@@ -740,7 +741,7 @@ class Engine:
                 score_of = {p.card.name: p for p in picks} | {p.card.name: p for p in cands}
                 pool = list(score_of) + [c.name for c in self.col.cards() if c and c.is_land and self._allowed(c, identity, bracket)]
                 have = {c.id for c in combos}
-                ok = [c for c in find_combos(pool, list(cmd_names))["included"]
+                ok = [c for c in with_sinks(find_combos(pool, list(cmd_names))["included"], [self.db.get(n) for n in cmd_names])
                       if c.id not in have and c.infinite and br.combo_allowed(c, bracket)
                       and all(n in score_of or n in cmd_names for n in c.cards)]
                 ok.sort(key=lambda c: combo_order(c, cmd_names, self.combo_value(c, cmd_names, score_of, bracket)))
