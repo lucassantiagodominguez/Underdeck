@@ -574,3 +574,16 @@ def test_pingers_shine_with_untappers(db):
     saryth = profile(db, "Saryth, the Viper's Fang")
     assert synergy(db.get("Prodigal Sorcerer"), saryth)[0] > synergy(db.get("Birds of Paradise"), saryth)[0] > 0
     assert synergy(db.get("Prodigal Sorcerer"), profile(db, "Rowan, Scion of War"))[0] == 0  # Rowan untaps itself, not them
+
+
+@pytest.mark.parametrize("cmd,card,other", [
+    ("Rowan, Scion of War", "Mischievous Poltergeist", "Greed"),         # pay life for free (Lucas: "es una masa en Rowan")
+    ("Judith, the Scourge Diva", "Viscera Seer", "Sakura-Tribe Elder"),  # free sac outlet vs sacrificing itself
+    ("Anje Falkenrath", "Wild Mongrel", "Ichor Wellspring"),             # free discard outlet
+])
+def test_free_outlets_feed_the_commander(db, cmd, card, other):
+    from commander_builder.roles import synergy
+    p = profile(db, cmd)
+    s = synergy(db.get(card), p)
+    assert "free_outlet" in s[1] and s[0] > synergy(db.get(other), p)[0]
+    assert "free_outlet" not in synergy(db.get(card), profile(db, "Selvala, Heart of the Wilds"))[1]

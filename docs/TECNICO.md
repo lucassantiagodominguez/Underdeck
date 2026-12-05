@@ -141,6 +141,8 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 
 **Mana sinks del mazo** (`roles.winning_sink`): una carta con una habilidad que se activa solo con maná, sin {T} ni límite por turno, y que roba, hace daño, drena o mollea (Faerie Mastermind, Walking Ballista vía sus contadores). `with_sinks(found, cmds, deck_sinks)` convierte un combo de maná infinito que puede pagarla en combo ganador y le suma la carta como pieza (al armar: los 5 mejores sinks del pool; al analizar: los del mazo). Con comandantes de mucho maná (enabler de `big_mana`, Selvala) suman +1 de sinergia (`mana_sink`).
 
+**Outlets gratis** (`roles.free_outlets`): una habilidad cuyo único costo es sacrificar otra criatura (Viscera Seer, Ashnod's Altar), descartar (Wild Mongrel) o pagar vida (Mischievous Poltergeist, Necropotence), sin maná ni {T} ni sacrificarse a sí misma. Si el comandante cobra ese tema (payoff de `aristocrats`, `discard` o `life_loss`), suma +1.5 de sinergia (`free_outlet`).
+
 **Pingers con untappers** (`PINGER_RE`): si el comandante endereza criaturas (enabler de `untap_cmd`: Saryth, Ioreth), las cartas con {T} suman sinergia y las que hacen daño al girarse (Prodigal Sorcerer, Rod of Ruin) +1 más. Con un comandante que solo se endereza a sí mismo (Rowan) no suman.
 
 ## Modo A: armar (`Engine.build`)

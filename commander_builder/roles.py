@@ -747,6 +747,10 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if s:
             score += s
             reasons.append(t)
+    free = [t for t in free_outlets(card) if (profile["themes"].get(t) or {}).get("payoff")]
+    if free:
+        score += 1.5  # a free outlet turns every spare creature / card / life point into the commander's payoff, at instant speed
+        reasons.append("free_outlet")
     bm = profile["themes"].get("big_mana") or {}
     if bm.get("enabler") and not card.is_land and winning_sink(card) is not None:
         score += 1.0  # the commander makes a lot of mana: a mana sink that draws or deals damage turns it into a win
@@ -795,7 +799,7 @@ THEME_LABEL = {
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
 }
 
 
@@ -912,6 +916,21 @@ def winning_sink(card: Card) -> list[set[str]] | None:
             best = need
     card.__dict__["_win_sink"] = best
     return best
+
+
+FREE_OUTLET_RE = {
+    "aristocrats": re.compile(r"(^|\n)sacrifice (a|an|another) (creature|permanent|artifact or creature|nontoken creature)[^:{\n]*:", re.I),
+    "discard": re.compile(r"(^|\n)discard (a|an|one|two) (\w+ )?cards?[^:{\n]*:", re.I),
+    "life_loss": re.compile(r"(^|\n)pay (\d+|x|one|two) life[^:{\n]*:", re.I),
+}
+
+
+def free_outlets(card: Card) -> set[str]:
+    """Themes this card is a FREE, repeatable outlet for (Lucas: "free sac outlets, free discard outlets…"): an ability
+    whose whole cost is sacrificing another creature (Viscera Seer, Ashnod's Altar), discarding (Wild Mongrel) or paying
+    life (Mischievous Poltergeist for Rowan, Necropotence). No mana, no {T}, not sacrificing itself."""
+    t = _text(card)
+    return {k for k, r in FREE_OUTLET_RE.items() if r.search(t)}
 
 
 PINGER_RE = re.compile(r"(^|\n)[^:\n]*\{t\}[^:\n]*: [^\n]*deals? (\d+|x) damage to (any target|target (player|opponent|creature or player)|each opponent)", re.I)
