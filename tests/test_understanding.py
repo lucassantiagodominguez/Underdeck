@@ -587,3 +587,17 @@ def test_free_outlets_feed_the_commander(db, cmd, card, other):
     s = synergy(db.get(card), p)
     assert "free_outlet" in s[1] and s[0] > synergy(db.get(other), p)[0]
     assert "free_outlet" not in synergy(db.get(card), profile(db, "Selvala, Heart of the Wilds"))[1]
+
+
+def test_hulk_and_oracle_lines_spellbook_lists_apart(engine, combos_loaded):
+    # Lucas: "en mi Thrasios/Tymna había una línea con Volrath's Shapeshifter y Protean Hulk; la app no la reconoce"
+    from collections import Counter
+    deck = Counter({n: 1 for n in ("Thrasios, Triton Hero", "Tymna the Weaver", "Protean Hulk", "Volrath's Shapeshifter",
+                                   "Cephalid Illusionist", "Nomads en-Kor", "Thassa's Oracle", "Sol Ring", "Command Tower")})
+    deck.update({"Island": 30, "Forest": 30})
+    r = engine.analyze(deck, "Thrasios, Triton Hero", 5, "Tymna the Weaver")
+    lines = {frozenset(c.cards): c for c in r["combos"]}
+    mill_win = lines.get(frozenset({"Cephalid Illusionist", "Nomads en-Kor", "Thassa's Oracle"}))
+    assert mill_win and mill_win.wins  # infinite self-mill + Oracle
+    hulk = lines.get(frozenset({"Volrath's Shapeshifter", "Protean Hulk", "Cephalid Illusionist", "Nomads en-Kor", "Thassa's Oracle"}))
+    assert hulk and hulk.wins and "Volrath's Shapeshifter" in hulk.prerequisites

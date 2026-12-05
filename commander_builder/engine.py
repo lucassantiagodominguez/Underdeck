@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
-from .combos import Combo, find_combos, is_loaded as combos_offline, with_sinks
+from .combos import Combo, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
 from .motives import interpret
 from .roles import winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
@@ -471,6 +471,7 @@ class Engine:
             # mana sinks that win with infinite mana (Faerie Mastermind, Walking Ballista): the best ones in the pool
             sinks = [p.card for p in spells if winning_sink(p.card) is not None][:5]
             found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds, sinks)
+            found = chain_lines(found, [p.card for p in spells], cmds)
             likely = [p.card for p in spells[:70]]  # roughly the deck we're about to build
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
                   and all(n in picks_all or n in cmd_names for n in c.cards) and prereqs_ok(c, likely)]
@@ -803,7 +804,7 @@ class Engine:
             r = find_combos([p.card.name for p in picks], list(cmd_names))
             sink_cmds = [self.db.get(n) for n in cmd_names]
             deck_sinks = sorted((p for p in picks if winning_sink(p.card) is not None), key=lambda p: -p.score)
-            combos = with_sinks(r["included"], sink_cmds, [p.card for p in deck_sinks])
+            combos = chain_lines(with_sinks(r["included"], sink_cmds, [p.card for p in deck_sinks]), [p.card for p in picks], cmds)
             almost_all = with_sinks(r["almost"], sink_cmds, [p.card for p in deck_sinks])
             owned_almost = [c for c in almost_all if self.col and all(self.col.owns(m) for m in c.missing)
                             and br.combo_allowed(c, bracket)]

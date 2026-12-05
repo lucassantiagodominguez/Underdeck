@@ -339,7 +339,7 @@ function comboCard(k, i) {
     ${k.prerequisites ? `<h4>Qué necesitás antes</h4><p>${esc(k.prerequisites)}</p>` : ""}
     ${k.mana ? `<h4>Maná necesario</h4><p>${manaCost(k.mana)}</p>` : ""}
     <h4>Paso a paso <span class="muted" style="text-transform:none">(en inglés, de Commander Spellbook)</span></h4><ol>${k.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-    <p class="small"><a href="${k.url}" target="_blank" style="color:var(--accent2)">Ver en Commander Spellbook ↗</a></p></div>`;
+    ${k.url ? `<p class="small"><a href="${k.url}" target="_blank" style="color:var(--accent2)">Ver en Commander Spellbook ↗</a></p>` : '<p class="small muted">Línea armada por Underdeck con combos de tu mazo.</p>'}</div>`;
 }
 function comboFold(k) {
   return `<details class="combo-fold"><summary>${k.wins ? "🏆 " : "♾ "}${esc(k.cards.map((c) => c.name).join(" + "))}${k.missing.length ? ` <span class="muted small">(sumar: ${esc(k.missing.join(", "))})</span>` : ""}</summary>${comboCard(k)}</details>`;

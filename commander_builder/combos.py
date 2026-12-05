@@ -203,3 +203,84 @@ def with_sinks(found: list[Combo], cmds, deck_sinks=()) -> list[Combo]:
                     break
         out.append(k)
     return out
+
+
+# ------------------------------------------------------------ lines Spellbook doesn't list (Lucas: Volrath + Hulk)
+import re as _re
+
+ORACLE_RE = _re.compile(r"(number of cards in your library|library has no cards|no cards in your library)[^.]*you win the game|"
+                        r"you win the game[^.]*(number of cards in your library|no cards in your library)", _re.I)
+DEATH_TUTOR_RE = _re.compile(r"when [^.]* dies, (?:you may )?search your library for any number of creature cards with "
+                             r"total mana value (\d+) or less[^.]*\.?[^.]*onto the battlefield", _re.I)
+TEXT_COPIER_RE = _re.compile(r"top card of your graveyard is a creature card[^.]*full text of that card|full text of the top creature card of your graveyard", _re.I)
+FLASH_PUT_RE = _re.compile(r"put a creature card from your hand onto the battlefield\. if you do, sacrifice it unless", _re.I)
+
+
+def chain_lines(found: list[Combo], cards, cmds=()) -> list[Combo]:
+    """Wins built from pieces of the deck that Spellbook lists apart:
+    1) an infinite self-mill + a creature that wins with an empty library (Cephalid Illusionist + Nomads en-Kor + Thassa's Oracle);
+    2) a death tutor (Protean Hulk: creatures with total mana value 6 or less) that fetches a winning line made only of
+       creatures, with what in the deck makes the tutor die: Volrath's Shapeshifter (Hulk on top of the graveyard),
+       Flash, a free sacrifice outlet, reanimation."""
+    by = {c.name: c for c in cards if c is not None}
+    cmd_names = {c.name for c in cmds if c is not None}
+    out = list(found)
+    oracles = [c for c in by.values() if ORACLE_RE.search(c.oracle_text or "")]
+    seen = {tuple(sorted(k.cards)) for k in found}
+    for k in found:
+        p = " ".join(k.produces).lower()
+        if k.wins or not ("self-mill" in p or "mill your library" in p):
+            continue
+        for o in oracles:
+            key = tuple(sorted(k.cards + (o.name,)))
+            if o.name in k.cards or key in seen:
+                continue
+            seen.add(key)
+            out.append(Combo(id="chain-" + "-".join(key), cards=tuple(k.cards) + (o.name,),
+                             produces=("Win the game", "Exile your library") + tuple(k.produces), mana_value_needed=k.mana_value_needed,
+                             bracket_tag=k.bracket_tag, description=k.description + f"\nCon la biblioteca vacía, {o.name} gana la partida.",
+                             mana_needed=k.mana_needed, prerequisites=k.prerequisites, zones=k.zones, group="línea"))
+            break
+    tutors = [(c, int(m.group(1))) for c in by.values() if (m := DEATH_TUTOR_RE.search(c.oracle_text or ""))]
+    if not tutors:
+        return out
+    from .roles import free_outlets
+    copier = next((c for c in by.values() if TEXT_COPIER_RE.search(c.oracle_text or "")), None)
+    flash = next((c for c in by.values() if FLASH_PUT_RE.search(c.oracle_text or "")), None)
+    sac = next((c for c in by.values() if "aristocrats" in free_outlets(c)), None)
+    reanim = next((c for c in by.values() if _re.search(r"(return|put) target creature card from (a|your) graveyard (to|onto) the battlefield",
+                                                         c.oracle_text or "", _re.I)), None)
+    for tutor, total in tutors:
+        best = None
+        for k in out:
+            if not k.wins or tutor.name in k.cards or k.requires or any(n in cmd_names or n not in by for n in k.cards):
+                continue
+            pieces = [by[n] for n in k.cards]
+            if not all(c.is_creature for c in pieces) or sum(c.cmc for c in pieces) > total:
+                continue
+            if best is None or len(k.cards) < len(best.cards):
+                best = k
+        if best is None:
+            continue
+        ways = []
+        lead = (tutor.name,)
+        if copier:
+            lead = (copier.name, tutor.name)
+            ways.append(f"{copier.name} en juego con {tutor.name} arriba de tu cementerio (descartala o molealá): "
+                        f"{copier.name} tiene su texto, y cuando muere busca las piezas")
+        if flash:
+            ways.append(f"{flash.name}: la ponés desde la mano y la sacrificás al no pagar")
+        if sac:
+            ways.append(f"sacrificarla con {sac.name}")
+        if reanim:
+            ways.append(f"revivirla con {reanim.name} y sacrificarla")
+        pre = (f"{tutor.name} tiene que morir. Formas en tu mazo: " + "; ".join(ways) + ".") if ways else \
+            f"{tutor.name} tiene que morir (te falta una forma de sacrificarla)."
+        names = ", ".join(best.cards)
+        out.append(Combo(id="chain-hulk-" + "-".join(sorted(best.cards)), cards=lead + tuple(best.cards),
+                         produces=("Win the game",) + tuple(x for x in best.produces if x != "Win the game"),
+                         mana_value_needed=0, bracket_tag=best.bracket_tag,
+                         description=f"Cuando {tutor.name} muere, buscá {names} (valor de maná total {int(sum(by[n].cmc for n in best.cards))}, "
+                                     f"hasta {total}) y ponelas en juego.\n" + best.description,
+                         prerequisites=pre, group="línea"))
+    return out
