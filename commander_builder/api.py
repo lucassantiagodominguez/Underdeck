@@ -464,7 +464,7 @@ def serialize_build(res) -> dict:
         "curve": [res.curve.get(i, 0) for i in range(8)],
         "combos": [combo_json(c, _DB.get("db")) for c in res.combos],
         "combo_alts": [combo_json(c, _DB.get("db")) for c in res.combo_alts],
-        "violations": res.violations, "notes": res.notes,
+        "violations": res.violations, "notes": res.notes, "plan": res.plan,
         "upgrades": [pick_json(p) for p in res.upgrades],
         "decklist": res.decklist(), "report": build_report(res), "size": res.size,
     }
@@ -479,7 +479,7 @@ def serialize_analysis(a: dict) -> dict:
         "curve": [a["curve"].get(i, 0) for i in range(8)],
         "bracket_estimate": a["bracket_estimate"], "violations": {str(k): v for k, v in a["violations"].items()},
         "roles": _roles_block(a["role_counts"], a["targets"]),
-        "strengths": a["strengths"], "weaknesses": a["weaknesses"],
+        "strengths": a["strengths"], "weaknesses": a["weaknesses"], "plan": a.get("plan", {}),
         "unknown": a["unknown"], "illegal": a["illegal"],
         "combos": [combo_json(c, db) for c in a["combos"]],
         "almost": [combo_json(c, db) for c in a["almost"]],

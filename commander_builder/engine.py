@@ -10,6 +10,7 @@ from . import bracket as br
 from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
+from .gameplan import game_plan
 from .motives import interpret
 from .roles import winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
@@ -24,6 +25,7 @@ TARGETS = {
     5: {"ramp": 14, "interaction": 12, "draw": 8, "wipe": 0, "wincon": 3, "protection": 2, "tutor": 7},
 }
 BASE_LANDS = {3: 37, 4: 36, 5: 30}
+CURVE_MAX = {3: 3.6, 4: 3.1, 5: 2.4}  # average mana value of the spells you pay for
 MIN_LANDS = {3: 32, 4: 32, 5: 27}
 MAX_TOP = {3: 6, 4: 5, 5: 2}  # cards with mana value 6+
 BASIC_FOR = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "Forest"}
@@ -267,6 +269,7 @@ class DeckResult:
     profile: dict = field(default_factory=dict)
     identity: frozenset = frozenset()
     max_top: int = 99
+    plan: dict = field(default_factory=dict)
 
     def decklist(self) -> str:
         lines = [f"1 {c.name}" for c in self.commanders]
@@ -380,6 +383,11 @@ class Engine:
             total += base_power + (1.3 if self.bracket <= 3 else 1.0) * syn_eff + (0.6 if roles else 0.0)
             if self.bracket >= 4 and "stax" in roles:
                 total += 1.2
+            # Optimized decks win faster: a 4-5 drop has to be worth the turn it costs (Lucas: "si los mazos son
+            # optimized, ¿no debería prestarle atención a la curva?"). Not for bombs the commander cheats in or pays for.
+            if self.bracket == 4 and not card.is_land and not is_haymaker(card) and not (profile.get("cheat") and cheat_fits(card, profile.get("cheat"))) \
+                    and not big.get("enabler"):
+                total -= 0.4 * max(0.0, min(3.0, effective_cmc(card, card.tags["roles"]) - 3))
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
 
     def _commanders(self, name: str, partner: str | None):
@@ -639,6 +647,7 @@ class Engine:
             combo_alts=combo_alts, scored=picks_all, profile=profile, identity=frozenset(identity), max_top=max_top,
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
+        res.plan = game_plan(picks, combos, profile, bracket, res.role_counts["land"], cmds)
         res.notes += cmd_notes
         for r in ROLE_ORDER:
             if res.role_counts[r] < targets[r]:
@@ -847,8 +856,9 @@ class Engine:
             weaknesses.append(f"Pocas tierras: {lands} para una curva promedio de {avg:.2f} (recomendado ~{rec_lands})")
         elif lands > rec_lands + 2:
             weaknesses.append(f"Muchas tierras: {lands} (recomendado ~{rec_lands})")
-        if avg > 3.6:
-            weaknesses.append(f"Curva alta: promedio {avg:.2f}")
+        curve_max = CURVE_MAX[bracket] + (0.8 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0.0)
+        if avg > curve_max:
+            weaknesses.append(f"Curva alta para Bracket {bracket}: promedio {avg:.2f} (conviene ≤ {curve_max:.1f})")
         on_plan = sum(p.synergy > 0 for p in nonland)
         (strengths if on_plan >= len(nonland) * 0.5 else weaknesses).append(
             f"{on_plan}/{len(nonland)} cartas trabajan con el plan del comandante ({', '.join([label(t) for t in profile['themes']] + ['tribal ' + '/'.join(sorted(profile['typal']))] * bool(profile['typal'])) or 'sin tema claro'})")
@@ -961,6 +971,35 @@ class Engine:
                     used.add(cand.card.name)
                     break
 
+            # 1b) a curve too high for the bracket: the same job for at least 2 less mana, never a worse card
+            if avg > curve_max:
+                outs_c = {w.card.name for w, *_ in swaps}
+                n_curve = 0
+                heavy = sorted((p for p in nonland if p.card.name not in protected and p.card.name not in outs_c
+                                and not is_haymaker(p.card) and p.synergy < 1.5 and not proven(p.card)
+                                and not cheat_fits(p.card, profile.get("cheat"))
+                                and effective_cmc(p.card, p.card.tags["roles"]) >= 5), key=lambda p: -p.card.cmc)
+                for weak in heavy:
+                    if n_curve >= 3:
+                        break
+                    wr = pick_roles(weak) - {"wincon"}
+                    wc = effective_cmc(weak.card, weak.card.tags["roles"])
+                    for cand in cands:
+                        if cand.card.name in used or not wr & pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
+                            continue
+                        if effective_cmc(cand.card, cand.card.tags["roles"]) > wc - 2 or cand.score < weak.score - 0.3:
+                            continue
+                        if ("counter" in weak.card.tags["roles"]) != ("counter" in cand.card.tags["roles"]) and "interaction" in wr:
+                            continue
+                        if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
+                            continue
+                        msg = (f"Curva alta para Bracket {bracket} (promedio {avg:.2f}): hace lo mismo por "
+                               f"{int(wc - effective_cmc(cand.card, cand.card.tags['roles']))} maná menos.")
+                        swaps.append((weak, cand, [msg], self.why_better(weak, cand)))
+                        used.add(cand.card.name)
+                        n_curve += 1
+                        break
+
             # 2) what the bracket asks for and the deck lacks (Lucas: "para pasar Missy de B3 a B4/B5, ¿no debería
             #    sugerirme tutores, interacción?"): bring in the best of each missing role, cutting the weakest filler
             counts = dict(role_counts)
@@ -1012,6 +1051,7 @@ class Engine:
             "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
+            "plan": game_plan(picks, combos, profile, bracket, lands, cmds),
         }
 
     def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick]) -> list[tuple]:

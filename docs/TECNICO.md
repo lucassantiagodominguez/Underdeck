@@ -200,6 +200,11 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 
 **Gratis condicional** (`CONDITIONAL_FREE_RE`): "raid", "if you attacked", "if you control a <tipo>", metalcraft… no cuentan como gratis (ni en `effective_cmc` ni en `cedh_power`). Fierce Guardianship ("if you control a commander") sí.
 
+### Curva y plan de juego (`gameplan.py`)
+- B4: −0.4 por cada maná de valor efectivo por encima de 3, hasta −1.2. No aplica a haymakers, a cartas que pone el comandante ni a mazos de comandantes que hacen mucho maná.
+- Analizar: `CURVE_MAX` = 3.6 / 3.1 / 2.4 (B3/B4/B5), +0.8 con comandante de maná grande. Si la curva está por encima, aparece una debilidad y hasta 3 cambios de cartas de 5+ (sin sinergia fuerte, no staples ni protegidas) por otra del mismo rol que cueste 2 menos y puntúe igual o más.
+- `game_plan()` (al armar y al analizar) arma el resumen "Plan de juego": cómo gana (combo ganador o finishers), velocidad (ramp barato y rápido, y el turno aproximado en que se arma la línea más rápida, contando el costo de cada pieza), con qué lo encuentra (tutores, robo) y con qué lo protege (protección, counters). En B4/B5 también lista las cartas sin rol ni relación con el plan. Si son más de 8, avisa que puede ser un plan que la app no detecta.
+
 ### Explicaciones (`explain.py`)
 - `DeckResult` guarda lo que vio el armado: `scored` (todas las cartas puntuadas), `profile`, `identity`, `max_top`.
 - `why_in(pick, res)`: por qué entró (`forced_by`: cupo de rol, sinergia, calidad, combo, tierra), qué hace (`pick_roles`), plan (temas), razones especiales (haymaker, cheat, narrow…), underdog y desglose del puntaje (`score_line`: calidad propia + sinergia + ajustes, con `quality_notes`). Tierras: colores gratis (`free_colors`), tapeada, utilidad. Va en cada carta de `serialize_build` como `explain`.

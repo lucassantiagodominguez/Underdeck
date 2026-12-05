@@ -131,3 +131,19 @@ def test_every_card_is_explained(engine, builds, cmd, partner):
     out = why_not("Fact or Fiction", r, engine)
     assert out["lines"]
     assert why_not("Sol Ring", r, engine)["in_deck"] or why_not("Sol Ring", r, engine)["lines"]
+
+
+@pytest.mark.parametrize("cmd", ["Winota, Joiner of Forces", "Xyris, the Writhing Storm", "Judith, the Scourge Diva"])
+def test_optimized_curve_is_not_heavier_than_upgraded(builds, cmd):
+    # Lucas: "si los mazos son optimized, ¿no debería prestarle atención a la curva?"
+    def avg(r):
+        from commander_builder.roles import cheat_fits
+        nl = [p for p in r.picks if not p.card.is_land and not cheat_fits(p.card, r.profile.get("cheat")) and p.forced_by != "combo"]  # the plan, not the curve
+        return sum(p.card.cmc for p in nl) / len(nl)
+    assert avg(builds(cmd, 4)) <= avg(builds(cmd, 3)) + 0.1
+
+
+def test_every_build_explains_its_game_plan(builds):
+    r = builds("Kinnan, Bonder Prodigy", 4)
+    lines = " ".join(r.plan["lines"])
+    assert "Gana" in lines and "Velocidad" in lines and "tutores" in lines

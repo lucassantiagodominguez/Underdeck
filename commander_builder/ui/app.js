@@ -287,6 +287,7 @@ function renderDeck() {
           <span class="chip">${d.combos.length} combo(s)</span><span class="chip">⭐ ${under} underdogs</span></div>
         <div class="chips">${d.themes.map((t) => `<span class="chip">${esc(t)}</span>`).join("") || '<span class="muted small">Sin tema claro detectado</span>'}</div>
         ${d.violations.length ? `<div class="alert bad"><b>No cumple el bracket:</b><ul>${d.violations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        ${planBox(d.plan)}
         ${d.notes.length ? `<div class="alert warn"><ul>${d.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(d.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(d.curve)}</div></div>
       </div>
@@ -406,6 +407,7 @@ function renderAnalysis() {
       </div>
     </div>
     <div class="two">
+      ${planBox(a.plan)}
       <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
       <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
     </div>
@@ -512,6 +514,11 @@ $("#recBtn").onclick = async () => {
   } catch (e) { toast(e.message, true); }
   status(); btn.disabled = false;
 };
+
+function planBox(p) {
+  if (!p || !p.lines || !p.lines.length) return "";
+  return `<div class="box plan-box"><h4>Plan de juego</h4><ul>${p.lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+}
 
 /* ===================== ¿dónde va esta carta? ===================== */
 const FIT = { card: "", data: null };
