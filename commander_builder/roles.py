@@ -429,7 +429,8 @@ def narrow_ok(card: Card, profile: dict) -> bool:
 def effective_cmc(card: Card, roles: set | None = None) -> float:
     """X spells are never really cheap (count X as 2); useful free spells (Force of Will…) count as 1."""
     roles = roles if roles is not None else (card.tags.get("roles") or set())
-    if roles - {"wincon"} and re.search(r"rather than pay (this spell's|its) mana cost", card.oracle_text, re.I):
+    if roles - {"wincon"} and re.search(r"rather than pay (this spell's|its) mana cost", card.oracle_text, re.I) \
+            and not CONDITIONAL_FREE_RE.search(card.oracle_text):
         return min(card.cmc, 1.0)
     if re.search(r"(this spell|it) costs \{1\} less to cast for each|costs \{x\} less to cast, where x|^convoke|\bdelve\b|\bimprovise\b|affinity for",
                  card.oracle_text, re.I | re.M) or "Convoke" in card.keywords or "Delve" in card.keywords or "Affinity" in card.keywords:
@@ -603,7 +604,8 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             "big_power_types": big_types,
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c]),
-            "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)}}
+            "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)},
+            "sink": any(mana_sink(c) is not None for c in filter(None, (commander, partner)))}
 
 
 IRREGULAR = {"elves": "elf", "dwarves": "dwarf", "wolves": "wolf", "werewolves": "werewolf", "fungi": "fungus",
@@ -751,6 +753,9 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     if free:
         score += 1.5  # a free outlet turns every spare creature / card / life point into the commander's payoff, at instant speed
         reasons.append("free_outlet")
+    if profile.get("sink") and MANA_ENGINE_RE.search(card.text) and not card.is_land:
+        score += 1.5
+        reasons.append("sink_engine")
     bm = profile["themes"].get("big_mana") or {}
     if bm.get("enabler") and not card.is_land and winning_sink(card) is not None:
         score += 1.0  # the commander makes a lot of mana: a mana sink that draws or deals damage turns it into a win
@@ -799,7 +804,7 @@ THEME_LABEL = {
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
 }
 
 
@@ -810,6 +815,9 @@ def label(tag: str) -> str:
 
 
 FAST_MANA_RE = re.compile(r"add \{[wubrgc]\}\{[wubrgc]\}|add three mana|add (one|two|three) mana of any|add \{[wubrgc]\}\{[wubrgc]\}\{[wubrgc]\}", re.I)
+# a free cost that needs something a cEDH deck can't count on (Admiral's Order: "if you attacked this turn")
+CONDITIONAL_FREE_RE = re.compile(r"(raid|if you attacked this turn|if you control (a|an) (?!commander)\w+(?<!s)\b(?! card)|"
+                                 r"metalcraft|if a creature died this turn|if you gained life)[^.]*(rather than pay|you may cast|costs? [^.]*less)", re.I)
 FREE_RE = re.compile(r"rather than pay (this spell's|its) mana cost|without paying (its|their) mana cost|you may pay \{0\}|if you control (a|an) [^,]*, you may cast", re.I)
 
 
@@ -837,7 +845,7 @@ def cedh_power(card: Card) -> float:
     s += max(0.0, 2 - cmc) * 0.9
     # a haymaker (wins or breaks the game on resolution) is worth its cost, up to a point
     s -= min(1.5, max(0.0, cmc - 3) * 0.5) if is_haymaker(card) else max(0.0, cmc - 3) * 1.1
-    if FREE_RE.search(t):
+    if FREE_RE.search(t) and not CONDITIONAL_FREE_RE.search(t):
         s += 2.0 if roles - {"wincon"} else -1.0  # free is only good if the card does something relevant
     if "tutor" in roles:
         s += 1.5 if cmc <= 2 else 0.6
@@ -931,6 +939,11 @@ def free_outlets(card: Card) -> set[str]:
     life (Mischievous Poltergeist for Rowan, Necropotence). No mana, no {T}, not sacrificing itself."""
     t = _text(card)
     return {k for k, r in FREE_OUTLET_RE.items() if r.search(t)}
+
+
+MANA_ENGINE_RE = re.compile(r"untap all (lands|permanents|nonland permanents|artifacts|creatures) you control|"
+                            r"produces? (twice|three times) as much|for mana, (its controller |that player )?adds? (an )?additional|"
+                            r"double the amount of (each type of )?(unspent )?mana|cost(s)? \{[12]\} less to activate", re.I)
 
 
 PINGER_RE = re.compile(r"(^|\n)[^:\n]*\{t\}[^:\n]*: [^\n]*deals? (\d+|x) damage to (any target|target (player|opponent|creature or player)|each opponent)", re.I)

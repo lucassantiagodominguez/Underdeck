@@ -188,6 +188,9 @@ DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
 PROVEN_RANK = 1500  # EDHREC rank: used ONLY as a brake on cutting, never to choose what goes in
 
 
+REPEAT_RE = re.compile(r"\bwhenever\b|at the beginning of (your|each)", re.I)
+
+
 def pick_roles(p: "Pick") -> set[str]:
     """Roles as this commander sees them (includes type-specific text that works here)."""
     r = set(p.reasons) & PICK_ROLES
@@ -880,6 +883,10 @@ class Engine:
         for c in combos:
             for n in c.cards:
                 protected.setdefault(n, "es pieza de un combo del mazo: " + " + ".join(c.cards))
+            # what makes the combo work (Apprentice Necromancer brings Protean Hulk back to die again)
+            for n in resolved:
+                if n not in c.cards and len(n) > 4 and n in (c.prerequisites + "\n" + c.description):
+                    protected.setdefault(n, "habilita un combo del mazo: " + " + ".join(c.cards))
         in_deck = set(resolved)
         for c in almost_all:
             present = [n for n in c.cards if n in in_deck]
@@ -931,7 +938,7 @@ class Engine:
                         continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
                     if "haymaker" in weak.reasons and "haymaker" not in cand.reasons:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
-                    if weak.synergy >= 1.5 and (cand.synergy < weak.synergy or not plan_of(weak) <= set(cand.reasons)):
+                    if weak.synergy >= 1.5 and (cand.synergy <= weak.synergy or not plan_of(weak) <= set(cand.reasons)):
                         continue  # never trade a piece of the plan (a wheel in Xyris) for something that does a different part of it
                     if not wr and not same_job(weak, cand):
                         continue  # no role we know of: only something doing the same thing for the plan (Scroll Rack → topdeck)
@@ -940,6 +947,14 @@ class Engine:
                     cr = pick_roles(cand)
                     if wr and not (wr & cr):
                         continue
+                    if "interaction" in wr and not wr & cr - {"interaction"} and (
+                            ("counter" in weak.card.tags["roles"]) != ("counter" in cand.card.tags["roles"])):
+                        continue  # a counterspell is replaced by a counterspell, a removal spell by removal
+                    if "draw" in wr and REPEAT_RE.search(weak.card.text) and not REPEAT_RE.search(cand.card.text):
+                        continue  # an engine (Dark Confidant) isn't upgraded by a one-shot (Brainstorm)
+                    if effective_cmc(cand.card, cand.card.tags["roles"]) > effective_cmc(weak.card, weak.card.tags["roles"]) + 2 \
+                            and not ("haymaker" in cand.reasons and "haymaker" in weak.reasons):
+                        continue  # Dark Confidant isn't upgraded by a 6-drop: the curve is part of the plan
                     if not wr and not (set(cand.reasons) & set(weak.reasons)) and cand.synergy <= 0:
                         continue  # don't swap a card we don't understand for something unrelated
                     swaps.append((weak, cand, why, self.why_better(weak, cand)))
@@ -968,9 +983,12 @@ class Engine:
                     # cut: the weakest card that isn't protected, isn't a proven staple, isn't an on-plan finisher,
                     # and doesn't do a job the deck is short on
                     scarce = {r for r in GAP_ROLES if counts.get(r, 0) <= targets.get(r, 0)}
+                    # a job the deck clearly chose (Lucas' Thrasios: five hatebears) isn't cut to fill another quota
+                    chosen_jobs = {r for r in ("stax", "tutor", "interaction", "draw", "ramp")
+                                   if sum(r in pick_roles(q) and q.card.name not in outs for q in nonland) >= 3}
                     out = next((p for p in sorted(nonland, key=lambda p: p.score)
                                 if p.card.name not in protected and p.card.name not in outs and not proven(p.card)
-                                and not ("haymaker" in p.reasons and p.synergy > 0) and not pick_roles(p) & scarce
+                                and not ("haymaker" in p.reasons and p.synergy > 0) and not pick_roles(p) & (scarce | chosen_jobs)
                                 and (p.synergy <= 0 or same_job(p, cand))  # don't cut the plan (Missy's edicts) for a tutor
                                 and p.score < cand.score), None)
                     if out is None:

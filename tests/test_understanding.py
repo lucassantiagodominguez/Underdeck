@@ -601,3 +601,29 @@ def test_hulk_and_oracle_lines_spellbook_lists_apart(engine, combos_loaded):
     assert mill_win and mill_win.wins  # infinite self-mill + Oracle
     hulk = lines.get(frozenset({"Volrath's Shapeshifter", "Protean Hulk", "Cephalid Illusionist", "Nomads en-Kor", "Thassa's Oracle"}))
     assert hulk and hulk.wins and "Volrath's Shapeshifter" in hulk.prerequisites
+
+
+def test_thrasios_analysis_respects_the_plan(engine, combos_loaded):
+    # Lucas (Thrasios/Tymna, armado medio cEDH a propósito): "que no me recomiende pavadas"
+    from collections import Counter
+    from commander_builder.roles import synergy, cedh_power
+    cards = ("Protean Hulk", "Volrath's Shapeshifter", "Cephalid Illusionist", "Nomads en-Kor", "Thassa's Oracle",
+             "Apprentice Necromancer", "Wilderness Reclamation", "Seedborn Muse", "Dark Confidant", "Memory Lapse",
+             "Opposition Agent", "Notion Thief", "Collector Ouphe", "Drana and Linvala", "Sol Ring", "Mystic Remora")
+    deck = Counter({n: 1 for n in cards + ("Thrasios, Triton Hero", "Tymna the Weaver")})
+    deck.update({"Island": 20, "Forest": 20, "Plains": 21, "Swamp": 21})
+    thr = profile(engine.db, "Thrasios, Triton Hero", "Tymna the Weaver")
+    assert "sink_engine" in synergy(engine.db.get("Wilderness Reclamation"), thr)[1]  # untap lands: more Thrasios activations
+    for b in (4, 5):
+        r = engine.analyze(deck, "Thrasios, Triton Hero", b, "Tymna the Weaver")
+        assert "Apprentice Necromancer" in r["protected"]  # brings Hulk back: part of the line
+        for weak, cand, *_ in r["swaps"]:
+            assert weak.card.name not in ("Apprentice Necromancer", "Wilderness Reclamation", "Seedborn Muse"), (b, weak.card.name)
+            if "counter" in weak.card.tags["roles"] and "interaction" in weak.reasons:
+                assert "counter" in cand.card.tags["roles"], (weak.card.name, cand.card.name)  # a counter for a counter
+            if weak.card.name == "Dark Confidant":
+                assert "Instant" not in cand.card.type_line and "Sorcery" not in cand.card.type_line
+            if weak.card.name in ("Collector Ouphe", "Drana and Linvala", "Opposition Agent"):
+                assert "stax" in cand.card.tags["roles"], (weak.card.name, cand.card.name)  # five hatebears: a chosen job
+    # a free spell you can't count on (Admiral's Order: raid) isn't cEDH-grade free interaction
+    assert cedh_power(engine.db.get("Admiral's Order")) < cedh_power(engine.db.get("Counterspell"))

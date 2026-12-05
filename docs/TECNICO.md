@@ -188,6 +188,18 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
    - Frenos extra en los cambios: una carta con sinergia ≥ 1.5 solo sale por otra con igual o más sinergia y las mismas razones de plan (`plan_of`).
 7. En Bracket 3, `_bracket3_cuts`: Game Changers de más (los de menor puntaje), destrucción masiva de tierras, turnos extra de más y una pieza (la más floja) de cada combo no permitido, cada una con reemplazo de la colección del mismo rol (una básica si es tierra).
 
+### Frenos de los cambios (Lucas: "que no me recomiende pavadas": mejor no sugerir nada que sugerir algo dudoso)
+- Protegidas: piezas de combos del mazo y cartas nombradas en los requisitos o pasos de un combo del mazo (Apprentice Necromancer en la línea de Hulk).
+- Un counter se cambia por un counter, un removal por removal.
+- Un motor de robo ("whenever", "at the beginning of": Dark Confidant) no se cambia por un robo de una vez (Brainstorm).
+- Nada que cueste más de 2 manás más que la carta que sale (salvo haymaker por haymaker).
+- Una carta del plan (sinergia ≥ 1.5) solo sale por otra con más sinergia.
+- Los cambios por un rol que falta no sacan cartas de un trabajo que el mazo eligió (3 o más de stax, tutores, interacción, robo o ramp).
+
+**Motores de maná para comandantes mana sink** (`MANA_ENGINE_RE`, `profile['sink']`): enderezar todas las tierras o permanentes, duplicar maná, abaratar activaciones (Wilderness Reclamation, Seedborn Muse, Training Grounds) suma +1.5 de sinergia (`sink_engine`) con Thrasios, Tasigur, etc.
+
+**Gratis condicional** (`CONDITIONAL_FREE_RE`): "raid", "if you attacked", "if you control a <tipo>", metalcraft… no cuentan como gratis (ni en `effective_cmc` ni en `cedh_power`). Fierce Guardianship ("if you control a commander") sí.
+
 ### Explicaciones (`explain.py`)
 - `DeckResult` guarda lo que vio el armado: `scored` (todas las cartas puntuadas), `profile`, `identity`, `max_top`.
 - `why_in(pick, res)`: por qué entró (`forced_by`: cupo de rol, sinergia, calidad, combo, tierra), qué hace (`pick_roles`), plan (temas), razones especiales (haymaker, cheat, narrow…), underdog y desglose del puntaje (`score_line`: calidad propia + sinergia + ajustes, con `quality_notes`). Tierras: colores gratis (`free_colors`), tapeada, utilidad. Va en cada carta de `serialize_build` como `explain`.
