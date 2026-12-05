@@ -521,3 +521,24 @@ def test_saved_tags_match_fresh_reading(db, tmp_path):
     assert [c.tags for c in fresh] == [c.tags for c in sample]
     other = [type(c)(**{k: v for k, v in c.__dict__.items() if k != "tags" and not k.startswith("_")}) for c in sample[:4]]
     assert tagcache.load(other, tmp_path / "t.json.gz") == 0  # another card base: read again
+
+
+# Lucas: cheap cards that cash in on the whole table (Faerie Mastermind, Dark Confidant, Phantasmal Image, Volatile Stormdrake)
+@pytest.mark.parametrize("name,role", [
+    ("Faerie Mastermind", "draw"), ("Archivist of Oghma", "draw"),   # "you draw a card", "you gain 1 life and draw a card"
+    ("Thrasios, Triton Hero", "draw"),                                # "…otherwise, draw a card"
+    ("Volatile Stormdrake", "removal"), ("Control Magic", "removal"), # permanent steals
+])
+def test_more_draw_and_steal_wordings(db, name, role):
+    assert role in roles(db, name)
+
+
+def test_threaten_is_not_removal(db):
+    assert "removal" not in roles(db, "Threaten")
+
+
+@pytest.mark.parametrize("better,worse", [("Phantasmal Image", "Clone"), ("Dark Confidant", "Phyrexian Arena"),
+                                          ("Faerie Mastermind", "Sphinx of Uthuun"), ("Orcish Bowmasters", "Goblin Bombardment")])
+def test_cheap_table_engines_beat_slow_ones_in_cedh(db, better, worse):
+    from commander_builder.roles import cedh_power
+    assert cedh_power(db.get(better)) > cedh_power(db.get(worse))

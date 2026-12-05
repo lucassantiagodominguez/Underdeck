@@ -36,12 +36,12 @@ ROLE_PATTERNS = {
     "draw": [
         R(r"draws? (two|three|four|five|six|seven|x|that many) cards"),
         R(r"draws? cards equal to|draws? a card for each|draws? seven cards|draws? that many cards"),
-        R(r"whenever [^.]*, ([^.,—]* — )?(you may )?draw a card"),  # also through a keyword action: "you recruit — draw a card"
+        R(r"whenever [^.]*, ([^.,—]* — )?([^.]* and )?(you )?(may )?draw a card"),  # also "you gain 1 life and draw a card" (Archivist)  # also through a keyword action: "you recruit — draw a card"
         R(r"at the beginning of [^.]*, (you may )?draw (a|an additional) card"),
         R(r"exile the top (two|three|four|five|x|\w+) cards? of your library[^.]*\. (until [^.]*, )?you may (play|cast)"),
         R(r"look at the top (\w+) cards of your library\. put (two|three|\w+) of them into your hand"),
         R(r"(reveal|look at) the top (two|three|four|five|six|seven|eight|nine|ten|x) cards of your library[^\n]*?(put (one pile|\w+ of them|any number|all|those|the rest)[^.\n]*into your hand|into your hand)"),
-        R(r"\{[^}]*\}[^:]*: draw a card"),
+        R(r"\{[^}]*\}[^:]*: draw a card|(^|\n)\{[^\n:]*:[^\n]*otherwise, (you )?draw a card"),  # Thrasios
         R(r"draws? (an|two|\w+) additional cards?"),  # Sylvan Library, Howling Mine
         R(r"pay 1 life: exile the top card of your library"),  # Necropotence
         R(r"at the beginning of your upkeep, reveal the top card of your library and put (that card|it) into your hand"),
@@ -63,6 +63,8 @@ ROLE_PATTERNS = {
         R(r"target creature gets -\d+/-\d+|target creature gets -x/-x"),
         R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
         R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
+        # permanent steals (Volatile Stormdrake, Control Magic): a threaten "until end of turn" isn't removal
+        R(r"exchange control of [^.]*target (creature|permanent|artifact)|gain control of target (creature|permanent|artifact|nonland permanent)(?![^.]*until end of turn)(?![^.]*for as long)|(^|\n)you control enchanted (creature|permanent|artifact)\.?($|\n)"),
     ],
     "counter": [R(r"counter target ([\w ]+? )?(spell|ability|activated|triggered)"),  # "instant or sorcery spell" (Flusterstorm)
                 R(r"change the target of target spell|choose new targets for target spell")],  # Deflecting Swat
@@ -464,8 +466,9 @@ def with_popularity(card: Card, heuristic: float) -> float:
     return round(heuristic + POPULARITY_WEIGHT * (pop - heuristic), 2)
 
 
+CLONE_RE = re.compile(r"(enter|enters) as a copy of (a|an|any|target) (artifact or )?creature|becomes? a copy of (target|another target) creature", re.I)
 OPPONENT_ENGINE_RE = re.compile(r"whenever (an|each) opponent (casts|draws|searches|activates|plays|attacks|cycles|discards)[^.]*,"
-                                r"[^.]*(draw|create|recruit|connive|add |treasure|scry|surveil|gain control|loses? \d+ life)", re.I)
+                                r"[^.]*(draw|create|recruit|connive|add |treasure|scry|surveil|gain control|loses? \d+ life|deals? \d+ damage|amass)", re.I)
 
 
 def power_score(card: Card, text: str, roles: set) -> float:
@@ -480,6 +483,8 @@ def power_score(card: Card, text: str, roles: set) -> float:
         s += 0.8
     if re.search(r"\bwhenever\b|at the beginning of (?!(the|your) next)", re.sub(r"(sacrifice|exile|destroy) (it|that creature|that token|them)[^.]*at the beginning of the next end step|at the beginning of the next end step, (sacrifice|exile)", "", text)):
         s += 0.8                             # repeatable value
+    if CLONE_RE.search(text):
+        s += 0.6                             # copies the best creature at the table, or a combo piece
     if OPPONENT_ENGINE_RE.search(text):
         s += 1.0                             # fed by three opponents' turns (Rhystic Study, Esper Sentinel, The Queen of Dale)
     if re.search(r"for each|\bx\b|double", text):
@@ -836,6 +841,10 @@ def cedh_power(card: Card) -> float:
         s += 1.2
     if "stax" in roles:
         s += 1.8  # stax / hate pieces are core in cEDH
+    if cmc <= 2 and "draw" in roles and re.search(r"\bwhenever\b|at the beginning of (your|each)", _text(card)):
+        s += 1.0  # a cheap repeated source of cards (Dark Confidant, Ledger Shredder, Tymna)
+    if cmc <= 2 and CLONE_RE.search(_text(card)):
+        s += 1.5  # a 1-2 mana copy of the best creature on the table, or of a combo piece (Phantasmal Image)
     if cmc <= 2 and OPPONENT_ENGINE_RE.search(_text(card)):
         s += 1.0  # cheap engines that cash in on the opponents' spells (Esper Sentinel, The Queen of Dale, Mystic Remora)
     if "wipe" in roles:
