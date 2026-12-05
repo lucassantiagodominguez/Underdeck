@@ -139,6 +139,10 @@ Lee la pestaña *staples* de `edhtop16.com/commander/<nombre>` (parejas: `A / B`
 
 Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra, sin «once each turn», y que no sean solo dar una habilidad o regenerar. `mana_sink` devuelve los símbolos de color que pide la más barata; `mana_pays` mira si el `produces` de Spellbook (colored / colorless / de un color / «mana … can produce») la paga. `with_sinks` devuelve copias de los combos con «Win the game with X's ability (infinite mana)» al frente, así `Combo.wins` es verdadero; el índice compartido no se toca. Se aplica en build, analyze y recommend.
 
+**Mana sinks del mazo** (`roles.winning_sink`): una carta con una habilidad que se activa solo con maná, sin {T} ni límite por turno, y que roba, hace daño, drena o mollea (Faerie Mastermind, Walking Ballista vía sus contadores). `with_sinks(found, cmds, deck_sinks)` convierte un combo de maná infinito que puede pagarla en combo ganador y le suma la carta como pieza (al armar: los 5 mejores sinks del pool; al analizar: los del mazo). Con comandantes de mucho maná (enabler de `big_mana`, Selvala) suman +1 de sinergia (`mana_sink`).
+
+**Pingers con untappers** (`PINGER_RE`): si el comandante endereza criaturas (enabler de `untap_cmd`: Saryth, Ioreth), las cartas con {T} suman sinergia y las que hacen daño al girarse (Prodigal Sorcerer, Rod of Ruin) +1 más. Con un comandante que solo se endereza a sí mismo (Rowan) no suman.
+
 ## Modo A: armar (`Engine.build`)
 
 1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.

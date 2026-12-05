@@ -180,22 +180,26 @@ def estimate_bracket(cards: list[str], commanders: list[str]) -> dict:
     return {"tag": data.get("bracketTag"), "flags": flags, "combos": [_parse(x["combo"]) for x in data.get("combos", []) if "combo" in x]}
 
 
-def with_sinks(found: list[Combo], cmds) -> list[Combo]:
+def with_sinks(found: list[Combo], cmds, deck_sinks=()) -> list[Combo]:
     """Commanders with an ability you can activate over and over (Thrasios, Tasigur): an infinite mana combo that can pay
-    for it wins the game (Lucas). Returns copies marked as winning; the shared combo index is left untouched."""
+    for it wins the game (Lucas). Also a card of the deck whose repeatable ability draws or deals damage (Faerie
+    Mastermind, Walking Ballista): it becomes one more piece of that combo. deck_sinks go best first.
+    Returns copies marked as winning; the shared combo index is left untouched."""
     from dataclasses import replace
-    from .roles import mana_pays, mana_sink
-    sinks = [(c, mana_sink(c)) for c in cmds if c is not None]
-    sinks = [(c, need) for c, need in sinks if need is not None]
+    from .roles import mana_pays, mana_sink, winning_sink
+    sinks = [(c, mana_sink(c), True) for c in cmds if c is not None]
+    sinks += [(c, winning_sink(c), False) for c in deck_sinks if c is not None]
+    sinks = [(c, need, cmd) for c, need, cmd in sinks if need is not None]
     if not sinks:
         return found
     out = []
     for k in found:
         if not k.wins:
-            for c, need in sinks:
+            for c, need, cmd in sinks:
                 if mana_pays(k.produces, need):
                     short = c.name.split(",")[0]
-                    k = replace(k, produces=(f"Win the game with {short}'s ability (infinite mana)",) + tuple(k.produces))
+                    extra = {} if cmd or c.name in k.cards else {"cards": tuple(k.cards) + (c.name,)}
+                    k = replace(k, produces=(f"Win the game with {short}'s ability (infinite mana)",) + tuple(k.produces), **extra)
                     break
         out.append(k)
     return out

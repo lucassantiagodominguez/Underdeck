@@ -738,13 +738,19 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         s = 0.0
         if ct["enabler"]:
             s += w["payoff"] + 0.4 * w["enabler"]
-        if ct["payoff"] and t != "untap_cmd":  # another {T} card doesn't help untap Rowan
+        if ct["payoff"] and (t != "untap_cmd" or w["enabler"]):  # another {T} card doesn't help untap Rowan; it does with Saryth
             s += w["enabler"] + 0.6 * w["payoff"]
+        if t == "untap_cmd" and ct["payoff"] and w["enabler"] and PINGER_RE.search(card.text):
+            s += 1.0  # a pinger untapped again and again (Saryth, Ioreth, Pemmin's Aura): damage every untap
         if t == "big_power" and ct["enabler"] and w["payoff"]:
             s += big_for_cost(card)  # a 7-power 3-drop is worth far more here than a 5-power 5-drop
         if s:
             score += s
             reasons.append(t)
+    bm = profile["themes"].get("big_mana") or {}
+    if bm.get("enabler") and not card.is_land and winning_sink(card) is not None:
+        score += 1.0  # the commander makes a lot of mana: a mana sink that draws or deals damage turns it into a win
+        reasons.append("mana_sink")
     w = profile["themes"].get("wheels") or {}
     if w.get("payoff") and FULL_WHEEL_RE.search(card.text):
         score += 1.0  # a full wheel: every opponent draws seven (Xyris: 21 Snakes)
@@ -789,7 +795,7 @@ THEME_LABEL = {
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve",
+    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
 }
 
 
@@ -879,6 +885,36 @@ def mana_sink(card: Card) -> list[set[str]] | None:
         if best is None or len(need) < len(best):
             best = need
     return best
+
+
+WIN_SINK_RE = re.compile(r"draws? (a|two|three|x|\w+) cards?|deals? (\d+|x) damage to (any target|each opponent|target (player|opponent)|each player)|"
+                         r"(each opponent|target (player|opponent)) loses (\d+|x) life|mills? (\d+|x|a)|puts? the top (\w+ )?cards? of (their|target player's) library into", re.I)
+
+
+def winning_sink(card: Card) -> list[set[str]] | None:
+    """A card of the deck that turns infinite mana into a win (Lucas: "mana sinks que roban o hacen daño"): an ability
+    you can activate over and over for mana only, that draws, deals damage, drains or mills (Faerie Mastermind,
+    Walking Ballista, Staff of Domination). Returns the colors it needs, like mana_sink, or None."""
+    if "_win_sink" in card.__dict__:
+        return card.__dict__["_win_sink"]
+    best = None
+    for m in SINK_LINE_RE.finditer(card.oracle_text or ""):
+        cost, extra, effect = m.groups()
+        if "{T}" in cost or "{Q}" in cost or extra or re.search(r"activate (only|this ability only)", effect, re.I):
+            continue
+        if not WIN_SINK_RE.search(effect) and not (re.search(r"\+1/\+1 counters? on", effect, re.I) and re.search(
+                r"remove (a|an|x) \+1/\+1 counters?[^:\n]*: [^\n]*deals? (\d+|x) damage", card.oracle_text or "", re.I)):
+            continue  # Walking Ballista: pump with mana, then shoot the counters
+        syms = re.findall(r"\{([^}]+)\}", cost)
+        need = [set(x.replace("P", "").split("/")) - {"", "2"} for x in syms if not x.isdigit() and x not in ("X", "C")]
+        need = [n for n in need if n]
+        if best is None or len(need) < len(best):
+            best = need
+    card.__dict__["_win_sink"] = best
+    return best
+
+
+PINGER_RE = re.compile(r"(^|\n)[^:\n]*\{t\}[^:\n]*: [^\n]*deals? (\d+|x) damage to (any target|target (player|opponent|creature or player)|each opponent)", re.I)
 
 
 def mana_pays(produces: tuple[str, ...], need: list[set[str]]) -> bool:

@@ -542,3 +542,35 @@ def test_threaten_is_not_removal(db):
 def test_cheap_table_engines_beat_slow_ones_in_cedh(db, better, worse):
     from commander_builder.roles import cedh_power
     assert cedh_power(db.get(better)) > cedh_power(db.get(worse))
+
+
+def test_a_deck_mana_sink_turns_infinite_mana_into_a_win(db):
+    # Lucas: "los mana sinks que roban o hacen daño son wincons con maná infinito" (Faerie Mastermind, Walking Ballista)
+    from commander_builder.combos import Combo, with_sinks
+    from commander_builder.roles import winning_sink
+    blue = Combo(id="x", cards=("Dramatic Reversal", "Isochron Scepter"), produces=("Infinite blue mana",),
+                 mana_value_needed=0, bracket_tag="", description="")
+    colorless = Combo(id="y", cards=("Basalt Monolith", "Rings of Brighthearth"), produces=("Infinite colorless mana",),
+                      mana_value_needed=0, bracket_tag="", description="")
+    fm, ballista = db.get("Faerie Mastermind"), db.get("Walking Ballista")
+    assert winning_sink(fm) is not None and winning_sink(ballista) is not None
+    assert winning_sink(db.get("Rod of Ruin")) is None  # {T}: once a turn
+    k = with_sinks([blue], [db.get("Winota, Joiner of Forces")], [fm])[0]
+    assert k.wins and "Faerie Mastermind" in k.cards
+    assert not with_sinks([colorless], [db.get("Winota, Joiner of Forces")], [fm])[0].wins  # {3}{U} needs blue
+    assert with_sinks([colorless], [db.get("Winota, Joiner of Forces")], [ballista])[0].wins
+
+
+def test_big_mana_commanders_like_win_sinks(db):
+    from commander_builder.roles import synergy
+    selvala = profile(db, "Selvala, Heart of the Wilds")
+    assert "mana_sink" in synergy(db.get("Walking Ballista"), selvala)[1]
+    assert "mana_sink" not in synergy(db.get("Walking Ballista"), profile(db, "Winota, Joiner of Forces"))[1]
+
+
+def test_pingers_shine_with_untappers(db):
+    # Lucas: "los pingers en mazos de untap son muy buenos"
+    from commander_builder.roles import synergy
+    saryth = profile(db, "Saryth, the Viper's Fang")
+    assert synergy(db.get("Prodigal Sorcerer"), saryth)[0] > synergy(db.get("Birds of Paradise"), saryth)[0] > 0
+    assert synergy(db.get("Prodigal Sorcerer"), profile(db, "Rowan, Scion of War"))[0] == 0  # Rowan untaps itself, not them

@@ -11,7 +11,7 @@ from .carddb import Card, CardDB
 from .collection import Collection, is_basic
 from .combos import Combo, find_combos, is_loaded as combos_offline, with_sinks
 from .motives import interpret
-from .roles import popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -468,7 +468,9 @@ class Engine:
             cand = [p.card.name for p in spells] + [p.card.name for p in lands]
             if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
                 cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
-            found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds)
+            # mana sinks that win with infinite mana (Faerie Mastermind, Walking Ballista): the best ones in the pool
+            sinks = [p.card for p in spells if winning_sink(p.card) is not None][:5]
+            found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds, sinks)
             likely = [p.card for p in spells[:70]]  # roughly the deck we're about to build
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
                   and all(n in picks_all or n in cmd_names for n in c.cards) and prereqs_ok(c, likely)]
@@ -800,8 +802,9 @@ class Engine:
         try:
             r = find_combos([p.card.name for p in picks], list(cmd_names))
             sink_cmds = [self.db.get(n) for n in cmd_names]
-            combos = with_sinks(r["included"], sink_cmds)
-            almost_all = with_sinks(r["almost"], sink_cmds)
+            deck_sinks = sorted((p for p in picks if winning_sink(p.card) is not None), key=lambda p: -p.score)
+            combos = with_sinks(r["included"], sink_cmds, [p.card for p in deck_sinks])
+            almost_all = with_sinks(r["almost"], sink_cmds, [p.card for p in deck_sinks])
             owned_almost = [c for c in almost_all if self.col and all(self.col.owns(m) for m in c.missing)
                             and br.combo_allowed(c, bracket)]
             almost = owned_almost[:10]
