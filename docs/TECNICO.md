@@ -90,7 +90,9 @@ Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add
 
 **Destrucción masiva de tierras** (`is_mld`): cuenta como `stax`, es haymaker si cuesta 3+, y suma +2 de sinergia (`mld_board`) con comandantes que ganan desde la mesa (temas ataque/voltron/tokens/stax/contadores, o que ponen criaturas gratis). En B3 sigue prohibida. Tope de 2 por mazo al armar (`MAX_MLD`).
 
-**Texto de recordatorio** (`_keep_action_reminder`): se borra, salvo cuando sigue a una habilidad disparada (When/Whenever/At) o activada (`…:`). Ahí explica una acción con nombre propio que las reglas no conocen (recruit, connive, explore, investigate, Food, Treasure). Después de una palabra clave fija (Flying, Ward, Kicker) solo repite reglas y se ignora.
+**Motores de los rivales** (`OPPONENT_ENGINE_RE`): "whenever an opponent casts/draws/searches/activates/attacks…" que te da cartas, fichas, maná o vida (Rhystic Study, Esper Sentinel, Mystic Remora, Smothering Tithe, The Queen of Dale) suma +1 de poder, porque lo alimentan tres rivales, y +1 más en cEDH si cuesta 2 o menos. Un robo a través de una acción con nombre ("you recruit — draw a card…") cuenta como robo.
+
+**Texto de recordatorio** (`_keep_action_reminder`): se borra, salvo cuando sigue a una habilidad disparada (When/Whenever/At) o activada (`…:`). Ahí explica una acción con nombre propio que las reglas no conocen (recruit, connive, explore, investigate, Food, Treasure). Después de una palabra clave fija (Flying, Ward, Kicker) solo repite reglas y se ignora. Lo que se conserva queda dentro de la misma oración ("… create two Treasure tokens — {T}, sacrifice…"), así una oración de nicho ("whenever you win a coin flip") sigue siendo de nicho.
 
 ### 2. Temas (`roles.THEMES`)
 Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** (lo cobra). Una carta queda con `{tema: {enabler, payoff}}`.

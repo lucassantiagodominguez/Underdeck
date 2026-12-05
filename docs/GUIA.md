@@ -142,7 +142,7 @@ Pestaña **¿Dónde va?**: escribís una carta (cualquiera, la tengas o no) y la
 
 Arriba va el veredicto: «Vale la pena en…» solo si entra en algún mazo; si no, te dice que no la recomienda. También dice qué tan buena es la carta sola (mejor que el X% de las cartas de Commander). Los mazos de Archidekt se leen una vez y se recuerdan 30 minutos, así que preguntar por varias cartas seguidas es rápido.
 
-La app ahora también lee las acciones nuevas que se explican entre paréntesis en las habilidades que se disparan o se activan (recruit, connive, explore, investigate, Food…). El paréntesis de las palabras clave fijas (vuela, ward, kicker) se sigue ignorando.
+La app ahora también lee las acciones nuevas que se explican entre paréntesis en las habilidades que se disparan o se activan (recruit, connive, explore, investigate, Food…). El paréntesis de las palabras clave fijas (vuela, ward, kicker) se sigue ignorando. Las cartas que cobran con lo que hacen los rivales (Rhystic Study, Esper Sentinel, The Queen of Dale) valen más, porque las alimentan tres jugadores; en cEDH, todavía más si son baratas.
 
 ### Proxies
 

@@ -30,11 +30,26 @@ def test_a_staple_goes_where_filler_sits(engine, builds):
     assert tithe["rows"][0]["status"] == "colores" and not tithe["worth"]
 
 
-def test_a_good_card_that_beats_nothing_is_not_recommended(engine, builds):
-    # The Queen of Dale is a fine card, but a tuned Winota deck has better Humans and better ways to use the slot
-    r = card_fit(engine, "The Queen of Dale", [deck_of(builds("Winota, Joiner of Forces", 4))])
-    assert r["quality"]["label"] in ("buena", "muy buena")
+def test_a_card_that_beats_nothing_is_not_recommended(engine, builds):
+    r = card_fit(engine, "Elite Vanguard", [deck_of(builds("Winota, Joiner of Forces", 4))])  # a vanilla Human 2/1
     assert not r["worth"] and r["rows"][0]["status"] in ("encaja", "no")
+
+
+def test_opponent_fueled_engines_are_strong(db, engine, builds):
+    # Lucas: "Queen of Dale es una de las nuevas staples en cEDH" — like Esper Sentinel or Rhystic Study, it cashes in on
+    # three opponents' spells, even through a keyword action ("you recruit — draw a card…")
+    from commander_builder.roles import cedh_power, tag_card
+    from commander_builder.cardfit import quality
+    queen = tag_card(db.get("The Queen of Dale"))
+    assert "draw" in queen.tags["roles"]
+    assert quality(engine, queen)["label"] == "muy buena"
+    assert cedh_power(queen) > cedh_power(db.get("Dark Confidant")) - 1
+    winota = builds("Winota, Joiner of Forces", 4)
+    names = {p.card.name for p in winota.picks}
+    out = "The Queen of Dale" if "The Queen of Dale" in names else \
+        min((p for p in winota.picks if "draw" in p.card.tags["roles"]), key=lambda p: p.score).card.name
+    deck = deck_of(winota, {out: "Tormenting Voice"})
+    assert card_fit(engine, "The Queen of Dale", [deck])["worth"]
 
 
 def test_banned_and_already_there(engine, builds):
