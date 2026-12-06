@@ -108,6 +108,7 @@ Sugerir sacar una carta exige pruebas, no solo un puntaje un poco más alto:
 - Una carta muy jugada necesita un reemplazo **claramente** mejor, y los staples (Sol Ring, Swords to Plowshares, Sensei's Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
 - Los **finishers del plan** (Armageddon en Winota) no se sugieren sacar.
 - Una **pieza del plan** solo se cambia por otra que haga la misma parte del plan (un wheel por otro wheel).
+- Lo mismo con una carta que hace un rol **y** además el plan: Ixidron es board wipe y deja criaturas boca abajo para Missy, así que solo sale por otro wipe que haga eso, no por Cyclonic Rift. Reaper from the Abyss (morbid) es removal y además cobra las muertes en un mazo de aristócratas.
 
 ### Tus motivos
 

@@ -77,6 +77,7 @@ ROLE_PATTERNS = {
         R(r"each creature (gets|deals damage)"),
         R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
         R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
+        R(r"turn all (other )?(nontoken )?creatures face down"),  # Ixidron: every creature becomes a vanilla 2/2
     ],
     "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?"),
               R(r"until you reveal a card with the chosen name\. put that card into your hand")],  # Demonic Consultation, Tainted Pact
@@ -151,7 +152,7 @@ THEMES = {
                r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many|tokens would be created"),
     "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
                     r"its controller sacrifices it|sacrifices the rest|(destroy|exile) all creatures",
-                    r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice"),
+                    r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn"),
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
     "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
@@ -335,7 +336,7 @@ def tag_card(card: Card) -> Card:
             themes[t] = {"enabler": e, "payoff": p}
     # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
     # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
-    needs, general = narrow_parts(text)
+    needs, general = narrow_parts(text, creature_types(card) if card.is_creature else ())
     narrow_roles = set()
     if needs and (not card.is_land or needs & {"artifacts", "spellslinger", "big_mana"}):  # Mishra's Workshop too
         keep = {r for r, pats in ROLE_PATTERNS.items() if any(p.search(general) for p in pats)}
@@ -382,11 +383,15 @@ def referenced_types(text: str) -> set[str]:
     return out
 
 
-def narrow_parts(text: str) -> tuple[set[str], str]:
-    """(conditions, text without the narrow sentences). Conditions are creature types or niche mechanics (coin, dice)."""
+def narrow_parts(text: str, own_types=()) -> tuple[set[str], str]:
+    """(conditions, text without the narrow sentences). Conditions are creature types or niche mechanics (coin, dice).
+    own_types: the card's own creature types. "Whenever an Assassin you control deals combat damage" on an Assassin
+    (Etrata) triggers on itself, so it works in any deck."""
     needs, keep = set(), []
     for line in re.split(r"\n|(?<=\.) ", text):
         cond = referenced_types(line) | {k for k, pat in NICHE_RE.items() if re.search(pat, line)}
+        if cond and own_types and cond <= set(own_types) and re.search(r"^whenever (a|an) [\w-]+ you control", line):
+            cond = set()
         rm = restricted_mana(line)
         if rm and keep and re.search(r"\badd\b", keep[-1]):
             keep.pop()  # "{T}: Add {C}{C}." belongs to the restriction that follows it
@@ -744,6 +749,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             s += w["enabler"] + 0.6 * w["payoff"]
         if t == "untap_cmd" and ct["payoff"] and w["enabler"] and PINGER_RE.search(card.text):
             s += 1.0  # a pinger untapped again and again (Saryth, Ioreth, Pemmin's Aura): damage every untap
+        if t == "face_down" and w["enabler"] and re.search(r"face-down creatures you control (have|get|gain)", card.text, re.I):
+            s += 1.5  # every face-down body the commander makes gets this ability (Etrata: cast the real card for free)
         if t == "big_power" and ct["enabler"] and w["payoff"]:
             s += big_for_cost(card)  # a 7-power 3-drop is worth far more here than a 5-power 5-drop
         if s:

@@ -950,6 +950,9 @@ class Engine:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
                     if weak.synergy >= 1.5 and (cand.synergy <= weak.synergy or not plan_of(weak) <= set(cand.reasons)):
                         continue  # never trade a piece of the plan (a wheel in Xyris) for something that does a different part of it
+                    weak_plan = plan_of(weak) - {"tournament", "haymaker"}
+                    if wr and weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
+                        continue  # a card doing its job AND the plan (Ixidron in Missy) isn't traded for one doing only the job
                     if not wr and not same_job(weak, cand):
                         continue  # no role we know of: only something doing the same thing for the plan (Scroll Rack → topdeck)
                     if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
@@ -987,6 +990,9 @@ class Engine:
                     for cand in cands:
                         if cand.card.name in used or not wr & pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
                             continue
+                        weak_plan = plan_of(weak) - {"tournament", "haymaker"}
+                        if weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
+                            continue  # cheaper, but off-plan: Ixidron (wipe that feeds Missy) isn't swapped for Cyclonic Rift
                         if effective_cmc(cand.card, cand.card.tags["roles"]) > wc - 2 or cand.score < weak.score - 0.3:
                             continue
                         if ("counter" in weak.card.tags["roles"]) != ("counter" in cand.card.tags["roles"]) and "interaction" in wr:

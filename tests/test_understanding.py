@@ -627,3 +627,25 @@ def test_thrasios_analysis_respects_the_plan(engine, combos_loaded):
                 assert "stax" in cand.card.tags["roles"], (weak.card.name, cand.card.name)  # five hatebears: a chosen job
     # a free spell you can't count on (Admiral's Order: raid) isn't cEDH-grade free interaction
     assert cedh_power(engine.db.get("Admiral's Order")) < cedh_power(engine.db.get("Counterspell"))
+
+
+def test_missy_keeps_its_plan_cards(db, engine):
+    # Lucas (Missy): "Ixidron es un boardwipe que además funciona con Missy, Reaper from the Abyss sirve cuando hacés
+    # sacrificar cosas o sacrificás cosas, Etrata lo mismo"
+    from collections import Counter
+    from commander_builder.roles import synergy
+    missy = profile(db, "Missy")
+    assert "wipe" in roles(db, "Ixidron") and "face_down" in synergy(db.get("Ixidron"), missy)[1]  # mass face-down
+    assert "aristocrats" in synergy(db.get("Reaper from the Abyss"), missy)[1]  # morbid: a payoff for things dying
+    engine.bracket = 4
+    etrata = engine.score(db.get("Etrata, Deadly Fugitive"), missy)
+    assert "face_down" in etrata.reasons and "narrow" not in etrata.reasons  # it's an Assassin: its trigger is its own
+    names = ["Missy", "Ixidron", "Reaper from the Abyss", "Etrata, Deadly Fugitive", "Innocent Blood", "Killing Wave",
+             "Skirk Alarmist", "Viscera Seer", "Sol Ring", "Arcane Signet"]
+    deck = Counter({n: 1 for n in names})
+    deck.update({"Island": 20, "Swamp": 20, "Mountain": 20})
+    for b in (3, 4, 5):
+        for w, c, *_ in engine.analyze(deck, "Missy", b)["swaps"]:
+            if w.card.name in ("Ixidron", "Reaper from the Abyss", "Etrata, Deadly Fugitive"):
+                # only for something that does the same part of the plan (another face-down wipe, another death payoff)
+                assert set(w.reasons) & set(c.reasons) - {"underdog", "tournament", "interaction", "wipe", "wincon"}, (b, w.card.name, c.card.name)

@@ -20,11 +20,11 @@ def deck_of(res, swap=None):
 def test_a_staple_goes_where_filler_sits(engine, builds):
     winota = builds("Winota, Joiner of Forces", 4)
     assert "Sol Ring" in {p.card.name for p in winota.picks}
-    deck = deck_of(winota, {"Sol Ring": "Manakin"})  # same job, much worse
+    deck = deck_of(winota, {"Sol Ring": "Guardian Idol"})  # same job, much worse (no plan: Manakin would trigger Winota)
     selvala = deck_of(builds("Selvala, Heart of the Wilds", 4))
     r = card_fit(engine, "Sol Ring", [deck, selvala])
     by = {x["deck"]: x for x in r["rows"]}
-    assert r["worth"] and by[deck["name"]]["status"] == "entra" and by[deck["name"]]["out"] == "Manakin"
+    assert r["worth"] and by[deck["name"]]["status"] == "entra" and by[deck["name"]]["out"] == "Guardian Idol"
     assert by[selvala["name"]]["status"] == "ya"
     tithe = card_fit(engine, "Smothering Tithe", [selvala])
     assert tithe["rows"][0]["status"] == "colores" and not tithe["worth"]
