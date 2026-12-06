@@ -90,14 +90,14 @@ ROLE_PATTERNS = {
         R(r"(each|your) opponents? can't|players can't|each player can't"),
         R(r"nonbasic lands are (mountains|islands|swamps|forests|plains)"),  # Blood Moon, Magus of the Moon
         R(r"(creatures|permanents|lands)[^.]*your opponents control enter tapped"),
-        R(r"activated abilities (of [^.]*)?can't be activated|can't activate"),
+        R(r"(?<!its )activated abilities (of (?!enchanted)[^.]*)?can't be activated|(?<!it )can't activate"),  # not Arrest: one creature
         R(r"(creatures|permanents|artifacts) (your opponents control )?(lose all abilities|have no abilities)"),
         R(r"spells your opponents cast cost|noncreature spells cost \{[12]\} more|(each spell|spells) costs? \{[1-3]\} more"),
         R(r"no more than (one|two) creatures can attack you|whenever a creature deals (combat )?damage to you, destroy it"),  # Crawlspace, No Mercy
         R(r"(players|opponents|each opponent|your opponents) can't (cast|search|draw|activate|play|gain)"),
         R(r"can't cast more than one spell|each player can't cast more than"),
         R(r"if an opponent would (search|draw|gain)|while (an opponent is|they're) searching|you control your opponents while"),
-        R(r"(?<!\bit )(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),  # not Stitcher's Graft's drawback on your own creature
+        R(r"(?<!\bit )(?<!enchanted creature )(?<!enchanted permanent )(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),  # not Stitcher's Graft's drawback on your own creature
         R(r"whenever an opponent casts [^.]*(\.[^.]*)?(copy that spell|you may cast a copy|counter that spell)"),
         R(r"(enter|enters) the battlefield tapped\.?\s*$|creatures your opponents control enter tapped|artifacts and creatures enter tapped|nonland permanents enter tapped"),
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
@@ -107,7 +107,6 @@ ROLE_PATTERNS = {
         R(r"all artifacts have \"[^\"]*sacrifice this artifact unless"),  # Kataki
         R(r"(artifacts|creatures|lands)(, (artifacts|creatures|lands))*,? and (artifacts|creatures|lands) enter tapped"),  # Root Maze
         R(r"each spell a player casts costs \{\d\} more|if a land is tapped for two or more mana"),  # Damping Sphere
-        R(r"exile (target player's|each opponent's|all) graveyards?"),  # Remorseful Cleric
     ],
     "protection": [
         # the whole board
@@ -166,7 +165,8 @@ THEMES = {
     # A wrath isn't one: Blood Money and Decree of Pain kill your own board too
     "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
                     r"its controller sacrifices it|sacrifices the rest|\bundying\b|\bpersist\b|"
-                    r"when (~|this creature) dies, (return|create)|you may cast ~ from your graveyard",
+                    r"when (~|this creature) dies, (return|create)|you may cast (~|this card) from your graveyard|return (~|this card) from your graveyard to the battlefield|"
+                    r"at the beginning of [^.]*create [^.]*creature tokens?|whenever [^.]*, create [^.]*1/1 [^.]*creature tokens?",
                     r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn"),
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
@@ -181,13 +181,17 @@ THEMES = {
                   r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves) your graveyard"),
     "reanimator": (r"mill|discard|entomb|put [^.]* into your graveyard",
                    r"return target creature card from (a|your) graveyard to the battlefield|put target creature card from a graveyard onto the battlefield|reanimate"),
-    "artifacts": (r"create [^.]*(treasure|clue|food|blood|map|powerstone|thopter|servo|construct|artifact) tokens?|artifact creature|\bartifact\b",
-                  r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|artifacts you control|affinity for artifacts|improvise|metalcraft"),
-    "enchantments": (r"\benchantment\b|\baura\b",
-                     r"whenever (an|another) enchantment (you control )?enters|constellation|for each enchantment you control|enchantments you control|whenever you cast an enchantment"),
+    # enablers by text are only artifact TOKENS: being an artifact is read from the type line, and a card that just names
+    # the word (Disenchant, Dispeller's Capsule) isn't one (reference lists, Sharuum)
+    "artifacts": (r"create [^.]*(treasure|clue|food|blood|map|powerstone|thopter|servo|construct|artifact) tokens?",
+                  r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|artifacts you control|affinity for artifacts|improvise|metalcraft|"
+                  r"artifact spells (you cast )?cost|whenever you cast an artifact spell|artifact creatures? you control|if you control an artifact"),
+    "enchantments": (r"create [^.]*enchantment tokens?",
+                     r"whenever (an|another) enchantment (you control )?enters|constellation|for each enchantment you control|enchantments you control|whenever you cast an enchantment|"
+                     r"enchantment spells (you cast )?cost|for each aura|enchanted by"),
     "lifegain": (r"you gain (\d+|x|that much) life|lifelink|gain life equal",
                  r"whenever you gain life|if you would gain life|for each 1 life you gained|life total becomes"),
-    "landfall": (r"play an additional land|search your library for [^.]*lands?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (up to \w+ )?(target|a) land cards?",
+    "landfall": (r"play an additional land|search your library for [^.]*(lands?|forests?|plains|islands?|swamps?|mountains?)( cards?)?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (up to \w+ )?(target|a) land cards?",
                  r"landfall|whenever a land (you control )?enters|for each land you control|lands you control"),
     "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|exile (this creature|~|it), then return (it|that card) to the battlefield|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
               r"when [^.]* enters|whenever (a|another) (creature|nontoken creature) (you control )?enters"),
@@ -362,26 +366,36 @@ def theme_tags(card: Card, text: str) -> dict:
     """{theme: {enabler, payoff}} of a card, read from `text` (its normalized Oracle text, or the part of a commander's
     text that is its plan)."""
     themes = {}
+    type_only = set()
     for t, (en, pay) in THEMES_RE.items():
         if t == "spellslinger":
             e = "Instant" in card.type_line or "Sorcery" in card.type_line
+            if e:
+                type_only.add(t)  # Predict is an instant too: being one is a small plus for Niv-Mizzet, not a reason
         elif t == "legends":
             e = "Legendary" in card.type_line.split("//")[0]
         elif t == "creature_spells":
             e = card.is_creature and card.cmc <= 4
+            if e:
+                type_only.add(t)  # being a cheap creature is a weak plus for Hamza, not a plan
         elif t == "big_power":
             e = card.is_creature and big_for_cost(card) > 0
         elif t == "stax":
             # every lock of the stax family is a stax enabler (catalog N5), not only the few the theme regex names
-            e = bool(en.search(text)) or (not card.is_land and any(p.search(text) for p in ROLE_PATTERNS["stax"]))
+            e = not card.is_land and any(p.search(text) for p in ROLE_PATTERNS["stax"])
         elif t in TYPE_THEMES:
             # catalog N1: an enchantment IS an enchantment for Zur even if its text never says so (Battle Mastery)
-            e = TYPE_THEMES[t] in card.type_line or bool(en.search(text))
+            by_text = bool(en.search(text))
+            e = TYPE_THEMES[t] in card.type_line or by_text
+            if e and not by_text:
+                type_only.add(t)
         elif t == "permanent_recast":
             # a permanent that's worth casting again from the graveyard: it does something entering, dying or leaving,
             # or it sacrifices itself (Muldrotha, Karador, Lurrus)
             e = (not card.is_land and not re.search(r"Instant|Sorcery", card.type_line)
                  and bool(en.search(text)))
+            if e:
+                type_only.add(t)  # any permanent with an ETB is "recastable": a weak plus, not a plan
         else:
             e = bool(en.search(text))
         p = bool(pay.search(text))
@@ -389,6 +403,8 @@ def theme_tags(card: Card, text: str) -> dict:
             p = True  # Fireball, Shivan Devastator: the X lives in the cost, not the text
         if e or p:
             themes[t] = {"enabler": e, "payoff": p}
+            if t in type_only and not p:
+                themes[t]["type_only"] = True
     return themes
 
 
@@ -721,6 +737,19 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
         if "stax" in c.tags.get("roles", ()):
             a = prof.setdefault("stax", {"enabler": 0.0, "payoff": 0.0})
             a["enabler"], a["payoff"] = 1.0, max(a["payoff"], 1.5)
+    # recursion of ONE card type is that type's plan, not a graveyard deck (Windgrace: lands; Sharuum: artifacts):
+    # Reanimate or Victimize don't help them
+    for c in filter(None, (commander, partner)):
+        pt = plan_text(c)
+        m = re.findall(r"return (?:up to \w+ )?(?:target |an? )?(\w+) cards? from your graveyard", pt)
+        if m and "graveyard" in prof and not re.search(r"(creature|permanent|nonland) cards? (from|in) your graveyard|cast [^.]*from your graveyard|play [^.]*from your graveyard", pt):
+            kinds = set(m)
+            if kinds <= {"land", "artifact", "enchantment"}:
+                prof.pop("graveyard", None)
+                prof.pop("reanimator", None)
+                if "land" in kinds:
+                    a = prof.setdefault("landfall", {"enabler": 0.0, "payoff": 0.0})
+                    a["enabler"], a["payoff"] = max(a["enabler"], 1.0), 1.5
     # group hug (catalog N7: Kynaios, Phelddagrif): what it hands to every player IS the plan, so the deck wants more of
     # it (Howling Mine, wheels) and what cashes in on it (Smothering Tithe)
     for c in filter(None, (commander, partner)):
@@ -879,9 +908,15 @@ def is_haymaker(card: Card) -> bool:
     return v
 
 
+ALT_WIN_RE = re.compile(r"(if|as long as) (you control|there are) [^.]*(\w+) or more[^.]*you win the game|"
+                        r"you win the game if you control|if [^.]*(twenty|\d{2}|eight|ten|seven) or more [^.]*you win the game")
+
+
 def _is_haymaker(card: Card) -> bool:
     if card.is_land:
         return False
+    if ALT_WIN_RE.search(card.text) and not re.search(r"take an extra turn|each opponent loses (half|\d{2})", card.text):
+        return False  # Revel in Riches, Mechanized Production: a slow alt-win you build towards, not a game-ender
     if is_mld(card) and card.cmc >= 3 and card.cmc + activation_mana(card) <= 7:
         return True  # with your board already out, nobody else gets to play the game (not Ember Swallower: 4 + 7 for it)
     if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):
@@ -941,7 +976,9 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         # enablers feed a payoff commander, payoffs reward an enabler commander
         s = 0.0
         if ct["enabler"]:
-            s += w["payoff"] + 0.4 * w["enabler"]
+            # just being an artifact for Sharuum (Meekstone) is a small plus, not a reason to play the card: the deck
+            # is full of artifacts anyway (reference lists, Lucas 6/12)
+            s += (w["payoff"] + 0.4 * w["enabler"]) * (0.4 if ct.get("type_only") else 1.0)
         if ct["payoff"] and (t != "untap_cmd" or w["enabler"]):  # another {T} card doesn't help untap Rowan; it does with Saryth
             s += w["enabler"] + 0.6 * w["payoff"]
         if t == "untap_cmd" and ct["payoff"] and w["enabler"] and PINGER_RE.search(card.text):
@@ -986,7 +1023,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             and effective_cmc(card, card.tags["roles"]) <= 3:
         score += 1.0 + 0.5 * bool(re.search(r"haste|flying|can't be blocked|menace", card.text))
         reasons.append("trigger_attacker")
-    if is_mld(card) and (set(profile["themes"]) & BOARD_THEMES or profile.get("cheat")):
+    if is_mld(card) and (any((profile["themes"].get(t) or {}).get("payoff", 0) >= 1.5 for t in ("attack", "stax"))
+                         or profile.get("cheat")):
         score += 2.0  # Winota/voltron/tokens: you win from the board, so breaking everyone's lands breaks only them
         reasons.append("mld_board")
     if profile["typal"]:

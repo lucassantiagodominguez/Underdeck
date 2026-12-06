@@ -36,6 +36,7 @@ SPECIAL = {  # reasons that deserve a full sentence
     "creature_prot": "Protege criaturas, y tu comandante no es una criatura: acá no lo cuida.",
     "own_gy": "Exilia cartas de tu cementerio, y tu comandante vive de lo que hay ahí.",
     "anti_hug": "Corta el robo que tu comandante reparte: va contra el plan de group hug.",
+    "color_hoser": "Solo sirve contra un color: en una mesa casual muchas veces no tiene objetivo.",
     "tournament": "",
 }
 

@@ -107,6 +107,16 @@ def prereqs_ok(c: Combo, deck: list[Card]) -> bool:
     return True
 
 
+def combo_pieces_ok(c: Combo, picks: dict, cmd_names) -> bool:
+    """B3/B4 (reference lists, Lucas 6/12): a combo earns its slots only if its pieces are decent cards on their own.
+    Skilled Animator + Conqueror's Galleon + Time Warp + Aetherflux is four dead draws; Consultation + Oracle isn't."""
+    sc = [picks[n].score for n in c.cards if n not in cmd_names and n in picks]
+    return not sc or (min(sc) >= COMBO_MIN_PIECE and sum(sc) / len(sc) >= COMBO_MIN_AVG)
+
+
+COMBO_MIN_PIECE, COMBO_MIN_AVG = 5.5, 6.5
+
+
 def combo_pieces(c: Combo, cmd_names) -> int:
     """Cards the deck has to draw/find: the commander is always there, generic extra pieces count."""
     return sum(n not in cmd_names for n in c.cards) + len(c.requires)
@@ -283,7 +293,7 @@ MAX_MLD = 2
 
 def plan_of(p: "Pick") -> set[str]:
     """The commander-plan reasons of a pick (themes, tribal, full wheel…), without roles."""
-    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy", "anti_hug"}
+    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy", "anti_hug", "color_hoser"}
 
 
 def same_job(a: "Pick", b: "Pick") -> bool:
@@ -385,8 +395,7 @@ def stax_victims(card: Card):
         return None
     if re.search(r"opponents?|you don't control", t):
         return None
-    if re.search(r"noncreature spells? (cost|each turn)|more than one noncreature spell", t):
-        return lambda c: not c.is_creature
+    # taxes and one-per-turn limits (Thalia, Deafening Silence) slow you a little and the table a lot: not a self-lock
     if re.search(r"activated abilities of [^.]*artifacts[^.]*can't be activated", t):
         return lambda c: "Artifact" in c.type_line and _has_activation(c)
     if re.search(r"all artifacts have \"[^\"]*sacrifice this artifact unless", t):
@@ -412,8 +421,7 @@ def self_conflict(card: Card, deck: list, identity, nonbasics: int | None = None
     victims = stax_victims(card)
     if victims is not None:
         nonland = [d for d in deck if d is not card and not d.is_land]
-        # a tax or a one-per-turn limit slows you; a lock stops you
-        share = 0.6 if re.search(r"costs? \{\d\} more|more than one", t) else 0.3
+        share = 0.3
         if len(nonland) >= 20 and sum(map(victims, nonland)) > share * len(nonland):
             return "su candado le pega más a tu propio mazo que a la mesa"
     m = OWN_GY_EXILE_RE.search(t)
@@ -457,7 +465,8 @@ def scaling_needs(card: Card) -> list[tuple[str, str, float]]:
         out.append(("adventure", "", 8))  # Edgewall Innkeeper without adventures draws nothing
     if re.search(r"whenever equipped creature dies", t):
         out.append(("creatures", "", 15))  # Skullclamp needs bodies to throw away, not a carrier
-    if "tutor" in card.tags.get("roles", ()) and not tutor_finds(card, None) and TUTOR_CLAUSE.search(card.text):
+    if card.tags.get("roles", set()) & {"tutor"} == card.tags.get("roles", set()) and "tutor" in card.tags.get("roles", ()) \
+            and not tutor_finds(card, None) and TUTOR_CLAUSE.search(card.text):  # a body or a lock with a tutor on top is fine
         out.append(("tutor_targets", card.name, 6))  # catalog N3: Mystical Tutor in a creature deck finds nothing
     if re.search(r"whenever an opponent discards|whenever a player discards", t) and not re.search(r"each opponent discards|target opponent discards", t):
         out.append(("opp_discard", "", 4))
@@ -548,6 +557,7 @@ class DeckResult:
         return len(self.commanders) + len(self.picks) + sum(self.basics.values())
 
 
+B4_DOWN = 0.4  # B4: how much a generic card's low popularity pulls it down (only cards with no synergy)
 B4_POPULARITY = 0.6  # on top of roles.POPULARITY_WEIGHT, only in Bracket 4
 TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
 
@@ -583,7 +593,7 @@ class Engine:
         if "wincon" in roles and len(ident) >= 3 and re.search(r"devotion to (white|blue|black|red|green)\b(?! and)", card.text):
             roles.discard("wincon")  # Gray Merchant counts one color: in three colors it drains for little
         if "ramp" in roles and self.bracket < 5 and one_shot_ramp(card) and not (
-                set(profile["themes"]) & {"spellslinger", "big_mana", "draw_matters"}):
+                set(profile["themes"]) & {"spellslinger", "big_mana"}):
             roles.discard("ramp")  # a ritual is a combo turn's fuel, not a land drop a fair deck can count on
         creature_prot = False
         if "protection" in roles and not profile.get("cmd_creature", True) and CREATURE_ONLY_PROT_RE.search(card.text) \
@@ -603,13 +613,20 @@ class Engine:
             pop = popular_quality(card)
             if pop is not None and pop > base_power:
                 base_power += B4_POPULARITY * (pop - base_power)
+            elif pop is not None and not card.is_land:
+                # a generic card (no synergy here) that almost nobody plays isn't an underdog, it's filler: Mob and
+                # Nightmare's Thirst over Infernal Grasp (reference lists, Lucas 6/12: "varias cartas de mierda").
+                # With synergy it's pulled half as much: a real underdog still gets in on what it does here
+                base_power += (B4_DOWN if syn < 1.0 else B4_DOWN / 2) * (pop - base_power)
         cheat = profile.get("cheat")
         bonus = 0.0
         big = profile["themes"].get("big_mana") or {}
         hay = is_haymaker(card)
-        if hay and self.bracket < 5 and card.is_creature and effective_cmc(card, card.tags["roles"]) >= 8 \
-                and not HAYMAKER_RE.search(card.text) and not cheat_fits(card, cheat) and not big.get("enabler"):
-            hay = False  # a 9-mana body (Void Winnower) only breaks the game if it resolves on time: hard-cast, it doesn't
+        if hay and self.bracket < 5 and card.is_creature and not HAYMAKER_RE.search(card.text) and not is_mld(card) \
+                and not cheat_fits(card, cheat) and not big.get("enabler"):
+            # a big body (Void Winnower, Azor, Akroma) is a bomb only when the commander cheats it in; hard-cast in a fair
+            # deck it's just an expensive creature. Craterhoof keeps it: its TEXT ends the game
+            hay = False
         if hay:
             reasons = reasons + ["haymaker"]
             if self.bracket < 5:
@@ -674,6 +691,12 @@ class Engine:
                     r"(whenever|at the beginning)[^.]*(deals? \d+ damage to each opponent|each opponent loses \d+ life)", _text(card)):
                 roles.add("wincon")
             total += base_power + (1.3 if self.bracket <= 3 else 1.0) * syn_eff + (0.6 if roles else 0.0)
+            if "G" in ident and "ramp" in roles and not card.is_land and effective_cmc(card) <= 3 and re.search(
+                    r"(search your library for [^.]*lands?|put (a|up to \w+) land cards?)[^.]*onto the battlefield", card.text):
+                total += 0.4  # green's land ramp (Farseek, Nature's Lore): it fixes, feeds landfall and survives artifact wipes
+            if len(ident) >= 2 and "ramp" in roles and "Artifact" in card.type_line and not card.is_creature \
+                    and card.cmc <= 2 and len(set(card.produced_mana) & set(ident)) >= 2:
+                total += 0.6  # a Talisman or Signet fixes the colors a colorless rock doesn't
             if self.bracket >= 4 and "stax" in roles and effective_cmc(card, card.tags["roles"]) <= 5:
                 total += 1.2
             if "wipe" in roles and profile.get("goad_damage") or profile.get("goad_damage") and re.search(
@@ -701,6 +724,10 @@ class Engine:
             if is_mld(card) and "mld_board" not in reasons:
                 total -= 2.0  # breaking everyone's lands only pays off if your board wins alone (Winota): else it stops you too
                 reasons = reasons + ["mld_offplan"]
+            if re.search(r"target (blue|black|red|green|white) (spell|permanent)|if (it's|it is|that spell is) (blue|black|red|green|white)|"
+                         r"counter target spell if it's (blue|black|red|green|white)", card.text) and not card.is_land:
+                total -= 1.5  # Pyroblast, Red Elemental Blast: tournament sideboard cards; at a casual table they often do nothing
+                reasons = reasons + ["color_hoser"]
             if NONBASIC_HATE_RE.search(card.text) and len(ident) >= 3:
                 total -= 3.0  # three colors = a nonbasic mana base: Back to Basics locks you first
                 reasons = reasons + ["self_hate"]
@@ -824,6 +851,8 @@ class Engine:
                     pieces = [picks_all[n] for n in c.cards if n in picks_all and n not in chosen]
                     if len(pieces) > 4 or not all(can_add(p) for p in pieces):
                         continue
+                    if bracket < 5 and not combo_pieces_ok(c, picks_all, cmd_names):
+                        continue
                     shared = sum(n in chosen for n in c.cards if n not in cmd_names) * bool(combos)
                     # a 2nd line that shares pieces dies to the same removal: prefer a different one
                     v = combo_order(c, cmd_names, value[c.id] - 1.5 * shared)
@@ -850,7 +879,8 @@ class Engine:
 
         # 3) fill role quotas
         def count(role):
-            return sum(role in roles_of(p.card) for p in chosen.values())
+            # the roles the score kept (a ritual isn't ramp in a fair deck, Boots aren't protection for a planeswalker)
+            return sum(role in p.reasons for p in chosen.values())
         for role in ROLE_ORDER:
             need = targets[role] - count(role)
             if role == "wincon":
@@ -866,7 +896,7 @@ class Engine:
                 elif role in ("interaction", "protection"):
                     bonus = (0.8 if "Instant" in p.card.type_line else 0) + max(0, 3 - effective_cmc(p.card)) * 0.4
                 return p.score + bonus
-            for p in sorted((p for p in spells if role in roles_of(p.card)), key=key, reverse=True):
+            for p in sorted((p for p in spells if role in p.reasons), key=key, reverse=True):
                 if need <= 0:
                     break
                 if role in ("protection", "tutor", "wincon") and p.score < 6.5 and bracket < 5:
@@ -882,7 +912,7 @@ class Engine:
         slots = 100 - len(cmds) - n_lands
         def filler_value(p: Pick) -> float:
             # roles already above target are worth less (avoid 20 ramp pieces)
-            over = sum(1 for r in roles_of(p.card) & set(targets) if count(r) >= targets[r] + 2)
+            over = sum(1 for r in set(p.reasons) & set(targets) if count(r) >= targets[r] + 2)
             return p.score - 0.9 * over
         remaining = [p for p in spells if p.card.name not in chosen]
         while len(chosen) < slots and remaining:

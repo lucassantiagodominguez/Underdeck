@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import time
 import unicodedata
 import urllib.request
@@ -15,6 +16,9 @@ CACHE_DIR = Path(os.environ.get("COMMANDER_BUILDER_CACHE", Path.home() / ".comma
 BULK_META = "https://api.scryfall.com/bulk-data/oracle-cards"
 MAX_AGE_DAYS = 7
 
+
+# Scryfall marks some non-cards as Commander-legal (sticker sheets, type "Stickers"); a deck card has a real card type
+DECK_TYPES_RE = re.compile(r"\b(Artifact|Creature|Enchantment|Instant|Sorcery|Land|Planeswalker|Battle|Kindred|Tribal)\b")
 
 WEB = __import__("sys").platform == "emscripten"  # running in the browser (Pyodide)
 
@@ -147,7 +151,7 @@ def _card_from_json(d: dict) -> Card:
         oracle_text=text,
         color_identity=frozenset(d.get("color_identity", [])),
         keywords=tuple(d.get("keywords", [])),
-        legal=(d.get("legalities") or {}).get("commander") == "legal",
+        legal=(d.get("legalities") or {}).get("commander") == "legal" and bool(DECK_TYPES_RE.search(d.get("type_line", ""))),
         game_changer=bool(d.get("game_changer")),
         edhrec_rank=d.get("edhrec_rank"),
         produced_mana=tuple(d.get("produced_mana") or ()),

@@ -33,9 +33,17 @@ def dump(cards) -> dict:
             continue  # two different cards with one name: let each be read on its own
         t = roles.tag_card(c).tags
         n = t["narrow"]
-        out[c.name] = [sorted(t["roles"]), {k: [v["enabler"], v["payoff"]] for k, v in t["themes"].items()},
+        out[c.name] = [sorted(t["roles"]), {k: [v["enabler"], v["payoff"]] + ([1] if v.get("type_only") else [])
+                                         for k, v in t["themes"].items()},
                        t["power"], sorted(t["types"]), sorted(n["needs"]), sorted(n["roles"]), n["power"]]
     return {"key": key(cards), "tags": out}
+
+
+def _theme(v) -> dict:
+    d = {"enabler": v[0], "payoff": v[1]}
+    if len(v) > 2 and v[2]:
+        d["type_only"] = True  # enabler only by type line (weighs less in synergy)
+    return d
 
 
 def apply(cards, data: dict) -> int:
@@ -48,7 +56,7 @@ def apply(cards, data: dict) -> int:
         if t is None or c.tags:
             continue
         r, th, pw, ty, needs, nroles, npw = t
-        c.tags = {"roles": set(r), "themes": {k: {"enabler": e, "payoff": p} for k, (e, p) in th.items()},
+        c.tags = {"roles": set(r), "themes": {k: _theme(v) for k, v in th.items()},
                   "power": pw, "types": set(ty), "narrow": {"needs": set(needs), "roles": set(nroles), "power": npw}}
         n += 1
     return n

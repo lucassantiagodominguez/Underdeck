@@ -1,0 +1,94 @@
+1 The Rani
+1 Sol Ring
+1 Arcane Signet
+1 Fellwar Stone
+1 Mind Stone
+1 Talisman of Dominance
+1 Talisman of Indulgence
+1 Talisman of Creativity
+1 Dimir Signet
+1 Laser Screwdriver
+1 Disrupt Decorum
+1 The Sound of Drums
+1 Kardur, Doomscourge
+1 Bjorna, Nightfall Alchemist
+1 The Master, Mesmerist
+1 Renegade Silent
+1 War's Toll
+1 Vow of Lightning
+1 Temur Battle Rage
+1 Invigorated Rampage
+1 Mob Rule
+1 Propaganda
+1 Marchesa's Decree
+1 Court of Ire
+1 Mirkwood Bats
+1 Marionette Apprentice
+1 Reckless Fireweaver
+1 Nadier's Nightblade
+1 Sage of Lat-Nam
+1 Deadly Dispute
+1 Rhystic Study
+1 Mystic Remora
+1 The One Ring
+1 Night's Whisper
+1 Brainstorm
+1 Preordain
+1 Fact or Fiction
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Mystical Tutor
+1 Demonic Consultation
+1 Thassa's Oracle
+1 Counterspell
+1 Arcane Denial
+1 Force of Will
+1 Force of Negation
+1 Pact of Negation
+1 An Offer You Can't Refuse
+1 Feed the Swarm
+1 Infernal Grasp
+1 Go for the Throat
+1 Bitter Triumph
+1 Snuff Out
+1 Chaos Warp
+1 Abrade
+1 Toxic Deluge
+1 Cyclonic Rift
+1 Swiftfoot Boots
+1 Lightning Greaves
+1 Deflecting Swat
+1 Siren Stormtamer
+1 Orcish Bowmasters
+1 Opposition Agent
+1 Dauthi Voidwalker
+1 Ragavan, Nimble Pilferer
+1 Notion Thief
+1 Command Tower
+1 Exotic Orchard
+1 City of Brass
+1 Ancient Tomb
+1 Steam Vents
+1 Sulfur Falls
+1 Dragonskull Summit
+1 Drowned Catacomb
+1 Shivan Reef
+1 Underground River
+1 Sulfurous Springs
+1 Morphic Pool
+1 Luxury Suite
+1 Stormcarved Coast
+1 Shipwreck Marsh
+1 Haunted Ridge
+1 Choked Estuary
+1 Foreboding Ruins
+1 Frostboil Snarl
+1 Fiery Islet
+1 River of Tears
+1 Darkwater Catacombs
+1 Shadowblood Ridge
+1 Spire of Industry
+1 Arid Mesa
+3 Island
+3 Swamp
+3 Mountain

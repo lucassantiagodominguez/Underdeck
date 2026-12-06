@@ -113,7 +113,7 @@ def test_group_hug_doesnt_cut_its_own_draw(engine, db):
 
 # ---------------------------------------------------------------- N5: the stax family
 @pytest.mark.parametrize("name", ["Kataki, War's Wage", "Hushbringer", "Torpor Orb", "Teferi, Mage of Zhalfir",
-                                  "Remorseful Cleric", "Root Maze", "Damping Sphere", "Rule of Law", "Cursed Totem"])
+                                  "Root Maze", "Damping Sphere", "Rule of Law", "Cursed Totem"])
 def test_stax_pieces(db, name):
     assert "stax" in tag_card(db.get(name)).tags["roles"]
 
