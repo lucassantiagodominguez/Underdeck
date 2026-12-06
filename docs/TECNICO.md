@@ -108,6 +108,14 @@ Cada tema tiene un regex de **enabler** (genera el recurso) y uno de **payoff** 
 
 Tema `big_power`: payoff = el texto usa el poder ("greatest power", "power X or greater", "equal to its power", ferocious…); enabler = criatura con poder ≥ 5, con extra `big_for_cost` = min(3, (poder − cmc)/2 + 1 si poder ≥ 8). Si el comandante es enabler de `big_mana`: +hasta 2.5 a cartas de 6+ que ganan/roban (`big_mana_payoff`) y +7 al tope de cartas de 6+. Haymakers: +1 en B3/B4. `profile["big_power_types"]`: tipos de criatura nombrados en la oración del comandante que usa el poder (Minn → Illusion); si hay, el enabler de `big_power` solo cuenta para criaturas de esos tipos (o Changeling).
 
+Tema `artifact_tokens` (clues y tokens de artefacto): enabler = investigate o crear clue/food/treasure/blood/map/junk/etc.; payoff = sacrificar artefactos o tokens, "whenever you sacrifice", artefacto que va al cementerio, "create or sacrifice a token", token que se va, artefacto que entra, "clues you control". Ejemplo: The Rani (investiga) → Mirkwood Bats, Marionette Apprentice, Reckless Fireweaver, Sage of Lat-Nam, Bjorna.
+
+**Goad** (The Rani, Kardur, 6/12): enabler = goad, "attack a player other than you", forzar ataques de todo el tablero (War's Toll), pillowfort ("can't attack you", Propaganda, Vow of Lightning, Marchesa's Decree) y **monarca** (con la mesa goadeada nadie te saca la corona). No cuentan los ataques forzados que te pueden pegar a vos (Bident of Thassa: "attack this turn if able"). Payoff = "goaded", criaturas rivales que atacan o pegan a otros rivales; no cuenta achicar a los atacantes (Jace, Architect of Thought).
+- `profile["goad_damage"]`: el comandante cobra cuando criaturas rivales se pegan entre ellas (The Rani: "a goaded creature deals combat damage"; Kardur). Entonces: pumpear una criatura ajena (auras +X/+X, double strike, trucos de combate, "can't attack you") suma +1.2 (`pump_goaded`; no auras que dan robo al dueño de la criatura ni las de −X); robar criaturas hasta el fin del turno (Mob Rule, Threaten) suma +1 (`steal_goaded`); el cupo de barridas baja a 1 (`engine.plan_targets`), y las barridas o "creatures don't untap" (Intruder Alarm) restan 1 (`anti_plan`).
+- `profile["goaded_payoff"]`: el comandante cobra criaturas *goadeadas*: las cartas que goadean de verdad suman +0.5 (`goad_true`) sobre las que solo obligan a atacar (Kardur no genera clues de The Rani).
+- En un comandante con payoff de goad, las piezas de goad son **plan central** (como los atacantes de Winota): su sinergia no se recorta en B4 aunque la carta sola sea floja (Bjorna).
+- **Aura token en otra criatura** (Mark of the Rani, `AURA_TOKEN_RE`): no hace del comandante un plan de tokens ni de encantamientos, salvo que el resto de su texto los pida.
+
 Tema `untap_cmd`: payoff = comandante con habilidad `{T}:`; enabler = untapear criatura/permanente (threatens: "gain control… untap"), copiar habilidades activadas (Bracers), `{Q}`. Para este tema sólo cuentan los enablers: otra carta con `{T}` no untapea al comandante. Tema `life_loss`: enabler = perder/pagar vida, maná phyrexiano, daño a vos o a cada jugador; payoff = "life you lost this turn". `big_mana`: "cost {X} less" es enabler, y cualquier carta con `{X}` en el costo es payoff.
 
 ### 4. Sinergia (`synergy`)
@@ -122,6 +130,7 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 ### 6. Puntaje final (`Engine.score`)
 - Brackets 3/4: `poder + 1.3·sinergia + 0.6 (si tiene rol) + bonus`; en B4 stax +1.2.
+- **Coherencia** (6/12, The Rani): destrucción masiva de tierras sin un plan que gane desde la mesa (`mld_board`) resta 2 (`mld_offplan`); castigar tierras no básicas (Back to Basics, Blood Moon) en 3+ colores resta 3 (`self_hate`); "devotion to <un color>" no es wincon en 3+ colores (Gray Merchant); el maná de una vez (Dark Ritual, Lotus Petal, High Tide: `one_shot_ramp`) no cuenta como ramp en B3/B4 salvo temas de spellslinger/maná grande/robo; un cuerpo grande sin evasión que cuesta 8+ no es wincon (Void Winnower).
 - Bracket 5: `cedh_power + 0.6·sinergia + 0.4 + bonus` (premia maná rápido, tutores baratos, interacción gratis; castiga lo caro salvo haymakers).
 - **bonus de cheat**: si el comandante la pone en juego, se le devuelve la penalidad por costo y se suma `bomb_score` (+1 si es haymaker; ×0.4 si es chica). Criaturas chicas sin rol en comandantes de biblioteca: −2 de sinergia (`cheat_dud`).
 
@@ -156,7 +165,7 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 
 1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.
 2. **Combos** (ver abajo): mete 1/2/3 líneas según bracket (B3/B4/B5).
-3. **Cupos por rol** (`TARGETS[bracket]`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra, tutores.
+3. **Cupos por rol** (`TARGETS[bracket]`, ajustados por el plan en `plan_targets`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra, tutores, y **cartas que rompen el propio mazo** (`self_conflict`: hate de no básicas en 3+ colores, hate de cementerio simétrico con recursión propia, y al revés). Las cartas cuyo texto no hace nada acá (`DUD_REASONS`: narrow, cheat_dud, needs_snow) nunca llenan un lugar; los combos las siguen viendo.
 4. **Relleno por puntaje**, con rendimientos decrecientes si un rol ya se pasó (+2 sobre el objetivo) y tope de cartas de 6+ (`MAX_TOP`). Las criaturas que el comandante pone gratis no cuentan para ese tope (tienen el suyo: 6 en B5, 18 en el resto) y una bomba mejor reemplaza a la peor.
 4a. **Roles del comandante** (`commander_targets`): si el comandante ramp/roba/interactúa/tutorea (`roles_of` o los regex más permisivos de `CMD_ROLE_RE`, porque siempre está disponible), el objetivo de ese rol baja según `CMD_ROLE_CREDIT` (2; 1 en protección y wipes). Se usa al armar y al analizar, y se muestra como nota/fortaleza. Comandantes de maná grande: tope de cartas de 6+ = `MAX_TOP` + 3.
 4b. **Reparación de roles**: si al final un rol quedó por debajo del 75 % del objetivo (por ejemplo, al cambiar bombas), entra lo mejor de ese rol en lugar del relleno más flojo. En el cupo de ramp, las rocas que tapean por 2 (Sol Ring, Thran Dynamo) llevan +2.
@@ -178,13 +187,13 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 ## Modo B: analizar (`Engine.analyze`)
 
 1. `api.analyze`: si el texto es un link de mazo de Archidekt lo baja (`archidekt.fetch_deck`). `collection.parse_deck` devuelve cartas + comandantes nombrados (`[Commander…]`, sección Commander). Si no hay, `detect_commanders` (identidad que cubre el mazo; desempata por identidad exacta y por estar primero/último).
-2. Puntúa el mazo y los candidatos de la colección.
+2. **Plan del mazo** (`add_deck_themes`, si no elegiste temas): además de los temas del comandante, los que la lista misma construye: un tema de dos lados con 5+ payoffs, 2+ enablers y 8+ cartas, o una acción que el mazo repite (goad con 8+ enablers). Pesan menos que los del comandante (0.5/0.75) y aparecen como nota («Plan del mazo…»). Puntúa el mazo y los candidatos de la colección.
 3. Interpreta tus motivos (`motives.interpret`) y suma los roles que declares.
 4. Roles, tierras, curva, cartas en plan, combos (incluidos, a una carta, y **los mejores de la colección**), bracket estimado, violaciones de B3/B4.
-5. **Protegidas** (no se sugiere sacarlas): comandantes, cartas con motivo, cartas que tu motivo nombra, piezas de combo, piezas de líneas casi completas, tutores restringidos que encuentran una pieza de combo (`tutor_finds`).
+5. **Protegidas** (no se sugiere sacarlas): comandantes, cartas con motivo, cartas que tu motivo nombra, piezas de combo, piezas de líneas casi completas cuya pieza faltante tenés en la colección, tutores restringidos que encuentran una pieza de combo (`tutor_finds`).
 6. Las 10 más flojas no protegidas, con `why_weak`, y un **cambio sugerido** desde la colección. El puntaje es una heurística, así que sugerir sacar algo exige pruebas (frenos generales, probados en `test_suggested_swaps_are_sane` sobre todos los mazos de referencia):
    - **Mismo trabajo**: el reemplazo comparte un rol según este comandante (`pick_roles`; romper tierras es su propio trabajo, `mld`). Si la carta no tiene rol, solo se cambia por otra del mismo tema y del mismo lado enabler/payoff (`same_job`); si además es muy jugada (rank ≤ 1500), no se sugiere sacarla.
-   - **El reemplazo tiene que funcionar acá**: nunca se ofrece algo marcado `cheat_dud`, `narrow` o `needs_snow`.
+   - **El reemplazo tiene que funcionar acá**: nunca se ofrece algo marcado `cheat_dud`, `narrow` o `needs_snow`, ni algo que rompa el mazo (`self_conflict` con la cantidad real de tierras no básicas de la lista), ni algo contra el plan (`anti_plan`, salvo para llenar el cupo de barridas).
    - **Margen**: +1.5 de puntaje; +3 si la carta es probada (Game Changer o rank EDHREC ≤ 1500) o si ya cumple un rol dentro del plan; y una probada solo sale por algo con `power` igual o mayor.
    - **Staples** (rank ≤ 300: Sol Ring, Swords, Top…) solo se cambian por otro staple (Mana Vault por un Signet en cEDH).
    - **Finishers del plan** (haymaker con sinergia, como Armageddon en Winota) nunca se sugieren sacar.

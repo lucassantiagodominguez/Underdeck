@@ -76,7 +76,7 @@ ROLE_PATTERNS = {
         R(r"each (player|opponent) sacrifices (all|that many|x|two|three) (?!lands\b)\w+(?! lands)"),  # not Ember Swallower's lands
         R(r"each creature (gets -|deals damage)"),  # not Coat of Arms (+1/+1)
         R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
-        R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
+        R(r"(?<!goad )(each|all) (nonland permanents?|creatures?) you don't control"),  # not Disrupt Decorum: goading kills nothing
         R(r"turn all (other )?(nontoken )?creatures face down"),  # Ixidron: every creature becomes a vanilla 2/2
     ],
     "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?"),
@@ -94,7 +94,7 @@ ROLE_PATTERNS = {
         R(r"(players|opponents|each opponent|your opponents) can't (cast|search|draw|activate|play|gain)"),
         R(r"can't cast more than one spell|each player can't cast more than"),
         R(r"if an opponent would (search|draw|gain)|while (an opponent is|they're) searching|you control your opponents while"),
-        R(r"(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),
+        R(r"(?<!\bit )(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),  # not Stitcher's Graft's drawback on your own creature
         R(r"whenever an opponent casts [^.]*(\.[^.]*)?(copy that spell|you may cast a copy|counter that spell)"),
         R(r"(enter|enters) the battlefield tapped\.?\s*$|creatures your opponents control enter tapped|artifacts and creatures enter tapped|nonland permanents enter tapped"),
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
@@ -223,12 +223,23 @@ THEMES = {
     "stax": (r"spells your opponents cast cost|players can't|opponents can't|each opponent can't|don't untap|doesn't untap|enters tapped",
              r"spells your opponents cast cost|players can't"),
     # goad: make opponents' creatures attack each other (Disrupt Decorum, Kardur, The Rani's aura)
+    # forced attacks only count when they can't come at you: Kardur ("a player other than you") yes, Bident of Thassa
+    # ("attack this turn if able", you included) no. War's Toll makes a whole board swing every time one creature does.
     "goad": (r"\bgoad|(creatures? (your opponents|target opponent|defending player|that player|an opponent|each opponent) controls?|"
-             r"target creature an opponent controls)[^.]*attacks? (each combat|this turn|during [^.]*) if able|attacks? a player other than you|"
-             r"can't attack you( or (a )?planeswalkers? you control)? unless|creatures can't attack you|no more than (one|two) creatures can attack you|"
-             r"whenever a creature deals (combat )?damage to you, destroy it",  # pillowfort: the attacks go elsewhere
-             r"goaded|whenever a creature (an opponent controls|you don't control) attacks|attacks one of your opponents|"
+             r"target creature an opponent controls)[^.]*attacks? (each combat|during [^.]*) if able|attacks? a player other than you|"
+             r"all creatures (that player|that opponent) controls? attack if able|"
+             r"can't attack you( or (a )?planeswalkers? you control)?( unless|\.|$)|creatures can't attack you|no more than (one|two) creatures can attack you|"
+             r"whenever a creature deals (combat )?damage to you, destroy it|"  # pillowfort: the attacks go elsewhere
+             r"whenever a creature attacks you[^.]*(controller loses|deals? \d+ damage to)",
+             r"goaded|whenever a creature (an opponent controls|you don't control) attacks(?!, it gets -)|attacks one of your opponents|"
              r"attacking (one of )?your opponents|creatures? (your opponents control|you don't control) deals? combat damage"),
+    # clues and other artifact tokens (The Rani investigates): what turns them into more than "{2}: draw a card"
+    "artifact_tokens": (r"\binvestigate|create [^.]*\b(clue|food|treasure|blood|map|junk|powerstone|gold|incubator)\b[^.]*tokens?",
+                        r"sacrifice (a|an|another|one or more|x|two|three) (\w+ )?(artifacts?|clues?|foods?|treasures?|tokens?)\b|"
+                        r"whenever you sacrifice (a|an|another|one or more) (permanent|artifact|clue|food|treasure|token)|"
+                        r"(artifacts?|artifact or creature|creature or artifact) you control (is|are) put into a graveyard from the battlefield|"
+                        r"whenever you create or sacrifice a token|whenever (a|one or more) tokens? you control leaves?|"
+                        r"whenever (an|one or more|another) artifacts? (you control )?enters?|clues? you control|whenever you investigate"),
     "goad_politics": (r"monarch|initiative|\bvote|council's dilemma|each opponent may",
                       r"monarch|\bvote"),
 }
@@ -312,9 +323,10 @@ def tag_card(card: Card) -> Card:
             roles.discard("ramp")
         if "ramp" in roles and not _really_ramps(text):
             roles.discard("ramp")  # "{1}, {T}: Add one mana of any color" only filters mana (Arcum's Astrolabe)
-        if card.power and card.power.isdigit() and card.is_creature and (int(card.power) >= 10 or int(card.power) >= 6 and re.search(
-                r"\b(flying|trample|haste|menace|double strike|infect|annihilator|shadow|horsemanship|can't be blocked)\b", text)):
-            roles.add("wincon")  # a big body only ends games if it connects (Rampaging Baloths, yes; Uro or Sun Titan, no)
+        evasive = re.search(r"\b(flying|trample|haste|menace|double strike|infect|annihilator|shadow|horsemanship|can't be blocked)\b", text)
+        if card.power and card.power.isdigit() and card.is_creature and (int(card.power) >= 10 and (evasive or card.cmc <= 7)
+                                                                         or int(card.power) >= 6 and evasive):
+            roles.add("wincon")  # a big body only ends games if it connects (Rampaging Baloths, yes; Uro, Sun Titan or a 9-mana vanilla Void Winnower, no)
         if is_mld(card):
             roles.add("stax")  # Armageddon: nobody can cast anything for turns
     themes = {}
@@ -550,7 +562,7 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics"]
+                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens"]
 
 
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
@@ -569,6 +581,18 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             prof.pop("voltron")
             g = prof.setdefault("goad", {"enabler": 0.0, "payoff": 0.0})
             g["enabler"], g["payoff"] = 1.0, max(g["payoff"], 1.5)
+    # an aura TOKEN the commander puts on another creature (Mark of the Rani) isn't a tokens or enchantments plan:
+    # nothing of yours gets wider and no enchantment of yours stays. Only if the rest of its text doesn't ask for them.
+    for c in filter(None, (commander, partner)):
+        tx = _text(c)
+        if not re.search(AURA_TOKEN_RE, tx):
+            continue
+        rest = re.sub(AURA_TOKEN_RE, " ", tx)
+        for t in ("tokens", "enchantments"):
+            en, pay = THEMES_RE[t]
+            if t in prof and not prof[t]["payoff"] and not en.search(rest) and not any(
+                    THEMES_RE[t][0].search(_text(o)) or THEMES_RE[t][1].search(_text(o)) for o in filter(None, (commander, partner)) if o is not c):
+                prof.pop(t)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
     for t in ("spellslinger", "creature_spells", "legends", "big_power"):
         if t in prof and not prof[t]["payoff"]:
@@ -609,12 +633,26 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
                     ty = _singular(word).capitalize()
                     if ty in CREATURE_TYPES and len(ty) >= 3 and ty not in ("Creature",):
                         big_types.add(ty)
+    texts = " ".join(_text(c) for c in filter(None, (commander, partner)))
     return {"themes": prof, "typal": typal, "typal_weight": weight, "commander": commander.name, "refs": refs,
+            # it cashes in on opponents' creatures hitting each other (The Rani's clues, Kardur's drain): pumping a goaded
+            # creature is more damage between them, never at you
+            "goad_damage": "goad" in prof and bool(re.search(GOAD_DAMAGE_RE, texts)),
+            # it pays off "goaded" creatures specifically: real goad beats "attacks if able"
+            "goaded_payoff": bool(re.search(r"\bgoaded creatures?\b", texts)),
             "big_power_types": big_types,
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c]),
             "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)},
             "sink": any(mana_sink(c) is not None for c in filter(None, (commander, partner)))}
+
+
+AURA_TOKEN_RE = r"create [^.]*\baura enchantment token[^.]*attached to (another )?(target )?(creature|permanent)[^.]*\.?"
+GOAD_DAMAGE_RE = (r"goaded creatures? [^.]*deals? (combat )?damage|creatures? (your opponents control|you don't control|an opponent controls) "
+                  r"[^.]*deals? combat damage|whenever an attacking creature dies|attacks one of your other opponents")
+# auras and tricks for SOMEONE ELSE's creature: +X/+X on an enchanted/target creature, double strike, "can't attack you"
+PUMP_OTHER_RE = re.compile(r"(^|\n)enchant creature\b(?![^\n]*you control)[\s\S]*enchanted creature (gets \+\d|has double strike|[^.]*can't attack you)|"
+                           r"(?<!you control )\b(two )?target creatures? (each )?(gets? \+\d+/\+\d+|gains double strike)(?! [^.]*you control)", re.I)
 
 
 IRREGULAR = {"elves": "elf", "dwarves": "dwarf", "wolves": "wolf", "werewolves": "werewolf", "fungi": "fungus",
@@ -775,6 +813,20 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if s:
             score += s
             reasons.append(t)
+    g = profile["themes"].get("goad") or {}
+    if g and profile.get("goaded_payoff") and re.search(r"\bgoad|is goaded", _text(card)) and "goad" in reasons:
+        score += 0.5  # the commander pays off GOADED creatures: forced attacks (Kardur, War's Toll) don't count for it
+        reasons.append("goad_true")
+    if profile.get("goad_damage") and PUMP_OTHER_RE.search(_text(card)) and not re.search(
+            r"gets -\d|enchanted creature gets [^.]*-\d|whenever (this|enchanted) creature deals combat damage|if you didn't attack", _text(card)):
+        score += 1.2
+        reasons.append("pump_goaded")
+    if g.get("payoff") and re.search(r"you become the monarch", _text(card)):
+        score += 1.0  # with the table goaded nobody can attack you to take the crown: an extra card every turn
+        reasons.append("monarch_safe")
+    if profile.get("goad_damage") and re.search(r"gain control of (all creatures|(up to \w+ )?target creatures?)[^.]*until end of turn|untap (all|target) creatures? and gain control of (them|it) until end of turn", _text(card)):
+        score += 1.0  # the opponents' creatures your goad pieces pumped are a finisher once you borrow them (Mob Rule)
+        reasons.append("steal_goaded")
     free = [t for t in free_outlets(card) if (profile["themes"].get(t) or {}).get("payoff")]
     if free:
         score += 1.5  # a free outlet turns every spare creature / card / life point into the commander's payoff, at instant speed
@@ -828,6 +880,12 @@ THEME_LABEL = {
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
     "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
+    "artifact_tokens": "clues y tokens de artefacto (sacrificarlos para algo)", "pump_goaded": "pumpea a una criatura goadeada (más daño entre ellos, no a vos)",
+    "goad_true": "goadea de verdad (tu comandante cobra por criaturas goadeadas)", "self_hate": "te rompe tu propio mazo (tus tierras no básicas o tu reanimación)",
+    "mld_offplan": "rompe las tierras de todos y tu mazo no gana desde la mesa",
+    "monarch_safe": "monarca seguro: con la mesa goadeada nadie te ataca para sacarte la corona",
+    "steal_goaded": "se lleva por un turno las criaturas rivales que tu plan agrandó",
+    "anti_plan": "va contra el plan: mata o traba las criaturas rivales que tu comandante usa",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
     "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",

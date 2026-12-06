@@ -28,6 +28,9 @@ SPECIAL = {  # reasons that deserve a full sentence
     "narrow": "Parte de su texto es para otro tipo de criatura o mecánica: acá esa parte no hace nada.",
     "needs_snow": "Necesita maná de nieve, y el mazo no lleva tierras nevadas.",
     "typal_support": "Apoya al tipo de criatura de tu comandante.",
+    "anti_plan": "Va contra el plan: tu comandante cobra cuando las criaturas rivales se pegan entre ellas, y esta las mata o no las deja desgirarse.",
+    "mld_offplan": "Rompe las tierras de todos, pero tu mazo no gana solo desde la mesa: te frena a vos también.",
+    "self_hate": "Te rompe tu propio mazo: castiga las tierras no básicas y una base de tres colores está llena de ellas.",
     "tournament": "",
 }
 
@@ -191,7 +194,7 @@ def why_not(name: str, res: DeckResult, engine: Engine) -> dict:
 
     roles = pick_roles(p) - {"wincon"}
     what = _roles(p)
-    lines.append(f"Lo que ve en ella: {what}." if what else
+    lines.append(f"Lo que ve en ella: {what}." if what else "Su trabajo es el plan del comandante." if _plan(p) else
                  "No le detecté un rol claro (ramp, robo, interacción, tutor…): si la jugás por algo, explicámelo en «Analizar un mazo».")
     plan = _plan(p)
     if plan:
