@@ -1,0 +1,90 @@
+1 Sharuum the Hegemon
+1 Phyrexian Metamorph
+1 Marionette Apprentice
+1 Mirrorworks
+1 Master Transmuter
+1 Scrap Trawler
+1 Sai, Master Thopterist
+1 Retrofitter Foundry
+1 Thopter Spy Network
+1 Unwinding Clock
+1 Padeem, Consul of Innovation
+1 Workshop Assistant
+1 Cranial Plating
+1 Walking Ballista
+1 Myr Battlesphere
+1 Meteor Golem
+1 Solemn Simulacrum
+1 Aetherflux Reservoir
+1 Sensei's Divining Top
+1 Codex Shredder
+1 Treasure Mage
+1 Trinket Mage
+1 Whir of Invention
+1 Fabricate
+1 Artificer's Intuition
+1 Ghostly Flicker
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Foundry Inspector
+1 Etherium Sculptor
+1 Jhoira's Familiar
+1 Sol Ring
+1 Arcane Signet
+1 Talisman of Dominance
+1 Talisman of Hierarchy
+1 Mind Stone
+1 Thought Vessel
+1 Fellwar Stone
+1 Everflowing Chalice
+1 Lotus Petal
+1 Thran Dynamo
+1 Basalt Monolith
+1 Liquimetal Torque
+1 The One Ring
+1 Rhystic Study
+1 Mystic Remora
+1 Hedron Archive
+1 Thoughtcast
+1 Deadly Dispute
+1 Counterspell
+1 An Offer You Can't Refuse
+1 Force of Will
+1 Swords to Plowshares
+1 Path to Exile
+1 Dispatch
+1 Infernal Grasp
+1 Go for the Throat
+1 Cyclonic Rift
+1 Toxic Deluge
+1 Animate Dead
+1 Reanimate
+1 Lightning Greaves
+1 Tormod's Crypt
+1 Phyrexian Revoker
+1 Orcish Bowmasters
+1 Opposition Agent
+1 Command Tower
+1 Exotic Orchard
+1 Hallowed Fountain
+1 Underground River
+1 Drowned Catacomb
+1 Glacial Fortress
+1 Isolated Chapel
+1 Arcane Sanctum
+1 Dromar's Cavern
+1 Concealed Courtyard
+1 Morphic Pool
+1 River of Tears
+1 Darkwater Catacombs
+1 Fetid Heath
+1 Silent Clearing
+1 Seat of the Synod
+1 Darksteel Citadel
+1 Buried Ruin
+1 Inventors' Fair
+1 Spire of Industry
+1 Obscura Storefront
+5 Island
+4 Plains
+4 Swamp

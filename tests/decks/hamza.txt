@@ -1,0 +1,82 @@
+1 Hamza, Guardian of Arashin
+1 Walking Ballista
+1 Steelbane Hydra
+1 Genesis Hydra
+1 Scute Mob
+1 Scrounging Bandar
+1 Ainok Bond-Kin
+1 Abzan Falconer
+1 Abzan Battle Priest
+1 Mikaeus, the Lunarch
+1 Good-Fortune Unicorn
+1 Ivy Lane Denizen
+1 Generous Patron
+1 Pollenbright Druid
+1 Fertilid
+1 Spike Feeder
+1 Ajani's Pridemate
+1 Champion of Lambholt
+1 Armorcraft Judge
+1 Evolution Sage
+1 Grateful Apparition
+1 Mowu, Loyal Companion
+1 Scavenging Ooze
+1 Hardened Scales
+1 The Earth Crystal
+1 Together Forever
+1 Jiang Yanggu, Wildcrafter
+1 Craterhoof Behemoth
+1 Overwhelming Stampede
+1 Birds of Paradise
+1 Llanowar Elves
+1 Elvish Mystic
+1 Fyndhorn Elves
+1 Avacyn's Pilgrim
+1 Incubation Druid
+1 Sol Ring
+1 Arcane Signet
+1 Nature's Lore
+1 Three Visits
+1 Farseek
+1 Sakura-Tribe Elder
+1 Sylvan Library
+1 Skullclamp
+1 The One Ring
+1 Tireless Tracker
+1 Rishkar's Expertise
+1 Hunter's Insight
+1 Smothering Tithe
+1 Swords to Plowshares
+1 Path to Exile
+1 Generous Gift
+1 Beast Within
+1 Nature's Claim
+1 Savage Swipe
+1 Ancient Animus
+1 Austere Command
+1 Tamiyo's Safekeeping
+1 Mother of Runes
+1 Giver of Runes
+1 Lightning Greaves
+1 Veil of Summer
+1 Akroma's Will
+1 Worldly Tutor
+1 Chord of Calling
+1 Fauna Shaman
+1 Eladamri's Call
+1 Ranger-Captain of Eos
+1 Command Tower
+1 Temple Garden
+1 Canopy Vista
+1 Brushland
+1 Sungrass Prairie
+1 Selesnya Sanctuary
+1 Tranquil Expanse
+1 Windswept Heath
+1 Wooded Foothills
+1 Flagstones of Trokair
+1 Exotic Orchard
+1 Forge of Heroes
+1 Karn's Bastion
+12 Forest
+8 Plains

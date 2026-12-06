@@ -1,0 +1,95 @@
+1 Howling Mine
+1 Rites of Flourishing
+1 Kwain, Itinerant Meddler
+1 Prosperity
+1 Consecrated Sphinx
+1 Rhystic Study
+1 Mystic Remora
+1 Smothering Tithe
+1 Sylvan Library
+1 Tatyova, Benthic Druid
+1 Uro, Titan of Nature's Wrath
+1 Harmonize
+1 Windfall
+1 Magus of the Wheel
+1 Echo of Eons
+1 Seasoned Pyromancer
+1 Retreat to Emeria
+1 Crop Rotation
+1 Narset, Parter of Veils
+1 Psychosis Crawler
+1 Thassa's Oracle
+1 Jace, Wielder of Mysteries
+1 Approach of the Second Sun
+1 Avenger of Zendikar
+1 Azusa, Lost but Seeking
+1 Burgeoning
+1 Tireless Provisioner
+1 Augur of Autumn
+1 Birds of Paradise
+1 Llanowar Elves
+1 Elvish Mystic
+1 Bloom Tender
+1 Utopia Sprawl
+1 Wild Growth
+1 Three Visits
+1 Nature's Lore
+1 Farseek
+1 Rampant Growth
+1 Sol Ring
+1 Arcane Signet
+1 Veteran Explorer
+1 Growth Spiral
+1 Selvala, Heart of the Wilds
+1 Swords to Plowshares
+1 Path to Exile
+1 Beast Within
+1 Generous Gift
+1 Chaos Warp
+1 Counterspell
+1 Arcane Denial
+1 Force of Will
+1 Cyclonic Rift
+1 Nature's Claim
+1 Austere Command
+1 Blasphemous Act
+1 Propaganda
+1 Ghostly Prison
+1 Worldly Tutor
+1 Mystical Tutor
+1 Gamble
+1 Brainstorm
+1 Scroll Rack
+1 Command Tower
+1 Exotic Orchard
+1 Windswept Heath
+1 Wooded Foothills
+1 Arid Mesa
+1 Hallowed Fountain
+1 Steam Vents
+1 Stomping Ground
+1 Sacred Foundry
+1 Temple Garden
+1 Sulfur Falls
+1 Clifftop Retreat
+1 Glacial Fortress
+1 Cinder Glade
+1 City of Brass
+1 Hinterland Harbor
+1 Canopy Vista
+1 Rootbound Crag
+1 Yavimaya Coast
+1 Spire Garden
+1 Bountiful Promenade
+1 Jungle Shrine
+1 Mystic Monastery
+1 Spectator Seating
+1 Mikokoro, Center of the Sea
+1 Geier Reach Sanitarium
+1 Field of the Dead
+1 Reliquary Tower
+1 Ancient Tomb
+3 Forest
+2 Island
+2 Plains
+1 Mountain

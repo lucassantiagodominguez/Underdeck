@@ -1,0 +1,77 @@
+1 Lavinia, Azorius Renegade
+1 Thalia, Guardian of Thraben
+1 Thalia, Heretic Cathar
+1 Drannith Magistrate
+1 Aven Mindcensor
+1 Spirit of the Labyrinth
+1 Sanctum Prelate
+1 Linvala, Keeper of Silence
+1 Clarion Conqueror
+1 Kataki, War's Wage
+1 Hushbringer
+1 Remorseful Cleric
+1 Rule of Law
+1 Deafening Silence
+1 Ghostly Prison
+1 Propaganda
+1 Smothering Tithe
+1 Mystic Remora
+1 Rhystic Study
+1 Spectral Sailor
+1 Vendilion Clique
+1 Man-o'-War
+1 Restoration Angel
+1 Glen Elendra Archmage
+1 Snapcaster Mage
+1 Spellseeker
+1 Thraben Inspector
+1 Teferi, Mage of Zhalfir
+1 Ranger-Captain of Eos
+1 Whitemane Lion
+1 Counterspell
+1 Arcane Denial
+1 An Offer You Can't Refuse
+1 Force of Will
+1 Force of Negation
+1 Flusterstorm
+1 Spell Pierce
+1 Swords to Plowshares
+1 Path to Exile
+1 Oblation
+1 Generous Gift
+1 Pongify
+1 Cyclonic Rift
+1 Dovin, Hand of Control
+1 The One Ring
+1 Brainstorm
+1 Sol Ring
+1 Arcane Signet
+1 Azorius Signet
+1 Silence
+1 Ephemerate
+1 Approach of the Second Sun
+1 Archmage's Charm
+1 Mana Leak
+1 Unwind
+1 Narset, Parter of Veils
+1 Cryptic Command
+1 Disallow
+1 Slither Blade
+1 Serra Angel
+1 Soulless Jailer
+1 Fact or Fiction
+1 Preordain
+1 Opt
+1 Mystic Confluence
+1 Malcolm, Alluring Scoundrel
+1 Siren Stormtamer
+1 Hallowed Fountain
+1 Glacial Fortress
+1 Irrigated Farmland
+1 Command Tower
+1 Rishadan Port
+1 Ghost Quarter
+1 Flagstones of Trokair
+1 Exotic Orchard
+13 Island
+12 Plains

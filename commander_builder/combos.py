@@ -210,6 +210,13 @@ import re as _re
 
 ORACLE_RE = _re.compile(r"(number of cards in your library|library has no cards|no cards in your library)[^.]*you win the game|"
                         r"you win the game[^.]*(number of cards in your library|no cards in your library)", _re.I)
+_DRAIN = r"[^.]*((each opponent|target (player|opponent)) loses? \d+ life|target opponent lose \d+ life|deals? \d+ damage to (each opponent|any target|target (player|opponent)))"
+TRIGGER_PAYOFF_RE = {
+    "infinite death triggers": _re.compile(r"whenever [^.]*?(creature|artifact|permanent)[^.]*(dies|(is )?put into a graveyard from the battlefield)" + _DRAIN, _re.I),
+    "infinite creature etb": _re.compile(r"whenever (another |a )?(nontoken )?(creature|artifact|permanent)[^.]*enters" + _DRAIN, _re.I),
+    "infinite creature ltb": _re.compile(r"whenever (another |a )?(creature|permanent)[^.]*leaves the battlefield" + _DRAIN, _re.I),
+    "infinite sacrifice": _re.compile(r"whenever (you|a player) sacrifices?" + _DRAIN, _re.I),
+}
 DEATH_TUTOR_RE = _re.compile(r"when [^.]* dies, (?:you may )?search your library for any number of creature cards with "
                              r"total mana value (\d+) or less[^.]*\.?[^.]*onto the battlefield", _re.I)
 TEXT_COPIER_RE = _re.compile(r"top card of your graveyard is a creature card[^.]*full text of that card|full text of the top creature card of your graveyard", _re.I)
@@ -239,6 +246,27 @@ def chain_lines(found: list[Combo], cards, cmds=()) -> list[Combo]:
             out.append(Combo(id="chain-" + "-".join(key), cards=tuple(k.cards) + (o.name,),
                              produces=("Win the game", "Exile your library") + tuple(k.produces), mana_value_needed=k.mana_value_needed,
                              bracket_tag=k.bracket_tag, description=k.description + f"\nCon la biblioteca vacía, {o.name} gana la partida.",
+                             mana_needed=k.mana_needed, prerequisites=k.prerequisites, zones=k.zones, group="línea"))
+            break
+    # 3) infinite triggers that don't win alone + the card of the deck that turns each trigger into damage or life loss
+    #    (catalog N6: Sharuum + Phyrexian Metamorph loops deaths/ETBs, Marionette Apprentice drains on each one)
+    for k in list(out):
+        if k.wins:
+            continue
+        p = " ".join(k.produces).lower()
+        for event, pat in TRIGGER_PAYOFF_RE.items():
+            if event not in p:
+                continue
+            payoff = next((c for c in by.values() if c.name not in k.cards and pat.search(c.oracle_text or "")), None)
+            if payoff is None:
+                continue
+            key = tuple(sorted(k.cards + (payoff.name,)))
+            if key in seen:
+                break
+            seen.add(key)
+            out.append(Combo(id="chain-" + "-".join(key), cards=tuple(k.cards) + (payoff.name,),
+                             produces=("Infinite lifeloss",) + tuple(k.produces), mana_value_needed=k.mana_value_needed,
+                             bracket_tag=k.bracket_tag, description=k.description + f"\nCada disparo, {payoff.name} les saca vida a los rivales.",
                              mana_needed=k.mana_needed, prerequisites=k.prerequisites, zones=k.zones, group="línea"))
             break
     tutors = [(c, int(m.group(1))) for c in by.values() if (m := DEATH_TUTOR_RE.search(c.oracle_text or ""))]

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from .carddb import normalize
-from .roles import label
+from .roles import instant_speed, label
 
 # role -> words a player would use for it (Spanish and English, accents optional)
 ROLE_WORDS = {
@@ -100,7 +100,7 @@ def interpret(pick, reason: str, roles_of, deck_names: list[str], alternatives: 
         why = []
         if better.card.cmc < card.cmc:
             why.append(f"cuesta {card.cmc - better.card.cmc:g} menos")
-        if "Instant" in better.card.type_line and "Instant" not in card.type_line:
+        if instant_speed(better.card) and not instant_speed(card):
             why.append("es instantánea")
         if better.synergy > pick.synergy:
             why.append("encaja mejor con tu comandante")

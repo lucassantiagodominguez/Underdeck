@@ -101,6 +101,13 @@ ROLE_PATTERNS = {
         R(r"whenever an opponent casts [^.]*(\.[^.]*)?(copy that spell|you may cast a copy|counter that spell)"),
         R(r"(enter|enters) the battlefield tapped\.?\s*$|creatures your opponents control enter tapped|artifacts and creatures enter tapped|nonland permanents enter tapped"),
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
+        # catalog N5: the rest of the stax family
+        R(r"(entering|dying|entering or dying)[^.]*don't cause abilities to trigger"),  # Torpor Orb, Hushbringer
+        R(r"can cast spells only any time they could cast a sorcery"),  # Teferi, Mage of Zhalfir
+        R(r"all artifacts have \"[^\"]*sacrifice this artifact unless"),  # Kataki
+        R(r"(artifacts|creatures|lands)(, (artifacts|creatures|lands))*,? and (artifacts|creatures|lands) enter tapped"),  # Root Maze
+        R(r"each spell a player casts costs \{\d\} more|if a land is tapped for two or more mana"),  # Damping Sphere
+        R(r"exile (target player's|each opponent's|all) graveyards?"),  # Remorseful Cleric
     ],
     "protection": [
         # the whole board
@@ -153,7 +160,8 @@ ROLE_PATTERNS = {
 # ---------------------------------------------------------------- themes (enabler, payoff)
 THEMES = {
     "tokens": (r"create (a|an|one|two|three|four|five|x|that many|\w+) [^.]*tokens?|populate|amass",
-               r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many|tokens would be created"),
+               r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control(?! with)|creatures you control get \+|tokens? you control|twice that many|tokens would be created|"
+               r"if you would create (one or more|a) (creature )?tokens?"),
     # enablers: sacrificing, and fodder that comes back (undying, persist, "when this dies, return/create": Yawgmoth's engine).
     # A wrath isn't one: Blood Money and Decree of Pain kill your own board too
     "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
@@ -214,7 +222,8 @@ THEMES = {
     "draw_matters": (r"draws? (two|three|seven|x|an additional|a) cards?|wheel|each player draws",
                      r"whenever (you|a player) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     # wheels: make OPPONENTS draw (Xyris, Nekusar, Notion Thief…). Cards that only make you draw don't count.
-    "wheels": (r"each player (discards|shuffles) [^.]*(hand|graveyard)[^.]*(draws|then draws)|each player draws|each opponent draws|"
+    "wheels": (r"each player (discards|shuffles) [^.]*(hand|graveyard)[^.]*(draws|then draws)|each player draws|each opponent( who [^.]*)? draws|"
+               r"each player may (put|play) (a|an additional) land|"
                r"each other player draws|target (player|opponent) draws|that player draws|players? (draws?|draw) (an additional|two|three|seven)|"
                r"\bwheel\b|you and (that player|target opponent|each opponent) each draw|opponents? each discards? [^.]*draws?",
                r"whenever an opponent draws|whenever a player draws|opponent draws a card except|whenever (a player|an opponent) draws|"
@@ -329,6 +338,26 @@ def big_for_cost(card: Card) -> float:
     return max(0.0, min(3.0, (pw - card.cmc) / 2 + (1.0 if pw >= 8 else 0.0)))
 
 
+TYPE_THEMES = {"artifacts": "Artifact", "enchantments": "Enchantment"}
+
+
+def has_flash(card: Card) -> bool:
+    return any(k.lower() == "flash" for k in card.keywords) or bool(re.search(r"(^|\n)flash\b", card.oracle_text.lower()))
+
+
+def instant_speed(card: Card) -> bool:
+    """Interaction you can use on someone else's turn (catalog N2): an instant, a flash card (Cast Out), or an activated
+    ability without "activate only as a sorcery" (Glen Elendra Archmage)."""
+    if "Instant" in card.type_line or has_flash(card):
+        return True
+    t = card.oracle_text.lower()
+    for line in t.split("\n"):
+        if re.match(r"[^:\n]*(\{[^}]*\}|sacrifice|tap)[^:\n]*:", line) and "only as a sorcery" not in line and re.search(
+                r"(destroy|exile|counter|return) target|deals? (\d+|x) damage to (any target|target)", line):
+            return True
+    return False
+
+
 def theme_tags(card: Card, text: str) -> dict:
     """{theme: {enabler, payoff}} of a card, read from `text` (its normalized Oracle text, or the part of a commander's
     text that is its plan)."""
@@ -342,6 +371,12 @@ def theme_tags(card: Card, text: str) -> dict:
             e = card.is_creature and card.cmc <= 4
         elif t == "big_power":
             e = card.is_creature and big_for_cost(card) > 0
+        elif t == "stax":
+            # every lock of the stax family is a stax enabler (catalog N5), not only the few the theme regex names
+            e = bool(en.search(text)) or (not card.is_land and any(p.search(text) for p in ROLE_PATTERNS["stax"]))
+        elif t in TYPE_THEMES:
+            # catalog N1: an enchantment IS an enchantment for Zur even if its text never says so (Battle Mastery)
+            e = TYPE_THEMES[t] in card.type_line or bool(en.search(text))
         elif t == "permanent_recast":
             # a permanent that's worth casting again from the graveyard: it does something entering, dying or leaving,
             # or it sacrifices itself (Muldrotha, Karador, Lurrus)
@@ -558,7 +593,7 @@ def power_score(card: Card, text: str, roles: set) -> float:
     cmc = effective_cmc(card, roles)
     s += max(0.0, 3.0 - cmc) * 0.6          # cheap is good
     s -= max(0.0, cmc - 5) * 0.5            # expensive needs to be worth it
-    if "Instant" in card.type_line or "flash" in card.keywords:
+    if instant_speed(card):
         s += 0.8
     if re.search(r"\bwhenever\b|at the beginning of (?!(the|your) next)", re.sub(r"(sacrifice|exile|destroy) (it|that creature|that token|them)[^.]*at the beginning of the next end step|at the beginning of the next end step, (sacrifice|exile)", "", text)):
         s += 0.8                             # repeatable value
@@ -675,6 +710,24 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
         if re.search(r"(^|\n)[^:\n]*sacrifice (another|a) (creature|permanent|nontoken creature)[^:\n]*:", _text(c)):
             a = prof.setdefault("aristocrats", {"enabler": 0.0, "payoff": 0.0})
             a["payoff"] = max(a["payoff"], 1.5)
+    # a commander that fetches or brings back a card type (Zur: enchantments; Sharuum: artifacts) cashes in on that type
+    for c in filter(None, (commander, partner)):
+        for ty, theme in (("artifact", "artifacts"), ("enchantment", "enchantments")):
+            if re.search(rf"(search your library for|return|put) (an?|target|up to \w+ target|up to \w+) ({ty}|[^.]{{0,20}}{ty}) cards?", plan_text(c)):
+                a = prof.setdefault(theme, {"enabler": 0.0, "payoff": 0.0})
+                a["payoff"] = max(a["payoff"], 1.5)
+    # a stax commander (Lavinia, Grand Arbiter): the deck is more locks, so stax pieces are its plan
+    for c in filter(None, (commander, partner)):
+        if "stax" in c.tags.get("roles", ()):
+            a = prof.setdefault("stax", {"enabler": 0.0, "payoff": 0.0})
+            a["enabler"], a["payoff"] = 1.0, max(a["payoff"], 1.5)
+    # group hug (catalog N7: Kynaios, Phelddagrif): what it hands to every player IS the plan, so the deck wants more of
+    # it (Howling Mine, wheels) and what cashes in on it (Smothering Tithe)
+    for c in filter(None, (commander, partner)):
+        if re.search(r"each (player|opponent)( who [^.]*)?( may)? (draws?|puts?|creates?|gains?|untaps?)|"
+                     r"target opponent (may )?(draws?|creates?|gains?)", plan_text(c)):
+            a = prof.setdefault("wheels", {"enabler": 0.0, "payoff": 0.0})
+            a["enabler"], a["payoff"] = 1.0, max(a["payoff"], 1.5)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
     for t in ("spellslinger", "creature_spells", "legends", "big_power", "permanent_recast"):
         if t in prof and not prof[t]["payoff"]:
@@ -703,7 +756,7 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             if re.search(_type_ref_re(t), tx):
                 weight[ty] = max(weight.get(ty, 0), 2.0)
             elif re.search(rf"create [^.]*\b{t}\b[^.]*?creature tokens?", tx):
-                weight[ty] = max(weight.get(ty, 0), 1.0)  # makes them, doesn't care much
+                weight[ty] = max(weight.get(ty, 0), 0.5)  # makes them, doesn't care (Jinnie's Cats and Dogs: catalog F1)
     typal = {t for t, w in weight.items() if w >= 1.0}
     refs = {k for c in filter(None, (commander, partner)) for k, pat in NICHE_SOURCE_RE.items() if re.search(pat, _text(c))}
     # Winota: "whenever a non-Human creature you control attacks" -> cheap non-Humans are the triggers, Humans are the hits
@@ -965,7 +1018,7 @@ THEME_LABEL = {
     "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels y robo para todos (group hug)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "permanent_recast": "permanentes que vale la pena volver a castear desde el cementerio",
     "artifact_tokens": "clues y tokens de artefacto (sacrificarlos para algo)", "pump_goaded": "pumpea a una criatura goadeada (más daño entre ellos, no a vos)",
@@ -1027,7 +1080,7 @@ def cedh_power(card: Card) -> float:
         s += 1.0
     if FAST_MANA_RE.search(t) and "Sorcery" not in card.type_line:
         s += 0.8
-    if ("counter" in roles or "removal" in roles) and cmc <= 2 and ("Instant" in card.type_line or "flash" in card.keywords):
+    if ("counter" in roles or "removal" in roles) and cmc <= 2 and instant_speed(card):
         s += 1.2
     if "stax" in roles:
         s += 1.8  # stax / hate pieces are core in cEDH

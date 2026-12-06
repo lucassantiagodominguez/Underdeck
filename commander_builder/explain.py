@@ -10,6 +10,7 @@ from . import bracket as br
 from .carddb import Card
 from .collection import is_basic
 from .engine import ROLE_LABEL, DeckResult, Engine, Pick, free_colors, pick_roles
+from .roles import instant_speed
 from .roles import cheat_fits, effective_cmc, label
 
 ROLE_NAME = {"ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "tutor": "tutor",
@@ -34,6 +35,7 @@ SPECIAL = {  # reasons that deserve a full sentence
     "own_board": "Es una barrida pareja, y tu mazo gana con sus propias criaturas: te barre a vos primero.",
     "creature_prot": "Protege criaturas, y tu comandante no es una criatura: acá no lo cuida.",
     "own_gy": "Exilia cartas de tu cementerio, y tu comandante vive de lo que hay ahí.",
+    "anti_hug": "Corta el robo que tu comandante reparte: va contra el plan de group hug.",
     "tournament": "",
 }
 
@@ -54,7 +56,7 @@ def quality_notes(card: Card) -> list[str]:
         out.append("barata")
     elif cmc >= 6:
         out.append("cara")
-    if "Instant" in card.type_line or "flash" in card.keywords:
+    if instant_speed(card):
         out.append("instantánea")
     if re.search(r"\bwhenever\b|at the beginning of (?!(the|your) next)", t):
         out.append("da valor repetido")

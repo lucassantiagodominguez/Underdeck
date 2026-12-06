@@ -142,6 +142,15 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
   - Plan de tablero propio (`own_board_plan`: typal, o payoff de voltron/tokens/aristocrats): 1 barrida en el cupo y las barridas simétricas restan 1 (`own_board`).
   - Exiliar cartas de tu cementerio (Necropotence) resta 2 si el comandante cobra cementerio, reanimación o recast (`own_gy`); exiliar el cementerio entero con 3+ recursiones es `self_conflict`.
   - Un tema elegido a mano es plan central: no se recorta en B4.
+- **Arquetipos, tanda 2** (6/12, catálogo N1-N8 con Lavinia, Hamza, Jinnie Fay, Sharuum, Zur y Kynaios; `tests/test_arquetipos2.py`):
+  - Temas de tipo (`TYPE_THEMES`): un artefacto o encantamiento es enabler de su tema por `type_line`, aunque su texto no lo diga (Battle Mastery para Zur).
+  - Velocidad (`instant_speed`): instant, flash (keyword o texto) o habilidad activada de interacción sin "only as a sorcery" (Cast Out, Glen Elendra). Se usa en `why_weak`, `why_better`, motivos, `power_score` y la estimación de bracket.
+  - Densidad de objetivos (`scaling_needs`): tutores con filtro (`tutor_finds(card, None)` falso) piden 6 objetivos en el mazo; aventuras (Edgewall) piden 8 cartas con aventura; Skullclamp pide 15 cuerpos.
+  - Stax: familia ampliada (triggers apagados, velocidad de conjuro para rivales, Kataki, "artifacts and lands enter tapped", Damping Sphere, exiliar cementerios). Un comandante stax (Lavinia) tiene stax como payoff. `stax_victims`: una pieza simétrica que pega en más del 30 % del propio mazo (60 % si es un impuesto o un límite de "uno por turno") es `self_conflict`.
+  - Group hug: el comandante que reparte a "each player/opponent" (Kynaios, Phelddagrif) tiene `wheels` como enabler y payoff; las piezas que cortan el robo restan 2 (`anti_hug`).
+  - Perfil: el comandante que busca o devuelve un tipo de carta es payoff de ese tema (Zur, Sharuum); reemplazar tokens (Jinnie) es payoff de tokens; los tipos que el comandante solo crea como token ya no son tribal; "for each creature you control with a +1/+1 counter" no es tokens.
+  - Combos (`combos.chain_lines`, `TRIGGER_PAYOFF_RE`): un combo de disparos infinitos (muertes, ETB, LTB, sacrificios) que no gana solo, más una carta del mazo que drena o hace daño por cada disparo (Marionette Apprentice, Blood Artist), es una línea ganadora.
+  - Cupos (`plan_targets` con las cartas del mazo, al analizar): curva ≤ 2.5 con comandante ≤ 3 pide ramp ≤ 8 (10 en B5); 6+ counters (o pillowfort, que cuenta doble) con un comandante que no es wincon bajan la protección a 1; si robar es el plan (payoff de wheels o draw_matters), el comandante no descuenta robo.
 - Bracket 5: `cedh_power + 0.6·sinergia + 0.4 + bonus` (premia maná rápido, tutores baratos, interacción gratis; castiga lo caro salvo haymakers).
 - **bonus de cheat**: si el comandante la pone en juego, se le devuelve la penalidad por costo y se suma `bomb_score` (+1 si es haymaker; ×0.4 si es chica). Criaturas chicas sin rol en comandantes de biblioteca: −2 de sinergia (`cheat_dud`).
 

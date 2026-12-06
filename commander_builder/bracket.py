@@ -74,13 +74,13 @@ def estimate(cards: list[Card], combos: list[Combo]) -> int:
         tag_card(c)
     fast = sum(is_fast_mana(c) for c in cards)
     tutors = sum("tutor" in c.tags["roles"] for c in nonland)
-    from .roles import effective_cmc
+    from .roles import effective_cmc, instant_speed
     avg = sum(effective_cmc(c) for c in nonland) / max(1, len(nonland))
     compact_win = any(c.wins and c.size <= 3 and c.mana_value_needed <= 6 for c in combos)
     # cEDH is all of it at once (catalog F9: Reyav's equipment deck with Helm + Celebrant and Armageddon isn't cEDH):
     # fast mana, tutors, cheap instant-speed interaction, a low curve and a compact win
     cheap_int = sum(1 for c in nonland if c.tags["roles"] & {"counter", "removal"} and effective_cmc(c) <= 2
-                    and ("Instant" in c.type_line or "flash" in [k.lower() for k in c.keywords]))
+                    and instant_speed(c))
     if fast >= 7 and tutors >= 5 and cheap_int >= 6 and avg <= 2.3 and compact_win:
         return 5
     return 4
