@@ -24,6 +24,7 @@ class Combo:
     prerequisites: str = ""
     zones: dict | None = None  # card -> where it must be (hand, battlefield, graveyard…)
     requires: tuple[str, ...] = ()
+    payoff: str = ""  # the card that turns an infinite loop into a win (catalog N6): a support piece, not part of the loop
     group: str = ""  # how it's listed: "Comandante + 1 carta", "2 cartas", "3 cartas"…  # generic extra pieces ("a creature with persist") on top of the named cards
 
     @property
@@ -267,7 +268,8 @@ def chain_lines(found: list[Combo], cards, cmds=()) -> list[Combo]:
             out.append(Combo(id="chain-" + "-".join(key), cards=tuple(k.cards) + (payoff.name,),
                              produces=("Infinite lifeloss",) + tuple(k.produces), mana_value_needed=k.mana_value_needed,
                              bracket_tag=k.bracket_tag, description=k.description + f"\nCada disparo, {payoff.name} les saca vida a los rivales.",
-                             mana_needed=k.mana_needed, prerequisites=k.prerequisites, zones=k.zones, group="línea"))
+                             mana_needed=k.mana_needed, prerequisites=k.prerequisites, zones=k.zones, group="línea",
+                             payoff=payoff.name))
             break
     tutors = [(c, int(m.group(1))) for c in by.values() if (m := DEATH_TUTOR_RE.search(c.oracle_text or ""))]
     if not tutors:

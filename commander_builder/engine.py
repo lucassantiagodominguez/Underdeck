@@ -116,8 +116,12 @@ def combo_order(c: Combo, cmd_names, value: float) -> tuple:
     """Sort key (smaller first). Lucas's order: commander + 1 card, then 2 cards, then 3; winning lines first."""
     n = combo_pieces(c, cmd_names)
     on_cmd = any(x in cmd_names for x in c.cards)
-    c.group = (("Comandante + 1 carta" if n == 1 else f"Comandante + {n} cartas") if on_cmd
-               else f"{n} cartas")
+    pay = bool(c.payoff) and c.payoff not in cmd_names
+    loop = n - pay  # the loop itself; its payoff (Marionette Apprentice) is a support card that also works alone
+    c.group = (("Comandante + 1 carta" if loop == 1 else f"Comandante + {loop} cartas") if on_cmd
+               else f"{loop} cartas") + (" + payoff" if pay else "")
+    # Sharuum + Metamorph + a drain is a commander + 1 line: right after the ones that need nothing else (Lucas)
+    n = loop + (0.5 if on_cmd else 1.0) * pay  # elsewhere the payoff is one more card to find
     # within the same number of pieces, the better line wins (combo_value already rewards using the commander):
     # Thoracle + Consultation beats Tasigur + Mind Over Matter + "four enchantments" (Lucas)
     return (not c.wins, n, -value, not on_cmd)

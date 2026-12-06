@@ -186,3 +186,31 @@ def test_drawing_is_the_plan_no_draw_credit(analyses):
 def test_counterspells_protect_a_commander_that_isnt_the_win(db, analyses):
     a = analyses("zur", 4)
     assert a["targets"]["protection"] <= 1
+
+
+def test_commander_loop_plus_payoff_ranks_as_commander_plus_one(db, combos_loaded):
+    from commander_builder.engine import combo_order
+    names = ["Phyrexian Metamorph", "Marionette Apprentice"]
+    r = cb.find_combos(names, [ARCH["sharuum"]])
+    line = next(k for k in cb.chain_lines(r["included"], [db.get(n) for n in names], [db.get(ARCH["sharuum"])]) if k.wins)
+    two = cb.Combo(id="x", cards=("Demonic Consultation", "Thassa's Oracle"), produces=("Win the game",),
+                   mana_value_needed=2, bracket_tag="", description="")
+    cmds = {ARCH["sharuum"]}
+    assert combo_order(line, cmds, 0) < combo_order(two, cmds, 5)
+    assert line.group == "Comandante + 1 carta + payoff"
+
+
+def test_build_brings_the_commander_loop_and_its_payoff(db, combos_loaded):
+    """Lucas (6/12): the B4 build has to bring Sharuum + Metamorph by itself, with the card that makes it win, even when
+    Commander Spellbook doesn't list the three together."""
+    from commander_builder.collection import Collection
+    from commander_builder.engine import Engine
+    pool = [c for c in db.cards if c.legal and set(c.color_identity) <= set("WUB")]
+    listed = cb.find_combos([c.name for c in pool], [ARCH["sharuum"]])["included"]
+    drop = {n for k in listed if ARCH["sharuum"] in k.cards for n in k.cards} - {ARCH["sharuum"], "Phyrexian Metamorph"}
+    drop |= {c.name for c in pool if any(p.search(c.oracle_text or "") for p in cb.TRIGGER_PAYOFF_RE.values())} - {"Marionette Apprentice"}
+    col = Collection(db)
+    col.add(Counter({c.name: 1 for c in pool if c.name not in drop}))
+    r = Engine(db, col, log=lambda m: None).build(ARCH["sharuum"], 4, with_upgrades=False)
+    assert any(k.wins and {"Phyrexian Metamorph", "Marionette Apprentice"} <= set(k.cards) for k in r.combos)
+    assert {"Phyrexian Metamorph", "Marionette Apprentice"} <= {p.card.name for p in r.picks}
