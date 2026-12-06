@@ -954,8 +954,8 @@ class Engine:
                         continue  # don't trade a proven card for a weaker one that only wins on "it's a Human"
                     if staple(weak.card) and not staple(cand.card):
                         continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
-                    if bracket < 5 and "wincon" in pick_roles(weak) and weak.synergy > 0 and "wincon" not in pick_roles(cand):
-                        continue  # an on-plan finisher (Reaper from the Abyss in Missy) only goes for another finisher
+                    if "wincon" in pick_roles(weak) and "wincon" not in pick_roles(cand):
+                        continue  # a finisher (Craterhoof, Reaper from the Abyss in Missy) only goes for another finisher
                     if "haymaker" in weak.reasons and "haymaker" not in cand.reasons:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
                     if weak.synergy >= 1.5 and (cand.synergy <= weak.synergy or not plan_of(weak) <= set(cand.reasons)):
@@ -1080,7 +1080,9 @@ class Engine:
             "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
-            "plan": game_plan(picks, combos, profile, bracket, lands, cmds),
+            # B3: the plan is what's left once the cuts break the combos it doesn't allow (else it'd praise a combo it cuts)
+            "plan": game_plan(picks, [c for c in combos if bracket != 3 or not any(n in cut_names for n in c.cards)],
+                              profile, bracket, lands, cmds),
         }
 
     def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick]) -> list[tuple]:
@@ -1121,7 +1123,9 @@ class Engine:
         c, b = p.card, self.bracket
         roles = roles_of(c) - {"land", "removal", "counter"}
         out = []
-        if not roles - {"wincon"}:
+        if "wincon" in roles_of(c) and not roles - {"wincon"}:
+            out.append("Es un finisher: solo te sugiero cambiarlo por otro finisher.")
+        elif not roles - {"wincon"}:
             out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…). "
                        "Si la jugás por algo, explicámelo con «Explicar por qué la juego».")
         if p.synergy <= 0 and (profile["themes"] or profile["typal"]) and (b < 5 or not roles - {"wincon"}):

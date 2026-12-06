@@ -74,7 +74,7 @@ ROLE_PATTERNS = {
         R(r"deals? (\d+|x) damage to each (creature|other creature|creature and each planeswalker)"),
         R(r"return all (nonland permanents|creatures|other creatures|nonland)[^.]* to (their|its) owners'? hands?"),
         R(r"each (player|opponent) sacrifices (all|that many|x|two|three) (?!lands\b)\w+(?! lands)"),  # not Ember Swallower's lands
-        R(r"each creature (gets|deals damage)"),
+        R(r"each creature (gets -|deals damage)"),  # not Coat of Arms (+1/+1)
         R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
         R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
         R(r"turn all (other )?(nontoken )?creatures face down"),  # Ixidron: every creature becomes a vanilla 2/2

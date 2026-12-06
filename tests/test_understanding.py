@@ -691,3 +691,26 @@ def test_cedh_suggestions_are_cedh_cards(db, engine):
             if why and why[0].startswith("Al mazo le falta"):  # a quota never costs finishers, haymakers, cards it doesn't get
                 assert w.card.name not in keep, (w.card.name, c.card.name, why[:1])
             assert effective_cmc(c.card, c.card.tags["roles"]) < 5, c.card.name  # cEDH: nothing that costs 5+
+
+
+def test_finishers_are_a_role_and_the_plan_matches_the_cuts(db, engine, combos_loaded):
+    # Lucas: "A Craterhoof no le encuentra un rol definido y es un finisher"; "si la app distingue una carta como parte
+    # de un combo en el plan del mazo, ¿por qué me dice de cambiarla?"
+    from collections import Counter
+    from commander_builder.engine import pick_roles
+    assert "wincon" in roles(db, "Craterhoof Behemoth") and "wipe" not in roles(db, "Coat of Arms")
+    deck = Counter({n: 1 for n in ["Craterhoof Behemoth", "Thassa's Oracle", "Demonic Consultation", "Sol Ring",
+                                    "Llanowar Elves", "Elvish Mystic", "Counterspell", "Brainstorm"]})
+    deck.update({"Island": 30, "Forest": 30, "Swamp": 31})
+    for b in (3, 4, 5):
+        r = engine.analyze(deck, "Thrasios, Triton Hero", b, "Tymna the Weaver")
+        for w, c, why, _ in r["swaps"]:
+            if w.card.name == "Craterhoof Behemoth":
+                assert "wincon" in pick_roles(c), (b, c.card.name)
+        for p, why in r["weakest"]:
+            if p.card.name == "Craterhoof Behemoth":
+                assert not any("rol claro" in x for x in why), why
+        cut = {p.card.name for p, *_ in r["cuts"]}
+        plan = " ".join(r["plan"]["lines"])
+        for n in cut:  # B3 cuts a piece to break a combo: the plan can't still say it wins with it
+            assert not any(n in c.cards and " + ".join(c.cards) in plan for c in r["combos"]), (b, n, plan)
