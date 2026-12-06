@@ -12,7 +12,7 @@ from .collection import Collection, is_basic
 from .combos import Combo, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
 from .gameplan import game_plan
 from .motives import interpret
-from .roles import _text, is_mld, winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import HAYMAKER_RE, _text, is_mld, winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -167,7 +167,8 @@ CMD_ROLE_RE = {
                    r"counter target|target (player|opponent) sacrifices",
     "tutor": r"search your library for (a|an) (?!basic)(?![^.]*land)",
 }
-CMD_ROLE_CREDIT = {"ramp": 2, "draw": 2, "interaction": 2, "tutor": 2, "protection": 1, "wipe": 1}
+CMD_ROLE_CREDIT = {"ramp": 2, "draw": 2, "interaction": 2, "tutor": 2, "protection": 1, "wipe": 1,
+                   "wincon": 2}  # Lathril: "tap ten Elves: each opponent loses 10 life" is a way to win, always available
 
 
 def commander_targets(targets: dict, cmds: list) -> tuple[dict, list[str]]:
@@ -217,9 +218,24 @@ def plan_targets(targets: dict, profile: dict) -> dict:
     """What the commander's plan changes in the role quotas: a goad deck that cashes in on opponents' creatures
     hitting each other (The Rani, Kardur) wants one emergency wipe, not a board that keeps dying."""
     out = dict(targets)
-    if profile.get("goad_damage") and out.get("wipe", 0) > 1:
-        out["wipe"] = 1
+    if (profile.get("goad_damage") or own_board_plan(profile)) and out.get("wipe", 0) > 1:
+        out["wipe"] = 1  # catalog F10: a deck that wins with its own board doesn't want three wraths
     return out
+
+
+OWN_BOARD_THEMES = ("voltron", "tokens", "aristocrats")
+
+
+def own_board_plan(profile: dict) -> bool:
+    """The deck wins with its own creatures (an aura-loaded commander, a token swarm, a tribe): a wrath hits it first."""
+    th = profile.get("themes", {})
+    return bool(profile.get("typal")) or any((th.get(t) or {}).get("payoff", 0) >= 1.5 for t in OWN_BOARD_THEMES)
+
+
+ONE_SIDED_WIPE_RE = re.compile(r"creatures? (your opponents control|you don't control)|each opponent sacrifices|"
+                               r"nontoken|non-?\w+ creatures|creatures? with (power|mana value)", re.I)
+CREATURE_ONLY_PROT_RE = re.compile(r"equipped creature|enchanted creature|target creature( you control)? (gains|gets|has)|"
+                                   r"creatures you control (gain|get|have)", re.I)
 
 
 GAP_ROLES = ["tutor", "interaction", "draw", "ramp", "protection", "wipe"]
@@ -245,7 +261,7 @@ MAX_MLD = 2
 
 def plan_of(p: "Pick") -> set[str]:
     """The commander-plan reasons of a pick (themes, tribal, full wheel…), without roles."""
-    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan"}
+    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy"}
 
 
 def same_job(a: "Pick", b: "Pick") -> bool:
@@ -280,6 +296,52 @@ NONBASIC_HATE_RE = re.compile(r"nonbasic lands (don't|do not) untap|nonbasic lan
                               r"nonbasic lands? (enter|deals?)|each nonbasic land", re.I)
 GY_HATE_RE = re.compile(r"creature cards in graveyards [^.]*can't enter|players can't cast (spells|cards) from (graveyards|a graveyard)|"
                         r"if a card (or token )?would be put into a graveyard from anywhere, exile it instead|cards in graveyards can't", re.I)
+OWN_GY_EXILE_RE = re.compile(r"(?<!may )(exile (your|all cards from your) graveyard|exile that card from your graveyard|"
+                             r"exile each card from your graveyard)", re.I)  # "you may exile" (Currency Converter) is a choice
+BASIC_TYPES = {"W": "plains", "U": "island", "B": "swamp", "R": "mountain", "G": "forest"}
+
+
+def fetch_types(card: Card) -> set[str] | None:
+    """Colors a fetch land can find (None if it isn't a fetch). 'basic land' / 'land card' find any color."""
+    t = card.text
+    m = re.search(r"search your library for (an? |up to \w+ )?([^.]*?)(cards?)?(,| and| then|\.)", t)
+    if not card.is_land or not m or "land" not in m.group(2) and not any(b in m.group(2) for b in BASIC_TYPES.values()):
+        return None
+    found = {c for c, b in BASIC_TYPES.items() if b in m.group(2)}
+    return found or set("WUBRG")
+
+
+def land_condition_met(card: Card, deck: list) -> bool:
+    """Utility lands whose mana depends on something the deck has to supply (Aether Hub: energy; Spire of Industry:
+    artifacts). Unknown conditions count as met."""
+    t = card.text
+    if "{e}" in t and "get {e}" in t.replace("you get {e}", "get {e}"):
+        return sum("{e}" in d.text for d in deck if d is not card) >= 4
+    if re.search(r"activate (only )?if you control an artifact", t):
+        return sum("Artifact" in d.type_line for d in deck if d is not card) >= 10
+    return True
+
+
+def cheap_mana_sources(cards) -> int:
+    """Mana dorks and rocks of mana value 1-2 that stay (not one-shot rituals)."""
+    return sum(not c.is_land and c.cmc <= 2 and "ramp" in c.tags["roles"] and not one_shot_ramp(c)
+               and not ("Instant" in c.type_line or "Sorcery" in c.type_line) for c in cards)
+
+
+def rec_land_count(bracket: int, avg: float, cards, profile: dict | None = None) -> int:
+    """Recommended land count, the same for building and for analysis: the bracket's base, minus a curve discount,
+    minus half a land per cheap dork/rock pair (up to 4), plus 4 for land-matters plans (landfall, Windgrace)."""
+    n = BASE_LANDS[bracket] - (avg < 3.0) - (avg < 2.5) - min(4, cheap_mana_sources(cards) // 3)
+    if lands_plan(profile):
+        n += 4
+    return max(MIN_LANDS[bracket], n)
+
+
+def lands_plan(profile: dict | None) -> bool:
+    th = (profile or {}).get("themes", {}).get("landfall") or {}
+    return bool(th.get("payoff") or th.get("enabler", 0) >= 1.0) or "landfall" in (profile or {}).get("chosen", ())
+
+
 # one-shot mana (Dark Ritual, Lotus Petal, High Tide): a storm/combo turn's fuel, not ramp a fair deck can count on
 def one_shot_ramp(card: Card) -> bool:
     t = _text(card)
@@ -297,8 +359,73 @@ def self_conflict(card: Card, deck: list, identity, nonbasics: int | None = None
             return "castiga las tierras no básicas y tu base de maná está llena de ellas"
     if GY_HATE_RE.search(t) and any("recursion" in d.tags.get("roles", ()) for d in deck if d is not card):
         return "apaga tu propia recursión/reanimación"
+    m = OWN_GY_EXILE_RE.search(t)
+    if m:
+        others = [d for d in deck if d is not card]
+        recursion = sum("recursion" in d.tags.get("roles", ()) for d in others)
+        # all of it breaks any recursion; only the discarded cards (Necropotence) is scored against graveyard commanders
+        if recursion >= 3 and "that card" not in m.group(0):
+            return "exilia tu propio cementerio y el mazo vive de recuperar cartas de ahí"
     if "recursion" in card.tags["roles"] and any(GY_HATE_RE.search(d.text) for d in deck if d is not card):
         return "el mazo tiene hate de cementerio que apaga esta carta"
+    return ""
+
+
+# what a card needs the deck to have so it does anything (catalog F6): Skullclamp needs creatures, Defile Swamps,
+# Gray Merchant black devotion, Ayara black creatures, Waste Not opponents that discard
+BASIC_TYPE_COLOR = {"plains": "W", "island": "U", "swamp": "B", "mountain": "R", "forest": "G"}
+COLOR_WORD = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
+
+
+def scaling_needs(card: Card) -> list[tuple[str, str, float]]:
+    """[(kind, what, minimum)] the deck must reach for this card to work."""
+    t = _text(card)
+    out = []
+    if not card.is_land and not card.is_creature and re.search(r"(^|\n)equipped creature|^enchant creature you control", t, re.M):
+        out.append(("creatures", "", 8))  # an equipment needs carriers, not a swarm (the commander counts)
+    elif not card.is_land and (re.search(r"for each creature you control|number of creatures you control|creatures you control (gain [^.]*and )?(get|have)|"
+                                          r"whenever (a|another) creature you control (dies|attacks|enters)|sacrifice (a|another) creature", t)):
+        out.append(("creatures", "", 15))
+    if re.search(r"^enchant creature\b(?! you control)", t, re.M) and re.search(r"whenever (this|enchanted) creature deals combat damage", t):
+        out.append(("creatures", "", 15))  # Curious Obsession: it rides YOUR creature
+    for ty, col in BASIC_TYPE_COLOR.items():
+        if re.search(rf"for each {ty} you control|number of {ty}s you control|{ty}s you control", t):
+            out.append(("basic", ty, 8))
+    for word, col in COLOR_WORD.items():
+        if re.search(rf"devotion to {word}\b(?! and)", t):
+            out.append(("devotion", col, 0.5))
+        if re.search(rf"\b{word} creatures?( you control| cards?)|other {word} creatures", t):
+            out.append(("color_creatures", col, 12))
+    if re.search(r"whenever an opponent discards|whenever a player discards", t) and not re.search(r"each opponent discards|target opponent discards", t):
+        out.append(("opp_discard", "", 4))
+    return out
+
+
+def deck_meets(need: tuple[str, str, float], deck: list, basics: Counter | None = None) -> bool:
+    kind, what, n = need
+    nonland = [c for c in deck if not c.is_land]
+    if kind == "creatures":  # token makers are bodies too (an aristocrats deck's fodder)
+        return sum(c.is_creature or bool(re.search(r"create[^.]*creature tokens?", c.text)) for c in nonland) >= n
+    if kind == "basic":
+        name = what.capitalize()
+        return (basics or Counter()).get(name, 0) + sum(1 for c in deck if c.is_land and what in c.type_line.lower()) >= n
+    if kind == "devotion":
+        pips = Counter(x for c in nonland if not re.search(r"Instant|Sorcery", c.type_line)
+                       for x in re.findall(r"\{([WUBRG])\}", c.mana_cost))
+        return pips[what] >= n * max(1, sum(pips.values()))
+    if kind == "color_creatures":
+        return sum(1 for c in nonland if c.is_creature and what in c.color_identity) >= n
+    if kind == "opp_discard":
+        return sum(1 for c in nonland if re.search(r"each opponent discards|target (opponent|player) discards|each player discards", c.text)) >= n
+    return True
+
+
+def unmet_need(card: Card, deck: list, basics: Counter | None = None) -> str:
+    labels = {"creatures": "criaturas propias", "basic": "tierras de ese tipo", "devotion": "devoción a su color",
+              "color_creatures": "criaturas de su color", "opp_discard": "cartas que hagan descartar a los rivales"}
+    for need in scaling_needs(card):
+        if not deck_meets(need, [c for c in deck if c is not card], basics):
+            return labels[need[0]]
     return ""
 
 
@@ -385,6 +512,11 @@ class Engine:
         if "ramp" in roles and self.bracket < 5 and one_shot_ramp(card) and not (
                 set(profile["themes"]) & {"spellslinger", "big_mana", "draw_matters"}):
             roles.discard("ramp")  # a ritual is a combo turn's fuel, not a land drop a fair deck can count on
+        creature_prot = False
+        if "protection" in roles and not profile.get("cmd_creature", True) and CREATURE_ONLY_PROT_RE.search(card.text) \
+                and not re.search(r"\bpermanents?\b|planeswalker|you have|you and permanents", card.text):
+            roles.discard("protection")  # catalog F8: Boots on a planeswalker commander protect nothing
+            creature_prot = True
         nar = card.tags["narrow"]
         fits = narrow_ok(card, profile)
         if nar["needs"] and fits:  # its type/mechanic text works here (Goblin Recruiter in Krenko)
@@ -400,7 +532,12 @@ class Engine:
                 base_power += B4_POPULARITY * (pop - base_power)
         cheat = profile.get("cheat")
         bonus = 0.0
-        if is_haymaker(card):
+        big = profile["themes"].get("big_mana") or {}
+        hay = is_haymaker(card)
+        if hay and self.bracket < 5 and card.is_creature and effective_cmc(card, card.tags["roles"]) >= 8 \
+                and not HAYMAKER_RE.search(card.text) and not cheat_fits(card, cheat) and not big.get("enabler"):
+            hay = False  # a 9-mana body (Void Winnower) only breaks the game if it resolves on time: hard-cast, it doesn't
+        if hay:
             reasons = reasons + ["haymaker"]
             if self.bracket < 5:
                 bonus += 1.0  # it wins or breaks the game: worth a slot even if it's expensive
@@ -428,7 +565,6 @@ class Engine:
                                     narrow_parts(card.text)[1] if not fits else card.text)):
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
                 reasons = reasons + ["cheat_dud"]
-        big = profile["themes"].get("big_mana") or {}
         if big.get("enabler") and card.cmc >= 6 and (is_haymaker(card) or roles & {"wincon", "draw"}):
             bonus += min(2.5, (card.cmc - 5) * 0.5)  # the commander makes lots of mana (Selvala): big spells are castable
             reasons = reasons + ["big_mana_payoff"]
@@ -449,18 +585,42 @@ class Engine:
             core = any(r.startswith("typal") or r in ("trigger_attacker", "cheat", "recur_target", "mld_board") for r in reasons)
             # a goad commander (The Rani, Kardur): the goad pieces ARE the deck, even if they're weak cards alone
             core = core or ("goad" in reasons and (profile["themes"].get("goad") or {}).get("payoff", 0) > 0)
+            # a theme the player picked by hand IS the plan (catalog F12): its cards count in full, like typal
+            core = core or any(t in reasons for t in profile.get("chosen", ()) if not t.startswith("typal:"))
             # overlapping themes (graveyard + reanimator both see "mill") shouldn't stack without limit
             syn_eff = syn if syn <= 2.5 or core else 2.5 + 0.5 * (syn - 2.5)
             if self.bracket >= 4 and not core:
-                # Optimized: a weak card doesn't get in on a generic theme alone (Ghoulsteed over Demonic Tutor, Lucas)
-                syn_eff *= min(1.0, max(0.4, (base_power - 3.5) / 3))
+                # Optimized: a weak card doesn't get in on a generic theme alone (Ghoulsteed over Demonic Tutor, Lucas).
+                # A card that FEEDS what the commander cashes in (an equipment for Reyav, a spell for Niv-Mizzet) keeps
+                # most of it: it's the engine of the plan (catalog F3)
+                feeds = any((card.tags["themes"].get(t) or {}).get("enabler") and w.get("payoff", 0) >= 1.5 and t in reasons
+                            for t, w in profile["themes"].items() if t not in ("spellslinger", "creature_spells", "legends", "draw_matters"))
+                syn_eff *= min(1.0, max(0.75 if feeds else 0.4, (base_power - 3.5) / 3))
+            # repeatable damage or drain to every opponent, fed by the plan (Guttersnipe in Niv-Mizzet): a way to win
+            if syn > 0 and "wincon" not in roles and re.search(
+                    r"(whenever|at the beginning)[^.]*(deals? \d+ damage to each opponent|each opponent loses \d+ life)", _text(card)):
+                roles.add("wincon")
             total += base_power + (1.3 if self.bracket <= 3 else 1.0) * syn_eff + (0.6 if roles else 0.0)
-            if self.bracket >= 4 and "stax" in roles:
+            if self.bracket >= 4 and "stax" in roles and effective_cmc(card, card.tags["roles"]) <= 5:
                 total += 1.2
             if "wipe" in roles and profile.get("goad_damage") or profile.get("goad_damage") and re.search(
                     r"(^|\n)(all |nonland permanents and )?creatures (and \w+ )?(don't|do not) untap|creatures your opponents control (don't|do not) untap", card.text):
                 total -= 1.0  # the plan needs the opponents' creatures alive and untapping (they hit each other for you)
                 reasons = reasons + ["anti_plan"]
+            if creature_prot:
+                total -= 1.5
+                reasons = reasons + ["creature_prot"]
+            if OWN_GY_EXILE_RE.search(card.text) and any((profile["themes"].get(k) or {}).get("payoff", 0) >= 1.5
+                                                          for k in ("graveyard", "reanimator", "permanent_recast")):
+                total -= 2.0  # catalog F10: Necropotence in Muldrotha exiles the fuel the commander lives on
+                reasons = reasons + ["own_gy"]
+            if "wipe" in roles and own_board_plan(profile) and not ONE_SIDED_WIPE_RE.search(card.text) \
+                    and "anti_plan" not in reasons:
+                total -= 1.0  # catalog F10: a symmetric wrath kills the board this deck wins with
+                reasons = reasons + ["own_board"]
+            if (profile["themes"].get("permanent_recast") or {}).get("payoff") and re.search(r"Instant|Sorcery", card.type_line) \
+                    and not roles & {"counter", "protection", "tutor"}:
+                total -= 0.5  # Muldrotha recasts permanents only: a spell is used once, a permanent again and again
             if is_mld(card) and "mld_board" not in reasons:
                 total -= 2.0  # breaking everyone's lands only pays off if your board wins alone (Winota): else it stops you too
                 reasons = reasons + ["mld_offplan"]
@@ -469,7 +629,7 @@ class Engine:
                 reasons = reasons + ["self_hate"]
             # Optimized decks win faster: a 4-5 drop has to be worth the turn it costs (Lucas: "si los mazos son
             # optimized, ¿no debería prestarle atención a la curva?"). Not for bombs the commander cheats in or pays for.
-            if self.bracket == 4 and not card.is_land and not is_haymaker(card) and not (profile.get("cheat") and cheat_fits(card, profile.get("cheat"))) \
+            if self.bracket == 4 and not card.is_land and not hay and not (profile.get("cheat") and cheat_fits(card, profile.get("cheat"))) \
                     and not big.get("enabler"):
                 total -= 0.4 * max(0.0, min(3.0, effective_cmc(card, card.tags["roles"]) - 3))
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
@@ -520,6 +680,7 @@ class Engine:
         cmds, identity = self._commanders(commander, partner)
         profile = apply_themes(commander_profile(*cmds), themes)
         profile["identity"] = frozenset(identity)
+        profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
         rules = br.RULES[bracket]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds)
@@ -671,9 +832,7 @@ class Engine:
         # recompute land count with the final curve and trim/extend
         nonlands = [p for p in chosen.values() if not cheat_fits(p.card, profile.get("cheat"))]
         avg = sum(p.card.cmc for p in nonlands) / max(1, len(nonlands))
-        ramp_n = count("ramp")
-        n_lands = BASE_LANDS[bracket] - (avg < 3.0) - (avg < 2.5) - (ramp_n >= 12) - (ramp_n >= 15)
-        n_lands = max(MIN_LANDS[bracket], n_lands)
+        n_lands = rec_land_count(bracket, avg, [p.card for p in chosen.values()], profile)
         slots = 100 - len(cmds) - n_lands
         while len(chosen) > slots:  # drop weakest non-forced filler
             weakest = min((p for p in chosen.values() if p.forced_by in ("sinergia", "calidad")), key=lambda p: p.score, default=None)
@@ -724,6 +883,26 @@ class Engine:
         if total < 100:  # not enough cards in the collection: pad with basics
             basics[self._main_basic(identity, chosen.values())] += 100 - total
 
+        # 5b) cards whose payoff scales with something this deck barely has (catalog F6: Skullclamp with 8 creatures,
+        #     Defile with 8 Swamps, Gray Merchant in green elves): swap them for the best card that works here
+        deck_now = [p.card for p in chosen.values()] + cmds
+        for p in sorted(chosen.values(), key=lambda q: q.score):
+            if p.card.is_land or p.forced_by == "combo" or not unmet_need(p.card, deck_now, basics):
+                continue
+            for q in spells:
+                if q.card.name in chosen or not can_add(q) or unmet_need(q.card, deck_now, basics):
+                    continue
+                if effective_cmc(q.card) >= 6 and top_count() >= max_top:
+                    continue
+                del chosen[p.card.name]
+                state["gc"] -= p.card.game_changer
+                state["et"] -= br.is_extra_turn(p.card)
+                state["tutor"] -= "tutor" in p.card.tags["roles"]
+                state["mld"] -= br.is_mld(p.card)
+                add(q, p.forced_by if p.forced_by in ROLE_LABEL.values() else "calidad")
+                deck_now = [x.card for x in chosen.values()] + cmds
+                break
+
         picks = list(chosen.values())
         for c in combo_alts:  # what you'd have to add from the collection to switch to that line
             c.missing = tuple(n for n in c.cards if n not in chosen and n not in cmd_names)
@@ -758,12 +937,18 @@ class Engine:
     def _manabase(self, lands: list[Pick], identity, n_lands: int, spells: list[Pick], can_add, gc_room: int | None = None):
         colors = set(identity)
         fast = self.bracket >= 4
+        deck_spells = [p.card for p in spells]
         def land_value(p: Pick) -> float:
             c = p.card
             t = c.text
             prod = free_colors(c) & colors
             utility = bool(c.tags["roles"] - {"land"}) or p.synergy > 0
             fetch = re.search(r"search your library for (a|an) [^.]*(land|plains|island|swamp|mountain|forest)", t)
+            ft = fetch_types(c)
+            if ft is not None and not ft & colors and colors:
+                return -5.0  # catalog F7: a Windswept Heath in mono-black finds nothing
+            if not land_condition_met(c, deck_spells):
+                return -3.0  # Aether Hub without energy, Spire of Industry without artifacts: a colorless land
             v = 0.0
             if len(colors) >= 2:
                 v += 1.0 * min(len(prod), 3) - 0.7  # a basic gives ~0.3 here
@@ -771,7 +956,7 @@ class Engine:
                     v += 1.8 if "basic" not in t else 0.0
             else:
                 v += -1.0 if not utility else 0.0  # mono-color: basics are as good as most duals
-            tapped = re.search(r"enters (the battlefield )?tapped", t)
+            tapped = re.search(r"enters (the battlefield )?tapped", t) and not re.search(r"if you don't, (it|~) enters (the battlefield )?tapped", t)
             if tapped:
                 v -= (0.5 if "unless" in t else 2.5) + (1.5 if fast else 0)
             if re.search(r"sacrifice it unless|return a land you control", t):
@@ -882,6 +1067,7 @@ class Engine:
             # a theme the commander's text doesn't name but a good part of the list builds around
             profile, deck_notes = add_deck_themes(profile, [c for c in cards if c and not c.is_land])
         profile["identity"] = frozenset(identity)
+        profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
         picks = [self.score(c, profile) for c in cards if c]
         nonland = [p for p in picks if not p.card.is_land]
@@ -904,6 +1090,7 @@ class Engine:
                        for r in ROLE_ORDER}
         lands = sum(resolved[p.card.name] for p in picks if p.card.is_land)
         nonbasics = sum(1 for p in picks if p.card.is_land and not is_basic(p.card.name))
+        basics_in = Counter({p.card.name: resolved[p.card.name] for p in picks if p.card.is_land and is_basic(p.card.name)})
         curve = Counter(min(7, int(p.card.cmc)) for p in nonland)
         paying = [p for p in nonland if not cheat_fits(p.card, profile.get("cheat"))]  # cheated-in bombs don't count
         avg = sum(p.card.cmc for p in paying) / max(1, len(paying))
@@ -949,10 +1136,10 @@ class Engine:
                 strengths.append(f"{ROLE_LABEL[r]}: {n} (recomendado {t})")
             elif n < t - 1:
                 weaknesses.append(f"{ROLE_LABEL[r]}: {n} (recomendado {t})")
-        rec_lands = max(MIN_LANDS[bracket], BASE_LANDS[bracket] - (avg < 3) - (avg < 2.5))
+        rec_lands = rec_land_count(bracket, avg, [p.card for p in picks], profile)
         if lands < rec_lands - 2:
             weaknesses.append(f"Pocas tierras: {lands} para una curva promedio de {avg:.2f} (recomendado ~{rec_lands})")
-        elif lands > rec_lands + 2:
+        elif lands > rec_lands + 2 and not (lands_plan(profile) and lands <= rec_lands + 5):
             weaknesses.append(f"Muchas tierras: {lands} (recomendado ~{rec_lands})")
         big_mana = (profile["themes"].get("big_mana") or {}).get("enabler")
         # Lucas (Missy): "como Missy ya cuesta 6 maná la curva debería ser baja": the turns spent casting an expensive
@@ -1049,7 +1236,9 @@ class Engine:
                         continue  # never offer a card whose own text does nothing here
                     if self_conflict(cand.card, [q.card for q in picks if q.card.name != weak.card.name], identity, nonbasics):
                         continue  # never offer a card that breaks the deck it goes into (Back to Basics, Cage + Reanimate)
-                    if "anti_plan" in cand.reasons and "anti_plan" not in weak.reasons:
+                    if unmet_need(cand.card, [q.card for q in picks if q.card.name != weak.card.name] + cmds, basics_in):
+                        continue  # nor one that needs what this deck doesn't have (Skullclamp with 8 creatures)
+                    if any(r in cand.reasons and r not in weak.reasons for r in ("anti_plan", "own_gy", "own_board", "creature_prot")):
                         continue  # nor one that works against the plan (a wipe in a goad deck) for one that doesn't
                     if bracket >= 5 and effective_cmc(cand.card, cand.card.tags["roles"]) >= 5 and not cheat_fits(cand.card, profile.get("cheat")):
                         continue  # cEDH: never suggest a 5+ drop the commander doesn't put into play (Wildfire, Ember Swallower)
@@ -1106,7 +1295,8 @@ class Engine:
                     for cand in cands:
                         if cand.card.name in used or not wr or not wr <= pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
                             continue  # "the same job": all of it (Relic of Sauron ramps AND draws)
-                        if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or "anti_plan" in cand.reasons:
+                        if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or "anti_plan" in cand.reasons or "own_gy" in cand.reasons \
+                                or unmet_need(cand.card, [q.card for q in picks] + cmds, basics_in):
                             continue
                         weak_plan = plan_of(weak) - {"tournament", "haymaker"}
                         if weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
@@ -1140,7 +1330,8 @@ class Engine:
                         break
                     if cand.card.name in used or cand.card.name in in_deck or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
                         continue
-                    if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or ("anti_plan" in cand.reasons and role != "wipe"):
+                    if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or ("anti_plan" in cand.reasons and role != "wipe") or "own_gy" in cand.reasons \
+                            or unmet_need(cand.card, [q.card for q in picks] + cmds, basics_in):
                         continue
                     if bracket >= 5 and effective_cmc(cand.card, cand.card.tags["roles"]) >= 5 and not cheat_fits(cand.card, profile.get("cheat")):
                         continue
@@ -1249,7 +1440,8 @@ class Engine:
             out.append(f"Cuesta {cmc:g}: en cEDH algo de 4 o más tiene que ganar la partida o cambiarla, y esta no lo hace.")
         elif cmc >= 6:
             out.append(f"Cuesta {cmc:g}, bastante para lo que hace.")
-        if b >= 4 and roles & {"interaction"} and "Instant" not in c.type_line and "flash" not in c.keywords:
+        recast = (profile["themes"].get("permanent_recast") or {}).get("payoff") and not re.search(r"Instant|Sorcery", c.type_line)
+        if b >= 4 and roles & {"interaction"} and "Instant" not in c.type_line and "flash" not in c.keywords and not recast:
             out.append("Es interacción a velocidad de conjuro.")
         if b >= 5 and "wipe" in roles:
             out.append("Los board wipes rinden poco en cEDH.")

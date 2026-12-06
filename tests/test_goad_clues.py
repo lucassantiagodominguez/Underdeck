@@ -325,11 +325,14 @@ def test_rani_analysis_sees_the_plan(engine, rani_deck, bracket):
     by = {p.card.name: p for p in nonland}
     for n in ("Marchesa's Decree", "Mirkwood Bats", "Temur Battle Rage", "Mob Rule", "War's Toll", "Court of Ire"):
         assert by[n].synergy > 0, n
-    outs = {w.card.name for w, *_ in a["swaps"]}
     ins = [c for _, c, *_ in a["swaps"]]
-    # the plan's pieces stay: goad, pillowfort/monarch, clue payoffs, the pump Lucas asked for
-    assert not outs & {"Marchesa's Decree", "Bjorna, Nightfall Alchemist", "Vow of Lightning", "Mirkwood Bats",
-                       "Sage of Lat-Nam", "Propaganda", "Disrupt Decorum", "Temur Battle Rage"}, outs
+    # the plan's pieces stay: goad, pillowfort/monarch, clue payoffs, the pump Lucas asked for. One may only make room
+    # for a card that does the same plan job better (catalog F10: Sage of Lat-Nam → Reckless Lackey in cEDH)
+    plan = {"goad", "goad_true", "artifact_tokens", "pump_goaded", "monarch_safe", "steal_goaded"}
+    for w, c, *_ in a["swaps"]:
+        if w.card.name in {"Marchesa's Decree", "Bjorna, Nightfall Alchemist", "Vow of Lightning", "Mirkwood Bats",
+                           "Sage of Lat-Nam", "Propaganda", "Disrupt Decorum", "Temur Battle Rage"}:
+            assert set(w.reasons) & plan & set(c.reasons), (w.card.name, c.card.name)
     deck_cards = [p.card for p in a["picks"]]
     nonbasics = sum(1 for p in a["picks"] if p.card.is_land and p.card.name not in ("Island", "Swamp", "Mountain"))
     for c in ins:

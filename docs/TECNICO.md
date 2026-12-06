@@ -131,6 +131,17 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 ### 6. Puntaje final (`Engine.score`)
 - Brackets 3/4: `poder + 1.3·sinergia + 0.6 (si tiene rol) + bonus`; en B4 stax +1.2.
 - **Coherencia** (6/12, The Rani): destrucción masiva de tierras sin un plan que gane desde la mesa (`mld_board`) resta 2 (`mld_offplan`); castigar tierras no básicas (Back to Basics, Blood Moon) en 3+ colores resta 3 (`self_hate`); "devotion to <un color>" no es wincon en 3+ colores (Gray Merchant); el maná de una vez (Dark Ritual, Lotus Petal, High Tide: `one_shot_ramp`) no cuenta como ramp en B3/B4 salvo temas de spellslinger/maná grande/robo; un cuerpo grande sin evasión que cuesta 8+ no es wincon (Void Winnower).
+- **Arquetipos** (6/12, catálogo F1-F12 con Yawgmoth, Niv-Mizzet, Reyav, Windgrace, Muldrotha y Lathril; pruebas en `tests/test_arquetipos.py` con las listas de `tests/decks/`):
+  - Texto normalizado (`roles._text` → `normalize_text`): "another target" = "target", el nombre corto se lee como `~`, "each other player sacrifices" = "each opponent sacrifices". Así Shriekmaw, Hostage Taker y Grave Pact son removal, Fog es protección.
+  - Costo efectivo (`effective_cmc`): evoke con ETB (Shriekmaw 2, Solitude 1), flashback caro +1.
+  - Perfil del comandante sobre `plan_text`: no lee "protection from Humans", el ultimate de un planeswalker (−7 o menos), los costos de descartar o pagar vida, ni el "you gain N life" de un drenaje. Tema nuevo `permanent_recast` (Muldrotha, Lurrus): resta 0.5 a instants/sorceries que no son counter, protección ni tutor.
+  - En B4, una carta que alimenta un tema que el comandante paga (equipo para Reyav) conserva al menos 0.75 de su sinergia.
+  - Daño o drenaje repetido a cada rival con sinergia = wincon (Guttersnipe).
+  - Una criatura de 8+ que se castea a mano no es haymaker en B3/B4 salvo cheat o maná grande, y el bonus de stax de B4 es solo para piezas de 5 o menos (Lucas, Void Winnower en The Rani). Jugar desde arriba de la biblioteca es robo (Bolas's Citadel, Future Sight).
+  - Comandante que no es criatura (`profile["cmd_creature"]`): la protección solo de criaturas (Boots, Greaves) pierde el rol y resta 1.5 (`creature_prot`).
+  - Plan de tablero propio (`own_board_plan`: typal, o payoff de voltron/tokens/aristocrats): 1 barrida en el cupo y las barridas simétricas restan 1 (`own_board`).
+  - Exiliar cartas de tu cementerio (Necropotence) resta 2 si el comandante cobra cementerio, reanimación o recast (`own_gy`); exiliar el cementerio entero con 3+ recursiones es `self_conflict`.
+  - Un tema elegido a mano es plan central: no se recorta en B4.
 - Bracket 5: `cedh_power + 0.6·sinergia + 0.4 + bonus` (premia maná rápido, tutores baratos, interacción gratis; castiga lo caro salvo haymakers).
 - **bonus de cheat**: si el comandante la pone en juego, se le devuelve la penalidad por costo y se suma `bomb_score` (+1 si es haymaker; ×0.4 si es chica). Criaturas chicas sin rol en comandantes de biblioteca: −2 de sinergia (`cheat_dud`).
 
@@ -169,8 +180,9 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 4. **Relleno por puntaje**, con rendimientos decrecientes si un rol ya se pasó (+2 sobre el objetivo) y tope de cartas de 6+ (`MAX_TOP`). Las criaturas que el comandante pone gratis no cuentan para ese tope (tienen el suyo: 6 en B5, 18 en el resto) y una bomba mejor reemplaza a la peor.
 4a. **Roles del comandante** (`commander_targets`): si el comandante ramp/roba/interactúa/tutorea (`roles_of` o los regex más permisivos de `CMD_ROLE_RE`, porque siempre está disponible), el objetivo de ese rol baja según `CMD_ROLE_CREDIT` (2; 1 en protección y wipes). Se usa al armar y al analizar, y se muestra como nota/fortaleza. Comandantes de maná grande: tope de cartas de 6+ = `MAX_TOP` + 3.
 4b. **Reparación de roles**: si al final un rol quedó por debajo del 75 % del objetivo (por ejemplo, al cambiar bombas), entra lo mejor de ese rol en lugar del relleno más flojo. En el cupo de ramp, las rocas que tapean por 2 (Sol Ring, Thran Dynamo) llevan +2.
-5. **Tierras**: base por bracket (37/36/30) menos 1 si la curva < 3, < 2.5, y si hay 12+ / 15+ ramp (mínimo 32, 27 en cEDH). Las bombas "gratis" no cuentan en la curva.
-6. **Base de maná** (`_manabase`): duales y fetches valen más en 2+ colores; las que entran tapeadas restan (más en B4/5); tierras con utilidad o sinergia suman. Completa con básicas según los símbolos de maná.
+5. **Tierras** (`rec_land_count`, la misma cuenta al analizar): base por bracket (37/36/30) menos 1 si la curva < 3, < 2.5, menos 1 cada 3 dorks/rocas de 1-2 manás (hasta 4), más 4 si el plan es de tierras (landfall en el comandante o elegido). Mínimo 32 (27 en cEDH). Las bombas "gratis" no cuentan en la curva.
+5b. **Densidad que escala** (`scaling_needs`, `unmet_need`): una carta que cobra por algo que el mazo no tiene (equipo con menos de 8 portadores, "for each creature" con menos de 15 criaturas o generadores de tokens, "Swamps you control" con menos de 8, devoción, descarte rival) se cambia por el mejor hechizo que no tenga ese problema. Al analizar, tampoco se sugieren.
+6. **Base de maná** (`_manabase`): duales y fetches valen más en 2+ colores; las que entran tapeadas restan (más en B4/5), pero no las shock (pagás 2 vidas); tierras con utilidad o sinergia suman. Una fetch que no encuentra ningún tipo de la identidad (`fetch_types`) o una tierra con condición que el mazo no cumple (`land_condition_met`: Aether Hub sin energía, Spire of Industry sin 10 artefactos) no entra. Completa con básicas según los símbolos de maná.
 7. **Mejoras**: cartas que no tenés que superan por +1 a las 15 más flojas.
 
 ### Combos (`Engine.combo_value`, `combo_order`, `pick_alternatives`)
@@ -213,6 +225,7 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 - Un **finisher** (wincon: Craterhoof, Reaper from the Abyss) solo sale por otro finisher, en todos los brackets; `why_weak` lo presenta como finisher, no como "sin rol claro".
 - En B3, el **plan de juego** se calcula sin los combos que rompen los cortes obligatorios (así no dice "gana con Consultation + Oracle" mientras sugiere sacar Consultation).
 - Una carta que hace un rol **y** además el plan (Ixidron: wipe que deja criaturas boca abajo para Missy; Reaper from the Abyss: removal con morbid en aristócratas) solo sale por otra que comparta esa razón de plan, también en el pase de curva (Lucas, Missy 6/12).
+- Nunca entra por un cambio una carta marcada contra el plan (`anti_plan`, `own_gy`, `own_board`, `creature_prot`) en lugar de una que no lo está, ni una que necesita una densidad que el mazo no tiene (`unmet_need`).
 - Los cambios por un rol que falta no sacan cartas de un trabajo que el mazo eligió (3 o más de stax, tutores, interacción, robo o ramp).
 
 **Motores de maná para comandantes mana sink** (`MANA_ENGINE_RE`, `profile['sink']`): enderezar todas las tierras o permanentes, duplicar maná, abaratar activaciones (Wilderness Reclamation, Seedborn Muse, Training Grounds) suma +1.5 de sinergia (`sink_engine`) con Thrasios, Tasigur, etc.

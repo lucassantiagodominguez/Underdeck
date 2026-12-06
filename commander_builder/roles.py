@@ -21,6 +21,7 @@ ROLE_PATTERNS = {
         R(r"you may play (an|two) additional lands?"),
         R(r"untap all (permanents|lands|artifacts) you control during each other player's untap step"),
         R(r"put (a|up to (one|two)) (basic )?land cards? from your hand onto the battlefield"),
+        R(r"put (a|up to (one|two)) (basic )?land cards? from among them onto the battlefield"),  # Elvish Rejuvenator
         R(r"create (a|an|one|two|three|four|x|that many|\w+) (tapped )?treasure tokens?"),
         R(r"spells (you cast )?cost \{[12]\} less"),
         R(r"add one mana of any color"),
@@ -48,6 +49,8 @@ ROLE_PATTERNS = {
         # repeated impulse draw, also from the opponents' libraries (Charred Foyer, Mind's Dilation, Sunbird's Invocation)
         R(r"(at the beginning of|whenever) [^.]*, (that player )?exiles? the top card of (your|their|that player's) library[^\n]*you may (play|cast)"),
         R(r"(whenever|at the beginning of) [^.]*, reveal the top x cards of your library[^.]*\. you may cast"),
+        # playing off the top is card advantage (Bolas's Citadel, Future Sight, Experimental Frenzy)
+        R(r"you may (play lands and )?cast [^.]*spells from the top of your library|you may play the top card of your library"),
     ],
     "removal": [
         R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
@@ -105,6 +108,7 @@ ROLE_PATTERNS = {
         R(r"\byou (have|gain) (hexproof|shroud|protection from everything)|you and (permanents|other creatures) you control (have|gain)"),
         R(r"(permanents|creatures|artifacts) you control phase out|target [^.]*you control[^.]* phases? out|you control[^.]*\. (it|they) phases? out"),
         R(r"regenerate each creature you control|prevent all damage that would be dealt to (creatures|you and )"),
+        R(r"prevent all combat damage that would be dealt this turn"),  # fogs: your life total survives the big swing
         # one card: a spell or equipment that saves it (Blossoming Defense, Tyvar's Stand, Loran's Escape, Greaves, Champion's Helm)
         R(r"target (creature|permanent|artifact or creature|creature or planeswalker|nonland permanent)( you control)?( gets [^.]*? and)? gains? [^.]*?(hexproof|indestructible|protection|shroud)"),
         R(r"target creature you control[^.]*\. it gains (hexproof|indestructible|protection|shroud)|target creature can't be the target of spells or abilities your opponents control"),
@@ -137,7 +141,7 @@ ROLE_PATTERNS = {
         R(r"(that player|they) loses? half (their|his or her) life"),  # Grievous Wound
         R(r"creatures you control have flying\.\s*creatures your opponents control lose flying"),
         R(r"additional combat phase"),
-        R(r"creatures you control (gain [^.]*? and )?get \+([2-9]|x)/\+(\d+|x)( and gain [^.]*)? until end of turn"),  # +1/+1 (Stampede Driver) isn't an Overrun
+        R(r"creatures you control (gain [^.]*? and )?get \+([2-9]|x)/\+(\d+|x)( and gain [^.]*|, where x [^.]*)? until end of turn"),  # +1/+1 (Stampede Driver) isn't an Overrun
         R(r"whenever [^.]*creatures? [^.]*(dies|die)[^.]*(loses? \d+ life|deals? \d+ damage)"),
         R(r"\binfect\b|poison counter"),
         R(r"creatures you control (gain [^.]*? and )?(can't be blocked|gain [^.]*can't be blocked)"),
@@ -150,13 +154,16 @@ ROLE_PATTERNS = {
 THEMES = {
     "tokens": (r"create (a|an|one|two|three|four|five|x|that many|\w+) [^.]*tokens?|populate|amass",
                r"whenever (one or more|a|another) (nontoken )?(creature|token)s? (you control )?enters?|for each creature you control|creatures you control get \+|tokens? you control|twice that many|tokens would be created"),
+    # enablers: sacrificing, and fodder that comes back (undying, persist, "when this dies, return/create": Yawgmoth's engine).
+    # A wrath isn't one: Blood Money and Decree of Pain kill your own board too
     "aristocrats": (r"sacrifice (a|another|x|one or more) (creature|permanent|artifact)|: sacrifice|each player sacrifices|"
-                    r"its controller sacrifices it|sacrifices the rest|(destroy|exile) all creatures",
+                    r"its controller sacrifices it|sacrifices the rest|\bundying\b|\bpersist\b|"
+                    r"when (~|this creature) dies, (return|create)|you may cast ~ from your graveyard",
                     r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn"),
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
     "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
-                     r"whenever you cast (an|your first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
+                     r"whenever (you|a player|each player|an opponent) casts? (an|your first|their first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
     "creature_spells": (r"^$",  # enabler = being a creature, checked via type line
                         r"whenever you cast a (\w+ )?creature spell|creature spells you cast cost|whenever you cast a (\w+ )?creature|creature spells you cast have"),
     "legends": (r"^$",  # enabler = being legendary, checked via type line
@@ -172,11 +179,12 @@ THEMES = {
                      r"whenever (an|another) enchantment (you control )?enters|constellation|for each enchantment you control|enchantments you control|whenever you cast an enchantment"),
     "lifegain": (r"you gain (\d+|x|that much) life|lifelink|gain life equal",
                  r"whenever you gain life|if you would gain life|for each 1 life you gained|life total becomes"),
-    "landfall": (r"play an additional land|search your library for [^.]*lands?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (target|a) land card",
+    "landfall": (r"play an additional land|search your library for [^.]*lands?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (up to \w+ )?(target|a) land cards?",
                  r"landfall|whenever a land (you control )?enters|for each land you control|lands you control"),
     "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|exile (this creature|~|it), then return (it|that card) to the battlefield|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
               r"when [^.]* enters|whenever (a|another) (creature|nontoken creature) (you control )?enters"),
     "voltron": (r"equip|\baura\b|equipped creature|enchanted creature|double strike",
+                r"(enchanted|equipped)( or (enchanted|equipped))? attacks|that's (enchanted|equipped)( or (enchanted|equipped))?|"
                 r"equipped creature gets|enchanted creature gets|commander damage|for each (aura|equipment) attached|whenever (an aura|an equipment) (you control )?(enters|becomes attached)|attach"),
     "attack": (r"haste|myriad|melee|battle cry|additional combat",
                r"whenever (one or more (non-?\w+ )?creatures|an? (non-?\w+ )?creature|~|this creature|you) (you control )?attacks?|whenever you attack|whenever [^.]* deals combat damage to (a|an opponent|a player)"),
@@ -203,7 +211,7 @@ THEMES = {
     "life_loss": (r"you lose (\d+|x|that much|two|three) life|pay (\d+|x|any amount of) life|deals? \d+ damage to (you|each player)|"
                   r"(\{[wubrg]/p\})|you lose life equal|draws? [^.]*and loses? (\d+|x|two|three) life",
                   r"life you('ve)? lost this turn|whenever you lose life|for each 1 life you lost"),
-    "draw_matters": (r"draws? (two|three|x|an additional|a) cards?|wheel|each player draws",
+    "draw_matters": (r"draws? (two|three|seven|x|an additional|a) cards?|wheel|each player draws",
                      r"whenever (you|a player) draws? (a|your second|one or more) cards?|for each card in your hand|no maximum hand size"),
     # wheels: make OPPONENTS draw (Xyris, Nekusar, Notion Thief…). Cards that only make you draw don't count.
     "wheels": (r"each player (discards|shuffles) [^.]*(hand|graveyard)[^.]*(draws|then draws)|each player draws|each opponent draws|"
@@ -233,6 +241,11 @@ THEMES = {
              r"whenever a creature attacks you[^.]*(controller loses|deals? \d+ damage to)",
              r"goaded|whenever a creature (an opponent controls|you don't control) attacks(?!, it gets -)|attacks one of your opponents|"
              r"attacking (one of )?your opponents|creatures? (your opponents control|you don't control) deals? combat damage"),
+    # permanents worth recasting from the graveyard (Muldrotha, Karador, Lurrus): ETB/LTB/dies value or self-sacrifice
+    "permanent_recast": (r"when (~|this \w+) (enters|dies|leaves)|whenever (~|this \w+) (enters|dies|leaves)|"
+                         r"(^|\n)(\{[^}]*\}, )*sacrifice (~|this \w+)[^:\n]*:|\bevoke\b|\bmill|\bsurveil",
+                         r"cast (a|one) (permanent|creature|artifact|enchantment)[^.]* spells?[^.]*from your graveyard|"
+                         r"cast (permanent|creature) spells from your graveyard|cast a permanent spell of each permanent type from your graveyard"),
     # clues and other artifact tokens (The Rani investigates): what turns them into more than "{2}: draw a card"
     "artifact_tokens": (r"\binvestigate|create [^.]*\b(clue|food|treasure|blood|map|junk|powerstone|gold|incubator)\b[^.]*tokens?",
                         r"sacrifice (a|an|another|one or more|x|two|three) (\w+ )?(artifacts?|clues?|foods?|treasures?|tokens?)\b|"
@@ -270,7 +283,22 @@ def _text(card: Card) -> str:
     t = re.sub(r"(\.?)\s*\(([^)]*)\)", _keep_action_reminder, card.oracle_text)
     for part in card.name.split(" // "):
         t = t.replace(part, "~")
-    return t.lower()
+        short = part.split(",")[0]
+        if short != part and len(short) >= 4:
+            t = t.replace(short, "~")  # "Lathril deals combat damage" on Lathril, Blade of the Elves
+    return normalize_text(t.lower())
+
+
+def normalize_text(t: str) -> str:
+    """Same meaning, fewer spellings, so the patterns don't need a case per card (catalog F4):
+    "another target" → "target"; "nonartifact, nonblack creature" → "nonartifact creature";
+    "until end of turn, creatures you control get…" → "creatures you control get… until end of turn";
+    "each other player" → "each opponent"."""
+    t = re.sub(r"\banother target\b", "target", t)
+    t = re.sub(r"\b(non-?[a-z]+)(?:(?:,| or| and),? non-?[a-z]+)+", r"\1", t)
+    t = re.sub(r"(^|\n|\. )until end of turn, (creatures you control [^.\n]*)\.", r"\1\2 until end of turn.", t)
+    t = t.replace("each other player sacrifices", "each opponent sacrifices")
+    return t
 
 
 PAID_MANA_RE = re.compile(r"(?:^|\n|\. )([^:\n.]*\{t\}[^:\n.]*|[^:\n.]*):\s*add ([^.\n]*)")
@@ -301,6 +329,34 @@ def big_for_cost(card: Card) -> float:
     return max(0.0, min(3.0, (pw - card.cmc) / 2 + (1.0 if pw >= 8 else 0.0)))
 
 
+def theme_tags(card: Card, text: str) -> dict:
+    """{theme: {enabler, payoff}} of a card, read from `text` (its normalized Oracle text, or the part of a commander's
+    text that is its plan)."""
+    themes = {}
+    for t, (en, pay) in THEMES_RE.items():
+        if t == "spellslinger":
+            e = "Instant" in card.type_line or "Sorcery" in card.type_line
+        elif t == "legends":
+            e = "Legendary" in card.type_line.split("//")[0]
+        elif t == "creature_spells":
+            e = card.is_creature and card.cmc <= 4
+        elif t == "big_power":
+            e = card.is_creature and big_for_cost(card) > 0
+        elif t == "permanent_recast":
+            # a permanent that's worth casting again from the graveyard: it does something entering, dying or leaving,
+            # or it sacrifices itself (Muldrotha, Karador, Lurrus)
+            e = (not card.is_land and not re.search(r"Instant|Sorcery", card.type_line)
+                 and bool(en.search(text)))
+        else:
+            e = bool(en.search(text))
+        p = bool(pay.search(text))
+        if t == "big_mana" and "{X}" in card.mana_cost and not card.is_land:
+            p = True  # Fireball, Shivan Devastator: the X lives in the cost, not the text
+        if e or p:
+            themes[t] = {"enabler": e, "payoff": p}
+    return themes
+
+
 def tag_card(card: Card) -> Card:
     if card.tags:
         return card
@@ -329,23 +385,7 @@ def tag_card(card: Card) -> Card:
             roles.add("wincon")  # a big body only ends games if it connects (Rampaging Baloths, yes; Uro, Sun Titan or a 9-mana vanilla Void Winnower, no)
         if is_mld(card):
             roles.add("stax")  # Armageddon: nobody can cast anything for turns
-    themes = {}
-    for t, (en, pay) in THEMES_RE.items():
-        if t == "spellslinger":
-            e = "Instant" in card.type_line or "Sorcery" in card.type_line
-        elif t == "legends":
-            e = "Legendary" in card.type_line.split("//")[0]
-        elif t == "creature_spells":
-            e = card.is_creature and card.cmc <= 4
-        elif t == "big_power":
-            e = card.is_creature and big_for_cost(card) > 0
-        else:
-            e = bool(en.search(text))
-        p = bool(pay.search(text))
-        if t == "big_mana" and "{X}" in card.mana_cost and not card.is_land:
-            p = True  # Fireball, Shivan Devastator: the X lives in the cost, not the text
-        if e or p:
-            themes[t] = {"enabler": e, "payoff": p}
+    themes = theme_tags(card, text)
     # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
     # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
     needs, general = narrow_parts(text, creature_types(card) if card.is_creature else ())
@@ -461,10 +501,27 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     if susp and not card.mana_cost and not card.is_land:
         # Wheel of Fate, Ancestral Vision, Lotus Bloom: no mana cost, but you wait N turns. Not a free spell.
         return float(int(susp.group(1)) + sum(int(x) if x.isdigit() else 1 for x in re.findall(r"\{([^}]+)\}", susp.group(2))))
+    # a cheaper way to cast it that keeps what the card is played for (catalog F5): evoke on an ETB creature
+    # (Mulldrifter, Shriekmaw), flashback on a spell you'll loot away first (Echo of Eons; +1 for getting it there)
+    alt = []
+    ev = re.search(r"(?:^|\n)evoke ((?:\{[^}]+\})+)", card.oracle_text, re.I)
+    if ev and re.search(r"when (this creature|~|[^.]*) enters", card.oracle_text, re.I):
+        alt.append(_mana_count(ev.group(1)))
+    if re.search(r"(?:^|\n)evoke—exile an? \w+ card from your hand", card.oracle_text, re.I):
+        alt.append(1)  # Solitude, Fury: pitch-evoke, free (it costs a card)
+    fb = re.search(r"(?:^|\n)flashback ((?:\{[^}]+\})+)", card.oracle_text, re.I)
+    if fb and card.cmc >= 5:
+        alt.append(_mana_count(fb.group(1)) + 1)
+    if alt and min(alt) < card.cmc and "{X}" not in card.mana_cost:
+        return float(min(alt))
     kick = re.search(r"(?:multi)?kicker \{(\d+)\}", card.oracle_text, re.I)
     if card.cmc == 0 and kick and not card.is_land:
         return float(kick.group(1))  # Everflowing Chalice does nothing for {0}
     return card.cmc + 2 * card.mana_cost.count("{X}")
+
+
+def _mana_count(cost: str) -> int:
+    return sum(int(x) if x.isdigit() else (0 if x in ("X", "x") else 1) for x in re.findall(r"\{([^}]+)\}", cost))
 
 
 POPULARITY_WEIGHT = 0.6  # Lucas (3/12/2026): "sí, como un peso moderado"
@@ -562,7 +619,26 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens"]
+                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens", "permanent_recast"]
+
+
+def plan_text(card: Card) -> str:
+    """The part of a commander's text that is its plan (catalog F1): not what it's protected from ("protection from
+    Humans" isn't a Human deck), not what it pays (a discard or life COST doesn't need discard payoffs), not a
+    planeswalker's ultimate (Windgrace's −11 Cat Warriors), not the life it gains on the side of a drain."""
+    t = _text(card)
+    t = re.sub(r"(protection|hexproof) from [^.\n]*", " ", t)
+    t = re.sub(r"(^|\n)[−-](\d+):[^\n]*", lambda m: m.group(0) if int(m.group(2)) < 7 else m.group(1), t)
+    lines = []
+    for line in t.split("\n"):
+        m = re.match(r"([^:]*\{[^:]*|[^:]*(pay|discard|sacrifice|tap)[^:]*):(.*)$", line)
+        if m and not line.startswith(("when", "whenever", "at ")):
+            cost = re.sub(r"(,\s*)?(discard (a|two|\w+) cards?|pay (\d+|x|one|two) life)", "", m.group(1))
+            line = cost + ":" + m.group(3)
+        lines.append(line)
+    t = "\n".join(lines)
+    t = re.sub(r"(loses? (\d+|x|that much) life) and you gain (\d+|x|that much) life", r"\1", t)
+    return t
 
 
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
@@ -570,7 +646,7 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
     prof: dict[str, dict] = {}
     for c in filter(None, (commander, partner)):
         tag_card(c)
-        for t, v in c.tags["themes"].items():
+        for t, v in theme_tags(c, plan_text(c)).items():
             p = prof.setdefault(t, {"enabler": 0.0, "payoff": 0.0})
             p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
@@ -593,16 +669,27 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             if t in prof and not prof[t]["payoff"] and not en.search(rest) and not any(
                     THEMES_RE[t][0].search(_text(o)) or THEMES_RE[t][1].search(_text(o)) for o in filter(None, (commander, partner)) if o is not c):
                 prof.pop(t)
+    # a repeatable sacrifice outlet as commander (Yawgmoth, Korvold-style "sacrifice another creature:") cashes in on
+    # every body that dies or comes back: it's the PAYOFF of aristocrats fodder
+    for c in filter(None, (commander, partner)):
+        if re.search(r"(^|\n)[^:\n]*sacrifice (another|a) (creature|permanent|nontoken creature)[^:\n]*:", _text(c)):
+            a = prof.setdefault("aristocrats", {"enabler": 0.0, "payoff": 0.0})
+            a["payoff"] = max(a["payoff"], 1.5)
     # spellslinger "enabler" for a commander just means it's an instant: ignore
-    for t in ("spellslinger", "creature_spells", "legends", "big_power"):
+    for t in ("spellslinger", "creature_spells", "legends", "big_power", "permanent_recast"):
         if t in prof and not prof[t]["payoff"]:
             prof.pop(t)
     # typal: commander that cares about its own creature types
     typal: set[str] = set()
     weight: dict[str, float] = {}
     from .carddb import CREATURE_TYPES
+    # -1/-1 counters (Yawgmoth) aren't a +1/+1 counters plan, even if it proliferates
+    if "counters" in prof and all(re.search(r"-1/-1 counter", _text(c)) and not re.search(r"\+1/\+1", _text(c))
+                                  for c in filter(None, (commander, partner)) if THEMES_RE["counters"][0].search(plan_text(c))
+                                  or THEMES_RE["counters"][1].search(plan_text(c))):
+        prof.pop("counters")
     for c in filter(None, (commander, partner)):
-        tx = _text(c)
+        tx = plan_text(c)
         # 1) the commander's own types, when its text talks about them
         for ty in creature_types(c):
             if re.search(rf"\b{re.escape(ty.lower())}s?\b", tx) or "creature type" in c.text:
@@ -880,6 +967,7 @@ THEME_LABEL = {
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
     "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels (que los rivales roben)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
+    "permanent_recast": "permanentes que vale la pena volver a castear desde el cementerio",
     "artifact_tokens": "clues y tokens de artefacto (sacrificarlos para algo)", "pump_goaded": "pumpea a una criatura goadeada (más daño entre ellos, no a vos)",
     "goad_true": "goadea de verdad (tu comandante cobra por criaturas goadeadas)", "self_hate": "te rompe tu propio mazo (tus tierras no básicas o tu reanimación)",
     "mld_offplan": "rompe las tierras de todos y tu mazo no gana desde la mesa",
@@ -900,7 +988,7 @@ def label(tag: str) -> str:
 
 FAST_MANA_RE = re.compile(r"add \{[wubrgc]\}\{[wubrgc]\}|add three mana|add (one|two|three) mana of any|add \{[wubrgc]\}\{[wubrgc]\}\{[wubrgc]\}", re.I)
 # a free cost that needs something a cEDH deck can't count on (Admiral's Order: "if you attacked this turn")
-CONDITIONAL_FREE_RE = re.compile(r"(raid|if you attacked this turn|if you control (a|an) (?!commander)\w+(?<!s)\b(?! card)|"
+CONDITIONAL_FREE_RE = re.compile(r"(raid|if you attacked this turn|if you control (a|an) (?!commander|plains|island|swamp|mountain|forest)\w+(?<!s)\b(?! card)|"
                                  r"metalcraft|if a creature died this turn|if you gained life)[^.]*(rather than pay|you may cast|costs? [^.]*less)", re.I)
 FREE_RE = re.compile(r"rather than pay (this spell's|its) mana cost|without paying (its|their) mana cost|you may pay \{0\}|if you control (a|an) [^,]*, you may cast", re.I)
 

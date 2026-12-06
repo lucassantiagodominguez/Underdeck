@@ -31,6 +31,9 @@ SPECIAL = {  # reasons that deserve a full sentence
     "anti_plan": "Va contra el plan: tu comandante cobra cuando las criaturas rivales se pegan entre ellas, y esta las mata o no las deja desgirarse.",
     "mld_offplan": "Rompe las tierras de todos, pero tu mazo no gana solo desde la mesa: te frena a vos también.",
     "self_hate": "Te rompe tu propio mazo: castiga las tierras no básicas y una base de tres colores está llena de ellas.",
+    "own_board": "Es una barrida pareja, y tu mazo gana con sus propias criaturas: te barre a vos primero.",
+    "creature_prot": "Protege criaturas, y tu comandante no es una criatura: acá no lo cuida.",
+    "own_gy": "Exilia cartas de tu cementerio, y tu comandante vive de lo que hay ahí.",
     "tournament": "",
 }
 

@@ -1,0 +1,83 @@
+1 Lathril, Blade of the Elves
+1 Llanowar Elves
+1 Elvish Mystic
+1 Fyndhorn Elves
+1 Arbor Elf
+1 Heritage Druid
+1 Incubation Druid
+1 Priest of Titania
+1 Elvish Archdruid
+1 Llanowar Tribe
+1 Paradise Druid
+1 Elvish Visionary
+1 Elvish Rejuvenator
+1 Imperious Perfect
+1 Miara, Thorn of the Glade
+1 Wirewood Symbiote
+1 Quirion Ranger
+1 Fauna Shaman
+1 Reclamation Sage
+1 Elvish Piper
+1 Fierce Empath
+1 Tireless Provisioner
+1 Selvala, Heart of the Wilds
+1 Craterhoof Behemoth
+1 End-Raze Forerunners
+1 Presence of Gond
+1 Eyeblight Cullers
+1 Overwhelming Stampede
+1 Skullclamp
+1 Sylvan Library
+1 The One Ring
+1 Shamanic Revelation
+1 Rishkar's Expertise
+1 Deadly Dispute
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Worldly Tutor
+1 Chord of Calling
+1 Assassin's Trophy
+1 Abrupt Decay
+1 Putrefy
+1 Beast Within
+1 Infernal Grasp
+1 Go for the Throat
+1 Feed the Swarm
+1 Masked Vandal
+1 Kindred Dominance
+1 Toxic Deluge
+1 Tamiyo's Safekeeping
+1 Lightning Greaves
+1 Veil of Summer
+1 Sol Ring
+1 Arcane Signet
+1 Growing Rites of Itlimoc
+1 Eternal Witness
+1 Orcish Bowmasters
+1 Bloom Tender
+1 Heart Warden
+1 Voice of Many
+1 Golgari Findbroker
+1 Lys Alana Bowmaster
+1 Necropotence
+1 Thornweald Archer
+1 Devoted Druid
+1 Opposition Agent
+1 Dauthi Voidwalker
+1 Eyeblight Assassin
+1 Quirion Elves
+1 Elvish Doomsayer
+1 Command Tower
+1 Llanowar Wastes
+1 Nurturing Peatland
+1 Grim Backwoods
+1 Jungle Hollow
+1 Golgari Rot Farm
+1 Foul Orchard
+1 Wooded Foothills
+1 Windswept Heath
+1 Unclaimed Territory
+1 Secluded Courtyard
+1 Exotic Orchard
+14 Forest
+5 Swamp

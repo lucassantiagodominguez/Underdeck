@@ -183,8 +183,11 @@ class CardDB:
                 CREATURE_TYPES.update(front.split("—", 1)[1].split())
         CREATURE_TYPES.difference_update(NOT_CREATURE_TYPES)
         self.by_key: dict[str, Card] = {}
-        for c in cards:  # exact names first…
-            self.by_key.setdefault(normalize(c.name), c)
+        for c in cards:  # exact names first… and, when two objects share a name (a Scryfall "Theme card" called Savage
+            k = normalize(c.name)  # Lands, Inferno, Blink…), the one legal in Commander wins
+            old = self.by_key.get(k)
+            if old is None or (not old.legal and c.legal) or (old.type_line == "Card" and c.type_line != "Card"):
+                self.by_key[k] = c
         for c in cards:  # …then face names ("Fable of the Mirror-Breaker"), never stealing a real card's name
             if "//" in c.name:
                 for part in c.name.split("//"):

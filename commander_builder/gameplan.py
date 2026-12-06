@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .roles import cheat_fits, effective_cmc, is_fast_mana, is_haymaker, label
 
-PLAN_REASONS_SKIP = {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "tournament", "haymaker", "anti_plan", "self_hate", "mld_offplan"}
+PLAN_REASONS_SKIP = {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "tournament", "haymaker", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy"}
 ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "stax", "protection", "recursion", "wincon", "removal", "counter"}
 
 
