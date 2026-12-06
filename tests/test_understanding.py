@@ -271,7 +271,10 @@ def test_upgrading_fills_missing_roles_without_cutting_the_plan(engine):
     from collections import Counter
     from commander_builder.engine import pick_roles
     names = ["Missy", "Innocent Blood", "Killing Wave", "Skirk Alarmist", "Ixidron", "By Force", "Wound Reflection",
-             "Lose Focus", "Reaper from the Abyss", "Shimmer Dragon", "Sol Ring", "Arcane Signet"]
+             "Lose Focus", "Reaper from the Abyss", "Shimmer Dragon", "Sol Ring", "Arcane Signet",
+             # plenty of interaction: a quota only takes from a job the deck has to spare
+             "Mana Leak", "Essence Scatter", "Negate", "Lightning Bolt", "Murder", "Doom Blade", "Go for the Throat",
+             "Cancel", "Annul", "Dissolve", "Terminate", "Hero's Downfall", "Dreadbore"]
     deck = Counter({n: 1 for n in names})
     deck.update({"Island": 12, "Swamp": 12, "Mountain": 12})
     a = engine.analyze(deck, "Missy", 4)
@@ -666,3 +669,25 @@ def test_an_expensive_commander_wants_a_lower_curve(engine):
             assert "wincon" in pick_roles(c) and not (why and why[0].startswith("Curva alta")), c.card.name
         if why and why[0].startswith("Curva alta"):
             assert pick_roles(w) - {"wincon"} <= pick_roles(c), (w.card.name, c.card.name)  # all of its job, cheaper
+
+
+def test_cedh_suggestions_are_cedh_cards(db, engine):
+    # Lucas: "en cEDH me está sugiriendo Ember Swallower, que es una poronga"
+    from collections import Counter
+    from commander_builder.engine import pick_roles
+    from commander_builder.roles import effective_cmc, cedh_power, OPPONENT_ENGINE_RE
+    ember = db.get("Ember Swallower")
+    assert not is_haymaker(ember) and "wipe" not in roles(db, "Ember Swallower")  # 4 + {5}{R}{R} to hit three lands
+    assert is_haymaker(db.get("Armageddon")) and is_haymaker(db.get("Keldon Firebombers"))
+    assert effective_cmc(db.get("Wheel of Fate")) >= 4  # no mana cost, but suspend 4: not a free spell
+    assert not OPPONENT_ENGINE_RE.search(db.get("Waste Not").text)  # opponents only discard if you make them
+    assert cedh_power(db.get("Waste Not")) < cedh_power(db.get("Rhystic Study"))
+    keep = ["Kokusho, the Evening Star", "Back to Basics", "Opposition", "Throne of the God-Pharaoh", "Mob Rule"]
+    deck = Counter({n: 1 for n in keep + ["Sol Ring", "Arcane Signet", "Counterspell", "Lightning Bolt"]})
+    deck.update({"Island": 30, "Swamp": 20, "Mountain": 20, "Plains": 20})
+    for cmd, prt in (("Thrasios, Triton Hero", "Tymna the Weaver"), ("Kenrith, the Returned King", None)):
+        r = engine.analyze(deck, cmd, 5, prt)
+        for w, c, why, _ in r["swaps"]:
+            if why and why[0].startswith("Al mazo le falta"):  # a quota never costs finishers, haymakers, cards it doesn't get
+                assert w.card.name not in keep, (w.card.name, c.card.name, why[:1])
+            assert effective_cmc(c.card, c.card.tags["roles"]) < 5, c.card.name  # cEDH: nothing that costs 5+

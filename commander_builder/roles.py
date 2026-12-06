@@ -53,7 +53,7 @@ ROLE_PATTERNS = {
         R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
         R(r"target (artifact or creature|creature|nonland permanent) (an opponent controls )?loses all abilities and becomes"),  # Oko
         R(r"owner of target [^.]*permanent shuffles it into|put target (nonland )?permanent (on|into) [^.]*(top|bottom) of (its owner's|their) library"),
-        R(r"(destroy|exile) (up to (one|two) )?target (non-?\w+ )?(creature|artifact|enchantment|planeswalker|permanent|nonland permanent|battle)(?! you control)(?! card)"),
+        R(r"(destroy|exile) (up to (one|two|x) |x |any number of )?target (non-?\w+ )?(creatures?|artifacts?|enchantments?|planeswalkers?|permanents?|nonland permanents?|battles?)(?! you control)(?! cards?)"),  # By Force: X artifacts
         R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
         R(r"target (player|opponent) sacrifices"),
         R(r"damage divided as you choose among (any number of|one, two, or three|up to \w+) targets?|deals? x damage to each of (them|up to \w+ targets)"),  # Fire Covenant, Comet Storm, Jaya's
@@ -73,7 +73,7 @@ ROLE_PATTERNS = {
         R(r"all (other )?creatures get -(\d+|x)/-(\d+|x)"),
         R(r"deals? (\d+|x) damage to each (creature|other creature|creature and each planeswalker)"),
         R(r"return all (nonland permanents|creatures|other creatures|nonland)[^.]* to (their|its) owners'? hands?"),
-        R(r"each (player|opponent) sacrifices (all|that many|x|two|three)"),
+        R(r"each (player|opponent) sacrifices (all|that many|x|two|three) (?!lands\b)\w+(?! lands)"),  # not Ember Swallower's lands
         R(r"each creature (gets|deals damage)"),
         R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
         R(r"(each|all) (nonland permanents?|creatures?) you don't control"),
@@ -445,6 +445,10 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
         # Pact of the Titan: free today, five mana tomorrow (or you lose). Free interaction/tutors (Pact of Negation,
         # Slaughter Pact) are the exception: you cast them on the turn you win or to survive one
         return float(sum(int(x) if x.isdigit() else 1 for x in re.findall(r"\{([^}]+)\}", pact.group(1))))
+    susp = re.search(r"suspend (\d+)\s*[—-]\s*((?:\{[^}]+\})*)", card.oracle_text, re.I)
+    if susp and not card.mana_cost and not card.is_land:
+        # Wheel of Fate, Ancestral Vision, Lotus Bloom: no mana cost, but you wait N turns. Not a free spell.
+        return float(int(susp.group(1)) + sum(int(x) if x.isdigit() else 1 for x in re.findall(r"\{([^}]+)\}", susp.group(2))))
     kick = re.search(r"(?:multi)?kicker \{(\d+)\}", card.oracle_text, re.I)
     if card.cmc == 0 and kick and not card.is_land:
         return float(kick.group(1))  # Everflowing Chalice does nothing for {0}
@@ -473,7 +477,7 @@ def with_popularity(card: Card, heuristic: float) -> float:
 
 
 CLONE_RE = re.compile(r"(enter|enters) as a copy of (a|an|any|target) (artifact or )?creature|becomes? a copy of (target|another target) creature", re.I)
-OPPONENT_ENGINE_RE = re.compile(r"whenever (an|each) opponent (casts|draws|searches|activates|plays|attacks|cycles|discards)[^.]*,"
+OPPONENT_ENGINE_RE = re.compile(r"whenever (an|each) opponent (casts|draws|searches|activates|plays|attacks)[^.]*,"  # not "discards": Waste Not needs you to make them
                                 r"[^.]*(draw|create|recruit|connive|add |treasure|scry|surveil|gain control|loses? \d+ life|deals? \d+ damage|amass)", re.I)
 
 
@@ -700,11 +704,26 @@ def is_haymaker(card: Card) -> bool:
 def _is_haymaker(card: Card) -> bool:
     if card.is_land:
         return False
-    if is_mld(card) and card.cmc >= 3:
-        return True  # with your board already out, nobody else gets to play the game
+    if is_mld(card) and card.cmc >= 3 and card.cmc + activation_mana(card) <= 7:
+        return True  # with your board already out, nobody else gets to play the game (not Ember Swallower: 4 + 7 for it)
     if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):
         return True
     return card.is_creature and card.cmc >= 6 and bomb_score(card) >= 2.4
+
+
+def activation_mana(card: Card) -> float:
+    """Extra mana to pay before the card does its big thing: a monstrosity / activated ability that carries the effect
+    (Ember Swallower: {5}{R}{R} to make everyone sacrifice three lands). 0 when it happens on cast or on entering."""
+    text = card.oracle_text.lower()
+    if re.search(r"^when [^.]*enters|^when you cast", text, re.M) or re.search(r"Instant|Sorcery", card.type_line):
+        return 0.0
+    best = 0.0
+    for line in text.split("\n"):
+        m = re.match(r"((?:\{[^}]+\}\s*,?\s*)+):\s*(monstrosity|adapt)?", line)
+        if m and (m.group(2) or re.search(r"sacrifices?|destroy|lands", line)):
+            best = max(best, sum(int(x) if x.isdigit() else (0 if x in ("t", "q", "x") else 1)
+                                 for x in re.findall(r"\{([^}]+)\}", m.group(1))))
+    return best
 
 
 def bomb_score(card: Card) -> float:
@@ -866,7 +885,8 @@ def cedh_power(card: Card) -> float:
         s += 1.2
     if "stax" in roles:
         s += 1.8  # stax / hate pieces are core in cEDH
-    if cmc <= 2 and "draw" in roles and re.search(r"\bwhenever\b|at the beginning of (your|each)", _text(card)):
+    if cmc <= 2 and "draw" in roles and re.search(r"(\bwhenever\b|at the beginning of (your|each))[^.]*"
+                                                  r"(\bdraws? |into your hand|connive|investigate)", _text(card)):
         s += 1.0  # a cheap repeated source of cards (Dark Confidant, Ledger Shredder, Tymna)
     if cmc <= 2 and CLONE_RE.search(_text(card)):
         s += 1.5  # a 1-2 mana copy of the best creature on the table, or of a combo piece (Phantasmal Image)

@@ -948,6 +948,8 @@ class Engine:
                         continue
                     if set(cand.reasons) & DUD_REASONS:
                         continue  # never offer a card whose own text does nothing here
+                    if bracket >= 5 and effective_cmc(cand.card, cand.card.tags["roles"]) >= 5 and not cheat_fits(cand.card, profile.get("cheat")):
+                        continue  # cEDH: never suggest a 5+ drop the commander doesn't put into play (Wildfire, Ember Swallower)
                     if proven(weak.card) and cand.card.tags["power"] < weak.card.tags["power"]:
                         continue  # don't trade a proven card for a weaker one that only wins on "it's a Human"
                     if staple(weak.card) and not staple(cand.card):
@@ -1033,6 +1035,8 @@ class Engine:
                         break
                     if cand.card.name in used or cand.card.name in in_deck or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
                         continue
+                    if bracket >= 5 and effective_cmc(cand.card, cand.card.tags["roles"]) >= 5 and not cheat_fits(cand.card, profile.get("cheat")):
+                        continue
                     if cand.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
                         continue
                     if "tutor" in cand.card.tags["roles"] and tutors_now >= br.RULES[bracket]["max_tutors"]:
@@ -1041,11 +1045,18 @@ class Engine:
                     # and doesn't do a job the deck is short on
                     scarce = {r for r in GAP_ROLES if counts.get(r, 0) <= targets.get(r, 0)}
                     # a job the deck clearly chose (Lucas' Thrasios: five hatebears) isn't cut to fill another quota
+                    # (well beyond what the bracket asks: 3 hatebears where it asks for none, not 11 interaction where it asks 10)
                     chosen_jobs = {r for r in ("stax", "tutor", "interaction", "draw", "ramp")
-                                   if sum(r in pick_roles(q) and q.card.name not in outs for q in nonland) >= 3}
+                                   if (n_r := sum(r in pick_roles(q) and q.card.name not in outs for q in nonland)) >= 3
+                                   and n_r >= 1.5 * targets.get(r, 0)}
                     out = next((p for p in sorted(nonland, key=lambda p: p.score)
                                 if p.card.name not in protected and p.card.name not in outs and not proven(p.card)
-                                and not ("haymaker" in p.reasons and p.synergy > 0) and not pick_roles(p) & (scarce | chosen_jobs)
+                                # a quota never costs the deck a finisher (Kokusho, Throne of the God-Pharaoh), a haymaker
+                                # (Back to Basics, Mob Rule), what this commander's tournament lists play (Invigorate in
+                                # Selvala), or a card we don't understand (Opposition, Vicious Shadows): those get asked about
+                                and not is_haymaker(p.card) and "haymaker" not in p.reasons and "tournament" not in p.reasons
+                                and "wincon" not in pick_roles(p) and pick_roles(p) - {"wincon"}
+                                and not pick_roles(p) & (scarce | chosen_jobs) and p.score < avg_score
                                 and (p.synergy <= 0 or same_job(p, cand))  # don't cut the plan (Missy's edicts) for a tutor
                                 and p.score < cand.score), None)
                     if out is None:
