@@ -649,3 +649,20 @@ def test_missy_keeps_its_plan_cards(db, engine):
             if w.card.name in ("Ixidron", "Reaper from the Abyss", "Etrata, Deadly Fugitive"):
                 # only for something that does the same part of the plan (another face-down wipe, another death payoff)
                 assert set(w.reasons) & set(c.reasons) - {"underdog", "tournament", "interaction", "wipe", "wincon"}, (b, w.card.name, c.card.name)
+
+
+def test_an_expensive_commander_wants_a_lower_curve(engine):
+    # Lucas (Missy): "como Missy ya cuesta 6 maná la curva debería ser baja… el Reaper es de bracket 4"
+    from collections import Counter
+    from commander_builder.engine import pick_roles
+    names = ["Missy", "Reaper from the Abyss", "Relic of Sauron", "Wound Reflection", "Unholy Annex // Ritual Chamber",
+             "Viscera Seer", "Sol Ring", "Arcane Signet", "Innocent Blood"]
+    deck = Counter({n: 1 for n in names})
+    deck.update({"Island": 20, "Swamp": 20, "Mountain": 20})
+    r = engine.analyze(deck, "Missy", 4)
+    assert any("tu comandante ya cuesta 6" in w for w in r["weaknesses"]), r["weaknesses"]
+    for w, c, why, _ in r["swaps"]:
+        if w.card.name == "Reaper from the Abyss":  # an on-plan finisher earns its cost in B4: only another finisher
+            assert "wincon" in pick_roles(c) and not (why and why[0].startswith("Curva alta")), c.card.name
+        if why and why[0].startswith("Curva alta"):
+            assert pick_roles(w) - {"wincon"} <= pick_roles(c), (w.card.name, c.card.name)  # all of its job, cheaper

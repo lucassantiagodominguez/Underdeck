@@ -196,6 +196,7 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 - Un motor de robo ("whenever", "at the beginning of": Dark Confidant) no se cambia por un robo de una vez (Brainstorm).
 - Nada que cueste más de 2 manás más que la carta que sale (salvo haymaker por haymaker).
 - Una carta del plan (sinergia ≥ 1.5) solo sale por otra con más sinergia.
+- **Comandante caro** (5 o más de valor de maná, sin ser de maná grande): el límite de curva baja 0.2 por cada maná arriba de 4 (hasta −0.4: Missy en B4 pide ≤ 2.7), y el pase de curva mira cartas de 4 o más (no 5). El pase de curva solo cambia por algo que hace **todo** el trabajo de la carta (Relic of Sauron, ramp y robo → Deadly Dispute) y nunca saca un finisher del plan (wincon con sinergia) por debajo de cEDH; en el pase principal, ese finisher solo sale por otra wincon (Lucas, Missy 6/12: "el Reaper es de bracket 4").
 - Una carta que hace un rol **y** además el plan (Ixidron: wipe que deja criaturas boca abajo para Missy; Reaper from the Abyss: removal con morbid en aristócratas) solo sale por otra que comparta esa razón de plan, también en el pase de curva (Lucas, Missy 6/12).
 - Los cambios por un rol que falta no sacan cartas de un trabajo que el mazo eligió (3 o más de stax, tutores, interacción, robo o ramp).
 

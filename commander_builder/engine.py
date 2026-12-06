@@ -856,9 +856,15 @@ class Engine:
             weaknesses.append(f"Pocas tierras: {lands} para una curva promedio de {avg:.2f} (recomendado ~{rec_lands})")
         elif lands > rec_lands + 2:
             weaknesses.append(f"Muchas tierras: {lands} (recomendado ~{rec_lands})")
-        curve_max = CURVE_MAX[bracket] + (0.8 if (profile["themes"].get("big_mana") or {}).get("enabler") else 0.0)
+        big_mana = (profile["themes"].get("big_mana") or {}).get("enabler")
+        # Lucas (Missy): "como Missy ya cuesta 6 maná la curva debería ser baja": the turns spent casting an expensive
+        # commander aren't spent on the 99, so the rest of the deck has to be cheaper
+        cmd_cmc = max((c.cmc for c in cmds), default=0)
+        pricey_cmd = cmd_cmc >= 5 and not big_mana
+        curve_max = CURVE_MAX[bracket] + (0.8 if big_mana else 0.0) - (0.2 * min(2, cmd_cmc - 4) if pricey_cmd else 0.0)
         if avg > curve_max:
-            weaknesses.append(f"Curva alta para Bracket {bracket}: promedio {avg:.2f} (conviene ≤ {curve_max:.1f})")
+            weaknesses.append(f"Curva alta para Bracket {bracket}: promedio {avg:.2f} (conviene ≤ {curve_max:.1f}"
+                              + (f", tu comandante ya cuesta {cmd_cmc:g}" if pricey_cmd else "") + ")")
         on_plan = sum(p.synergy > 0 for p in nonland)
         (strengths if on_plan >= len(nonland) * 0.5 else weaknesses).append(
             f"{on_plan}/{len(nonland)} cartas trabajan con el plan del comandante ({', '.join([label(t) for t in profile['themes']] + ['tribal ' + '/'.join(sorted(profile['typal']))] * bool(profile['typal'])) or 'sin tema claro'})")
@@ -946,6 +952,8 @@ class Engine:
                         continue  # don't trade a proven card for a weaker one that only wins on "it's a Human"
                     if staple(weak.card) and not staple(cand.card):
                         continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
+                    if bracket < 5 and "wincon" in pick_roles(weak) and weak.synergy > 0 and "wincon" not in pick_roles(cand):
+                        continue  # an on-plan finisher (Reaper from the Abyss in Missy) only goes for another finisher
                     if "haymaker" in weak.reasons and "haymaker" not in cand.reasons:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
                     if weak.synergy >= 1.5 and (cand.synergy <= weak.synergy or not plan_of(weak) <= set(cand.reasons)):
@@ -980,16 +988,19 @@ class Engine:
                 n_curve = 0
                 heavy = sorted((p for p in nonland if p.card.name not in protected and p.card.name not in outs_c
                                 and not is_haymaker(p.card) and p.synergy < 1.5 and not proven(p.card)
+                                # an on-plan finisher (Reaper from the Abyss in Missy) earns its cost below cEDH
+                                and not (bracket < 5 and "wincon" in pick_roles(p) and p.synergy > 0)
                                 and not cheat_fits(p.card, profile.get("cheat"))
-                                and effective_cmc(p.card, p.card.tags["roles"]) >= 5), key=lambda p: -p.card.cmc)
+                                and effective_cmc(p.card, p.card.tags["roles"]) >= (4 if pricey_cmd else 5)),
+                               key=lambda p: (-p.card.cmc, p.score))
                 for weak in heavy:
                     if n_curve >= 3:
                         break
                     wr = pick_roles(weak) - {"wincon"}
                     wc = effective_cmc(weak.card, weak.card.tags["roles"])
                     for cand in cands:
-                        if cand.card.name in used or not wr & pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
-                            continue
+                        if cand.card.name in used or not wr or not wr <= pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
+                            continue  # "the same job": all of it (Relic of Sauron ramps AND draws)
                         weak_plan = plan_of(weak) - {"tournament", "haymaker"}
                         if weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
                             continue  # cheaper, but off-plan: Ixidron (wipe that feeds Missy) isn't swapped for Cyclonic Rift
@@ -999,7 +1010,8 @@ class Engine:
                             continue
                         if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
                             continue
-                        msg = (f"Curva alta para Bracket {bracket} (promedio {avg:.2f}): hace lo mismo por "
+                        msg = (f"Curva alta para Bracket {bracket} (promedio {avg:.2f}"
+                               + (f", y tu comandante ya cuesta {cmd_cmc:g}" if pricey_cmd else "") + "): hace lo mismo por "
                                f"{int(wc - effective_cmc(cand.card, cand.card.tags['roles']))} maná menos.")
                         swaps.append((weak, cand, [msg], self.why_better(weak, cand)))
                         used.add(cand.card.name)
