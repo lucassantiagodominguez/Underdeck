@@ -191,7 +191,7 @@ THEMES = {
                      r"enchantment spells (you cast )?cost|for each aura|enchanted by"),
     "lifegain": (r"you gain (\d+|x|that much) life|lifelink|gain life equal",
                  r"whenever you gain life|if you would gain life|for each 1 life you gained|life total becomes"),
-    "landfall": (r"play an additional land|search your library for [^.]*(lands?|forests?|plains|islands?|swamps?|mountains?)( cards?)?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (up to \w+ )?(target|a) land cards?",
+    "landfall": (r"play an additional land|search your library for [^.]*(lands?|forests?|plains|islands?|swamps?|mountains?)( cards?)?[^.]*battlefield|put (a|up to \w+) land cards?[^.]*onto the battlefield|return (up to \w+ )?(target|a) land cards?|play lands from your graveyard|(return|put) all land cards from your graveyard",
                  r"landfall|whenever a land (you control )?enters|for each land you control|lands you control"),
     "blink": (r"exile (another )?target [^.]*(creature|permanent)[^.]* you control[^.]*return (it|that card)|exile (this creature|~|it), then return (it|that card) to the battlefield|flicker|blink|return (another )?target (nonland )?(creature|permanent) you control to its owner's hand",
               r"when [^.]* enters|whenever (a|another) (creature|nontoken creature) (you control )?enters"),
@@ -909,14 +909,15 @@ def is_haymaker(card: Card) -> bool:
 
 
 ALT_WIN_RE = re.compile(r"(if|as long as) (you control|there are) [^.]*(\w+) or more[^.]*you win the game|"
-                        r"you win the game if you control|if [^.]*(twenty|\d{2}|eight|ten|seven) or more [^.]*you win the game")
+                        r"you win the game if you control|while your library has no cards in it, you win the game|if [^.]*(twenty|\d{2}|eight|ten|seven) or more [^.]*you win the game")
 
 
 def _is_haymaker(card: Card) -> bool:
     if card.is_land:
         return False
     if ALT_WIN_RE.search(card.text) and not re.search(r"take an extra turn|each opponent loses (half|\d{2})", card.text):
-        return False  # Revel in Riches, Mechanized Production: a slow alt-win you build towards, not a game-ender
+        return False  # Revel in Riches, Mechanized Production: a slow alt-win you build towards, not a game-ender;
+        # Laboratory Maniac: a combo piece, it wins only with what empties your library
     if is_mld(card) and card.cmc >= 3 and card.cmc + activation_mana(card) <= 7:
         return True  # with your board already out, nobody else gets to play the game (not Ember Swallower: 4 + 7 for it)
     if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):

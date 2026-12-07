@@ -153,7 +153,7 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
   - Cupos (`plan_targets` con las cartas del mazo, al analizar): curva ≤ 2.5 con comandante ≤ 3 pide ramp ≤ 8 (10 en B5); 6+ counters (o pillowfort, que cuenta doble) con un comandante que no es wincon bajan la protección a 1; si robar es el plan (payoff de wheels o draw_matters), el comandante no descuenta robo.
 - **Listas de referencia** (6/12, Lucas: "quiero que la app me genere listas como la tuya"; `tests/test_referencias.py`): la app arma en B4 los 13 comandantes de `tests/decks/*.txt` y mide cuántos hechizos de la lista a mano elige (coincidencia) y cuánta basura agrega (cartas que la lista a mano no juega, con ranking EDHREC > 8000 y que no vienen de un combo). Los umbrales son lo medido menos un margen: si una regla nueva empeora las listas, no se publica. Con la colección de Lucas pasó de 398/843 a 461/843 y la basura de 101 a 39. Reglas que salieron de ahí:
   - Enablers solo por tipo (`type_only`: artefacto o encantamiento que no dice nada del tema, cualquier criatura para `creature_spells`, cualquier instant/sorcery para `spellslinger`, cualquier permanente para `permanent_recast`) suman 0.4× de sinergia: encajar por tipo no alcanza para entrar. El texto de artefactos/encantamientos solo cuenta como enabler si crea tokens de ese tipo; los payoffs incluyen reducciones de costo y "artifact creatures you control", "for each aura", "enchanted by".
-  - B4 también baja: si la popularidad general es menor que el poder por reglas, el poder baja `B4_DOWN (0.4) ×` la diferencia (la mitad si la carta tiene sinergia ≥ 1). Así relleno desconocido no le gana a staples (antes en B4 la popularidad solo subía).
+  - B4 también baja: si la popularidad general es menor que el poder por reglas, el poder baja `B4_DOWN ×` la diferencia (la mitad si la carta tiene sinergia ≥ 1). Así relleno desconocido no le gana a staples (antes en B4 la popularidad solo subía).
   - Combos en B3/B4 (`combo_pieces_ok`): las piezas que no son el comandante necesitan puntaje ≥ 5.5 y promedio ≥ 6.5; un combo de cartas malas ya no entra solo por ser combo.
   - Bonus chicos: ramp verde que pone tierras con costo ≤ 3 (+0.4), Talisman/Signet que da 2+ colores de la identidad (+0.6). Hosers de un color (Pyroblast, Red Elemental Blast: solo apuntan a hechizos o permanentes de un color) restan 1.5 (`color_hoser`).
   - Haymaker: una criatura solo cuenta como haymaker si su texto lo es, si el comandante la pone en juego o si es enabler de "big"; las condiciones de "you win the game" (Revel in Riches) no son haymaker.
@@ -162,6 +162,16 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
   - Cupos de rol: cuentan por `Pick.reasons` (el rol por el que entra la carta), no por todos los roles que tiene.
   - Cartas que no son cartas: Scryfall marca hojas de stickers como legales; `carddb.DECK_TYPES_RE` exige un tipo de carta real.
   - El cache de tags (`tagcache`, la web) guarda también `type_only`.
+- **Listas de referencia, segunda vuelta** (6/12, Lucas: "corregir todo"): con todas las cartas disponibles la app llenaba el tema principal (Reyav 59 equipos/auras de 67 hechizos contra 34 a mano; The Rani 31 cartas de goad contra 11) y dejaba afuera staples (Boots, Talismans). Reglas:
+  - Calidad en B4 (`Engine._b4_quality`): para escalar la sinergia, el poder por reglas se lleva hasta la popularidad general si esta es menor (`B4_QPOP = 1.0`). Piso 0.4 para lo que alimenta al comandante (`B4_FEEDS_FLOOR`) y 0.7 para el plan central (`B4_CORE_FLOOR`; antes el plan central no se escalaba).
+  - Rendimiento decreciente por tema en el relleno (`THEME_CAP = 20`, `THEME_SAT = 1.0`): con 20 cartas de un tema, una más resta su sinergia (hasta 3).
+  - `B4_DOWN = 0.8`: el relleno casi no jugado baja más.
+  - Stax que no es el plan (`STAX_CAP = 4`): sin payoff de stax en el comandante, desde la quinta pieza que solo es stax resta 1.5 en el relleno (Cursed Totem, Meekstone, Ferocidon).
+  - Ganar con la biblioteca vacía (Laboratory Maniac, Jace) no es haymaker: es pieza de combo y entra por el combo.
+  - Criaturas de 8+ manás que se castean a mano no entran en B3/B4 (Ulamog en Niv-Mizzet), salvo por combo, si el comandante las pone en juego o si genera mucho maná.
+  - Un tema elegido a mano no se escala ni tiene límite por tema.
+  - Jugar o devolver tierras del cementerio (Crucible, Ramunap, Splendid Reclamation) es enabler de landfall.
+  - Resultado: con la colección de Lucas 475/843 y basura 8; con todas las cartas 306 coincidencias y basura 19 (antes 229 y 115).
 - Bracket 5: `cedh_power + 0.6·sinergia + 0.4 + bonus` (premia maná rápido, tutores baratos, interacción gratis; castiga lo caro salvo haymakers).
 - **bonus de cheat**: si el comandante la pone en juego, se le devuelve la penalidad por costo y se suma `bomb_score` (+1 si es haymaker; ×0.4 si es chica). Criaturas chicas sin rol en comandantes de biblioteca: −2 de sinergia (`cheat_dud`).
 
@@ -169,7 +179,7 @@ Base 4; barato suma, caro (>5) resta; instant/flash, efectos repetibles, que esc
 
 ### Sinergia efectiva y B4
 
-`Engine.score` (B3/B4): sinergia > 2.5 suma la mitad del exceso (temas superpuestos), salvo razones de plan central (`typal*`, `trigger_attacker`, `cheat`, `recur_target`, `mld_board`). En B4, sin plan central, la sinergia se multiplica por `clamp((power − 3.5)/3, 0.4, 1)`, el peso es 1.0 (B3: 1.3) y el poder base sube `B4_POPULARITY (0.6) × (popular_quality − poder)` si la popularidad general es mayor, o baja `B4_DOWN (0.4)` (la mitad con sinergia ≥ 1) si es menor. `tools/edhrec_audit.py` compara un armado con la página de EDHREC del comandante (solo diagnóstico).
+`Engine.score` (B3/B4): sinergia > 2.5 suma la mitad del exceso (temas superpuestos), salvo razones de plan central (`typal*`, `trigger_attacker`, `cheat`, `recur_target`, `mld_board`). En B4, sin plan central, la sinergia se multiplica por `clamp((power − 3.5)/3, 0.4, 1)`, el peso es 1.0 (B3: 1.3) y el poder base sube `B4_POPULARITY (0.6) × (popular_quality − poder)` si la popularidad general es mayor, o baja `B4_DOWN (0.8)` (la mitad con sinergia ≥ 1) si es menor; la sinergia se escala por `_b4_quality` (poder llevado a la popularidad), también en el plan central (piso 0.7). `tools/edhrec_audit.py` compara un armado con la página de EDHREC del comandante (solo diagnóstico).
 
 ### Mazos de torneo (`cedh_meta.commander_cards`, `engine.tourney_weights`)
 

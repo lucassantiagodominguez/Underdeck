@@ -450,7 +450,8 @@ def scaling_needs(card: Card) -> list[tuple[str, str, float]]:
         out.append(("creatures", "", 8))  # an equipment needs carriers, not a swarm (the commander counts)
     elif not card.is_land and (re.search(r"for each creature you control|number of creatures you control|creatures you control (gain [^.]*and )?(get|have)|"
                                           r"whenever (a|another) creature you control (dies|attacks|enters)|sacrifice (a|another) creature", t)):
-        out.append(("creatures", "", 15))
+        # a card that makes its own army (Elspeth, Sun's Champion: three soldiers a turn) needs fewer bodies around it
+        out.append(("creatures", "", 8 if re.search(r"create (two|three|four|five|x|\d+) [^.]*creature tokens", t) else 15))
     if re.search(r"^enchant creature\b(?! you control)", t, re.M) and re.search(r"whenever (this|enchanted) creature deals combat damage", t):
         out.append(("creatures", "", 15))  # Curious Obsession: it rides YOUR creature
     for ty, col in BASIC_TYPE_COLOR.items():
@@ -557,7 +558,11 @@ class DeckResult:
         return len(self.commanders) + len(self.picks) + sum(self.basics.values())
 
 
-B4_DOWN = 0.4  # B4: how much a generic card's low popularity pulls it down (only cards with no synergy)
+B4_DOWN = 0.8  # B4: how much a generic card's low popularity pulls it down (only cards with no synergy)
+THEME_CAP, THEME_SAT = 20, 1.0  # B4: cards of one theme before more of it count less, and how much
+B4_FEEDS_FLOOR, B4_CORE_FLOOR, B4_QPOP = 0.4, 0.7, 1.0  # B4 synergy scaling floors and the pull of popularity on it
+STAX_CAP = 4  # B4: stax pieces in a deck whose commander doesn't pay off stax, before more of them count less
+NOT_THEMES = {"tournament", "haymaker", "big_mana_payoff", "wincon"}  # pick reasons that aren't a deck theme
 B4_POPULARITY = 0.6  # on top of roles.POPULARITY_WEIGHT, only in Bracket 4
 TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
 
@@ -585,6 +590,14 @@ class Engine:
         self.log = log
 
     # ------------------------------------------------------------------ scoring
+    def _b4_quality(self, card, base_power: float) -> float:
+        """How good a card is for scaling its synergy: its power by rules, pulled toward its general popularity in B4
+        when fewer people play it than the rules think (an obscure equipment isn't a Sword of Feast and Famine)."""
+        pop = popular_quality(card) if self.bracket == 4 else None
+        if pop is None or pop >= base_power:
+            return base_power
+        return base_power + B4_QPOP * (pop - base_power)
+
     def score(self, card: Card, profile: dict) -> Pick:
         tag_card(card)
         syn, reasons = synergy(card, profile)
@@ -679,13 +692,17 @@ class Engine:
             core = core or any(t in reasons for t in profile.get("chosen", ()) if not t.startswith("typal:"))
             # overlapping themes (graveyard + reanimator both see "mill") shouldn't stack without limit
             syn_eff = syn if syn <= 2.5 or core else 2.5 + 0.5 * (syn - 2.5)
+            picked = any(t in reasons for t in profile.get("chosen", ()))
+            if self.bracket == 4 and core and not picked:  # a theme the player picked counts in full
+                # even the plan's own pieces: among many goad cards or Elves, the ones people actually play first
+                syn_eff *= min(1.0, max(B4_CORE_FLOOR, (self._b4_quality(card, base_power) - 3.5) / 3))
             if self.bracket >= 4 and not core:
                 # Optimized: a weak card doesn't get in on a generic theme alone (Ghoulsteed over Demonic Tutor, Lucas).
                 # A card that FEEDS what the commander cashes in (an equipment for Reyav, a spell for Niv-Mizzet) keeps
                 # most of it: it's the engine of the plan (catalog F3)
                 feeds = any((card.tags["themes"].get(t) or {}).get("enabler") and w.get("payoff", 0) >= 1.5 and t in reasons
                             for t, w in profile["themes"].items() if t not in ("spellslinger", "creature_spells", "legends", "draw_matters"))
-                syn_eff *= min(1.0, max(0.75 if feeds else 0.4, (base_power - 3.5) / 3))
+                syn_eff *= min(1.0, max(B4_FEEDS_FLOOR if feeds else 0.4, (self._b4_quality(card, base_power) - 3.5) / 3))
             # repeatable damage or drain to every opponent, fed by the plan (Guttersnipe in Niv-Mizzet): a way to win
             if syn > 0 and "wincon" not in roles and re.search(
                     r"(whenever|at the beginning)[^.]*(deals? \d+ damage to each opponent|each opponent loses \d+ life)", _text(card)):
@@ -801,10 +818,13 @@ class Engine:
         chosen: dict[str, Pick] = {}
         state = {"gc": 0, "et": 0, "tutor": 0, "mld": 0}
 
-        def can_add(p: Pick) -> bool:
+        def can_add(p: Pick, combo: bool = False) -> bool:
             c = p.card
             if c.name in chosen:
                 return False
+            if (bracket < 5 and not combo and c.is_creature and effective_cmc(c) >= 8
+                    and not cheat_fits(c, profile.get("cheat")) and not (profile["themes"].get("big_mana") or {}).get("enabler")):
+                return False  # an 8+ mana body cast from hand is too slow at an optimized table (Ulamog in Niv-Mizzet)
             if c.game_changer and state["gc"] >= rules["max_game_changers"]:
                 return False
             if br.is_mld(c) and state["mld"] >= MAX_MLD:
@@ -849,7 +869,7 @@ class Engine:
                     if c in combos:
                         continue
                     pieces = [picks_all[n] for n in c.cards if n in picks_all and n not in chosen]
-                    if len(pieces) > 4 or not all(can_add(p) for p in pieces):
+                    if len(pieces) > 4 or not all(can_add(p, combo=True) for p in pieces):
                         continue
                     if bracket < 5 and not combo_pieces_ok(c, picks_all, cmd_names):
                         continue
@@ -913,7 +933,19 @@ class Engine:
         def filler_value(p: Pick) -> float:
             # roles already above target are worth less (avoid 20 ramp pieces)
             over = sum(1 for r in set(p.reasons) & set(targets) if count(r) >= targets[r] + 2)
-            return p.score - 0.9 * over
+            v = p.score - 0.9 * over
+            if bracket == 4:
+                # diminishing returns on a theme (reference lists, Lucas 6/12): past THEME_CAP cards of a theme, one more
+                # obscure equipment for Reyav or goad card for The Rani is worth less than a staple (Boots, a Talisman)
+                th = plan_of(p) - NOT_THEMES
+                if th and not th & set(profile.get("chosen", ())) and all(sum(t in q.reasons for q in chosen.values()) >= THEME_CAP for t in th):
+                    v -= THEME_SAT * min(p.synergy, 3.0)
+                # stax that isn't the plan: a few pieces are good (Opposition Agent, Propaganda), a pile of symmetrical
+                # locks (Cursed Totem, Meekstone, Ferocidon) is not what the deck does
+                if set(p.reasons) & PICK_ROLES == {"stax"} and not (profile["themes"].get("stax") or {}).get("payoff") \
+                        and sum(set(q.reasons) & PICK_ROLES >= {"stax"} for q in chosen.values()) >= STAX_CAP:
+                    v -= 1.5
+            return v
         remaining = [p for p in spells if p.card.name not in chosen]
         while len(chosen) < slots and remaining:
             remaining.sort(key=filler_value, reverse=True)
