@@ -1,0 +1,68 @@
+1 Hapatra, Vizier of Poisons
+1 Sol Ring
+1 Arcane Signet
+1 Birds of Paradise
+1 Llanowar Elves
+1 Elvish Mystic
+1 Fyndhorn Elves
+1 Talisman of Resilience
+1 Nature's Lore
+1 Three Visits
+1 Farseek
+1 Sakura-Tribe Elder
+1 Sylvan Library
+1 The One Ring
+1 Skullclamp
+1 Black Market Connections
+1 Night's Whisper
+1 Grim Haruspex
+1 Dark Confidant
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Worldly Tutor
+1 Diabolic Intent
+1 Yawgmoth, Thran Physician
+1 Nest of Scarabs
+1 Fynn, the Fangbearer
+1 Ichor Rats
+1 Contagion Clasp
+1 Woodfall Primus
+1 Puppeteer Clique
+1 Gifted Aetherborn
+1 Vraska, Swarm's Eminence
+1 Pollenbright Druid
+1 Thornweald Archer
+1 Ashnod, Flesh Mechanist
+1 Massacre Wurm
+1 Ophiomancer
+1 Hornet Queen
+1 Ashnod's Altar
+1 Viscera Seer
+1 Blood Artist
+1 Grave Pact
+1 Pitiless Plunderer
+1 Morbid Opportunist
+1 Bastion of Remembrance
+1 Mirkwood Bats
+1 Bitterblossom
+1 Assassin's Trophy
+1 Beast Within
+1 Infernal Grasp
+1 Feed the Swarm
+1 Go for the Throat
+1 Putrefy
+1 Abrupt Decay
+1 Nature's Claim
+1 Snuff Out
+1 Reclamation Sage
+1 Ravenous Chupacabra
+1 Toxic Deluge
+1 Swiftfoot Boots
+1 Lightning Greaves
+1 Veil of Summer
+1 Craterhoof Behemoth
+1 Eternal Witness
+1 Animate Dead
+1 Command Tower
+17 Forest
+17 Swamp

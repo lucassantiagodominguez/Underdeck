@@ -29,6 +29,9 @@ def _reasons_es(p) -> list[str]:
     return [label(r) for r in p.reasons if not r.startswith(("tournament", "underdog"))][:4]
 
 
+CLEAR_WIN = 1.5  # points a card must beat the weakest card doing its job by
+
+
 def card_fit(engine: Engine, name: str, decks: list[dict], default_bracket: int = 4, log=lambda m: None) -> dict:
     """decks: [{"name", "cards": Counter, "commanders": [..] (optional), "bracket": int|None}]."""
     card = engine.db.get(name)
@@ -78,7 +81,13 @@ def card_fit(engine: Engine, name: str, decks: list[dict], default_bracket: int 
             rival = next((p for p in nonland if set(p.reasons) & mine and p.card.name not in r["protected"]), None)
             if rival:
                 row.update(rival=rival.card.name, rival_image=rival.card.image, rival_score=round(rival.score, 1))
-            if me.synergy > 0:
+            if rival and me.synergy > 0 and me.score >= rival.score + CLEAR_WIN and me.score >= floor:
+                # the analysis spent that slot on another card from the collection (Mila over Tormenting Voice), but the
+                # question here is about THIS card: it clearly beats the weakest card doing its job, so it goes in
+                rows.append(dict(row, status="entra", out=rival.card.name, out_image=rival.card.image,
+                                 out_score=round(rival.score, 1), why=["Cumple el mismo rol o plan y le gana con claridad."],
+                                 why_out=[f"Puntaje {rival.score:.1f} contra {me.score:.1f}."]))
+            elif me.synergy > 0:
                 text = ("Encaja con el plan (" + ", ".join(row["plan"]) + "), pero no le gana con claridad a ninguna carta del mazo."
                         if row["plan"] else "Encaja con el plan, pero no le gana con claridad a ninguna carta del mazo.")
                 rows.append(dict(row, status="encaja", text=text, floor=round(floor, 1)))

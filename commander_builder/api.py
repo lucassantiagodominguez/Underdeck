@@ -442,7 +442,7 @@ def combo_json(c: Combo, db: CardDB | None = None) -> dict:
     steps = [s.strip() for s in c.description.split("\n") if s.strip()]
     return {"summary": combo_summary(c), "cards": cards, "produces": [feature_es(f) for f in c.produces], "produces_en": list(c.produces),
             "steps": steps, "mana": c.mana_needed, "prerequisites": c.prerequisites, "missing": list(c.missing),
-            "url": "" if c.id.startswith("chain") else f"https://commanderspellbook.com/combo/{c.id}/", "size": c.size, "wins": c.wins, "requires": list(c.requires), "group": c.group}
+            "url": "" if c.id.startswith("chain") else f"https://commanderspellbook.com/combo/{c.id}/", "size": c.size, "wins": c.wins, "requires": list(c.requires), "group": c.group, "offplan": c.offplan}
 
 
 def _roles_block(counts: dict, targets: dict) -> list[dict]:

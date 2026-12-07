@@ -25,6 +25,7 @@ class Combo:
     zones: dict | None = None  # card -> where it must be (hand, battlefield, graveyard…)
     requires: tuple[str, ...] = ()
     payoff: str = ""  # the card that turns an infinite loop into a win (catalog N6): a support piece, not part of the loop
+    offplan: bool = False  # B3/B4: a piece does nothing alone in this deck (Oracle in +1/+1 counters): offered, not built in
     group: str = ""  # how it's listed: "Comandante + 1 carta", "2 cartas", "3 cartas"…  # generic extra pieces ("a creature with persist") on top of the named cards
 
     @property

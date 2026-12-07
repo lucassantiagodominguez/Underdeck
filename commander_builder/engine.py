@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import replace, dataclass, field
 
 from . import bracket as br
 from .carddb import Card, CardDB
@@ -111,7 +111,26 @@ def combo_pieces_ok(c: Combo, picks: dict, cmd_names) -> bool:
     """B3/B4 (reference lists, Lucas 6/12): a combo earns its slots only if its pieces are decent cards on their own.
     Skilled Animator + Conqueror's Galleon + Time Warp + Aetherflux is four dead draws; Consultation + Oracle isn't."""
     sc = [picks[n].score for n in c.cards if n not in cmd_names and n in picks]
-    return not sc or (min(sc) >= COMBO_MIN_PIECE and sum(sc) / len(sc) >= COMBO_MIN_AVG)
+    if sc and (min(sc) < COMBO_MIN_PIECE or sum(sc) / len(sc) < COMBO_MIN_AVG):
+        return False
+    # Lucas 7/12: "si me toca Thassa's Oracle en un mazo de contadores sin la otra pieza, me lo meto en el culo". Every
+    # piece has to do something here when it's drawn alone: a job (ramp, draw, removal, a tutor that finds the other
+    # piece) or a part in the commander's plan. Hermit Druid + Oracle in a +1/+1 counters deck is a foreign plan
+    if any(n in cmd_names for n in c.cards):
+        return True  # a line built on the commander IS the plan (Sharuum + Phyrexian Metamorph + Marionette Apprentice)
+    return all(n in cmd_names or n not in picks or picks[n].synergy >= 1.0 or set(picks[n].reasons) & STANDALONE_JOBS
+               for n in c.cards)
+
+
+OFFPLAN_SHOWN = 3
+OFFPLAN_GROUP = "Otra línea posible en estos colores (no sale del plan del mazo)"
+
+
+def offplan(c: Combo) -> Combo:
+    return replace(c, offplan=True, group=OFFPLAN_GROUP)
+
+
+STANDALONE_JOBS = {"ramp", "draw", "interaction", "tutor", "protection", "recursion", "stax", "wipe"}
 
 
 COMBO_MIN_PIECE, COMBO_MIN_AVG = 5.5, 6.5
@@ -669,7 +688,9 @@ class Engine:
                 syn -= 2.0  # a small vanilla-ish creature is a wasted reveal
                 reasons = reasons + ["cheat_dud"]
         if big.get("enabler") and card.cmc >= 6 and (is_haymaker(card) or roles & {"wincon", "draw"}):
-            bonus += min(2.5, (card.cmc - 5) * 0.5)  # the commander makes lots of mana (Selvala): big spells are castable
+            # the commander makes lots of mana (Selvala): big spells are castable. Only a game-ender gets the full bonus,
+            # a big body that does little (Ancient Stone Idol) isn't better than Craterhoof just for costing more
+            bonus += min(2.5 if is_haymaker(card) else 1.0, (card.cmc - 5) * 0.5)
             reasons = reasons + ["big_mana_payoff"]
         t = (profile.get("tourney") or {}).get(card.name)
         if t and not card.is_land:
@@ -818,12 +839,17 @@ class Engine:
         chosen: dict[str, Pick] = {}
         state = {"gc": 0, "et": 0, "tutor": 0, "mld": 0}
 
+        # a deck that goes wide (tokens, creature spells, attack triggers): Craterhoof ends the game even hard-cast
+        wide_plan = bool(profile.get("typal")) or any((profile["themes"].get(t) or {}).get("payoff")
+                                                      for t in ("tokens", "creature_spells", "attack", "aristocrats", "blink"))
+
         def can_add(p: Pick, combo: bool = False) -> bool:
             c = p.card
             if c.name in chosen:
                 return False
             if (bracket < 5 and not combo and c.is_creature and effective_cmc(c) >= 8
-                    and not cheat_fits(c, profile.get("cheat")) and not (profile["themes"].get("big_mana") or {}).get("enabler")):
+                    and not cheat_fits(c, profile.get("cheat")) and not (profile["themes"].get("big_mana") or {}).get("enabler")
+                    and not (HAYMAKER_RE.search(c.text) and wide_plan)):
                 return False  # an 8+ mana body cast from hand is too slow at an optimized table (Ulamog in Niv-Mizzet)
             if c.game_changer and state["gc"] >= rules["max_game_changers"]:
                 return False
@@ -885,6 +911,14 @@ class Engine:
                         add(picks_all[n], "combo")
                 combos.append(best)
             combo_alts = pick_alternatives([c for c in ok if c not in combos], combos, cmd_names)
+            if bracket < 5:
+                # combos that don't come out of the plan aren't built in (Lucas 7/12: "que me diga, mirá, en estos colores
+                # puede ir, pero que no me lo tire por default"): the best few are offered as other lines, marked
+                alts = [offplan(c) if not combo_pieces_ok(c, picks_all, cmd_names) else c for c in combo_alts]
+                extra = [offplan(c) for c in ok if c not in combos and c not in combo_alts
+                         and all(n in picks_all or n in cmd_names for n in c.cards) and not combo_pieces_ok(c, picks_all, cmd_names)]
+                combo_alts = alts + [c for c in extra if c.wins][:max(0, OFFPLAN_SHOWN - sum(c.offplan for c in alts))]
+                combo_alts.sort(key=lambda c: c.offplan)  # stable: the plan's own lines first, then the other ones
             self.log(f"Combos posibles con tu colección: {len(ok)} (uso {len(combos)}).")
         except Exception as e:  # offline or API down: build without combos
             self.log(f"No pude consultar Commander Spellbook ({e}). Sigo sin combos.")
@@ -1242,8 +1276,13 @@ class Engine:
             deck_sinks = sorted((p for p in picks if winning_sink(p.card) is not None), key=lambda p: -p.score)
             combos = chain_lines(with_sinks(r["included"], sink_cmds, [p.card for p in deck_sinks]), [p.card for p in picks], cmds)
             almost_all = with_sinks(r["almost"], sink_cmds, [p.card for p in deck_sinks])
-            owned_almost = [c for c in almost_all if self.col and all(self.col.owns(m) for m in c.missing)
+            scored_here = {p.card.name: p for p in picks} | {p.card.name: p for p in cands}
+            # B3/B4: only combos whose pieces pull their weight alone in this plan (Lucas 7/12: no Hermit Druid + Oracle
+            # in a +1/+1 counters deck); cEDH plays the best line whatever it is
+            owned_almost = [c if bracket >= 5 or combo_pieces_ok(c, scored_here, cmd_names) else offplan(c)
+                            for c in almost_all if self.col and all(self.col.owns(m) for m in c.missing)
                             and br.combo_allowed(c, bracket)]
+            owned_almost.sort(key=lambda c: c.offplan)  # the lines that come out of the plan first
             almost = owned_almost[:10]
         except Exception as e:
             self.log(f"No pude consultar Commander Spellbook ({e}).")
@@ -1258,6 +1297,8 @@ class Engine:
                       and all(n in score_of or n in cmd_names for n in c.cards)]
                 ok.sort(key=lambda c: combo_order(c, cmd_names, self.combo_value(c, cmd_names, score_of, bracket)))
                 for c in pick_alternatives(ok, combos, cmd_names):
+                    if bracket < 5 and not combo_pieces_ok(c, score_of, cmd_names):
+                        c = offplan(c)
                     c.missing = tuple(n for n in c.cards if n not in resolved and n not in cmd_names)
                     collection_combos.append(c)
             except Exception as e:

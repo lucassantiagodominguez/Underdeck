@@ -170,6 +170,8 @@ THEMES = {
                     r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn"),
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
+    "minus_counters": (r"put (a|an|one|two|three|four|x|that many|\w+) -1/-1 counters? on|-1/-1 counters? on (each|target|up to)|\bwither\b|\binfect\b|\bpersist\b|proliferate",
+                       r"whenever (you put )?(one or more )?-1/-1 counters? (is |are )?(put|placed)|whenever you put one or more -1/-1 counters|for each -1/-1 counter|with a -1/-1 counter on it"),
     "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
                      r"whenever (you|a player|each player|an opponent) casts? (an|your first|their first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
     "creature_spells": (r"^$",  # enabler = being a creature, checked via type line
@@ -668,7 +670,7 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
     return dict(profile, themes=prof, typal=typal, typal_weight=weight, chosen=list(themes))
 
 
-PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
+PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "minus_counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
                    "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens", "permanent_recast"]
 
@@ -701,6 +703,12 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             p = prof.setdefault(t, {"enabler": 0.0, "payoff": 0.0})
             p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
+    # a token payoff that counts creatures entering (Purphoros, Impact Tremors-style) gets nothing from Treasures or Clues
+    if "tokens" in prof and prof["tokens"]["payoff"]:
+        pts = " ".join(plan_text(c) for c in filter(None, (commander, partner)))
+        if re.search(r"(creature|token)s? (you control )?enters?|creature tokens?|creatures you control", pts) and not re.search(
+                r"tokens? you control(?! enter)|if you would create (one or more|a) tokens?|treasure|food|clue", pts):
+            prof["tokens"]["creature_only"] = True
     # "inverted voltron" (The Rani): the aura/equipment it hands out goads the creature it buffs, which is an
     # opponent's: that's goad, not a reason to load your own creatures with auras
     for c in filter(None, (commander, partner)):
@@ -909,7 +917,7 @@ def is_haymaker(card: Card) -> bool:
 
 
 ALT_WIN_RE = re.compile(r"(if|as long as) (you control|there are) [^.]*(\w+) or more[^.]*you win the game|"
-                        r"you win the game if you control|while your library has no cards in it, you win the game|if [^.]*(twenty|\d{2}|eight|ten|seven) or more [^.]*you win the game")
+                        r"you win the game if you control|while your library has no cards in it, you win the game|greater than or equal to the number of cards in your library, you win the game|if [^.]*(twenty|\d{2}|eight|ten|seven) or more [^.]*you win the game")
 
 
 def _is_haymaker(card: Card) -> bool:
@@ -917,7 +925,7 @@ def _is_haymaker(card: Card) -> bool:
         return False
     if ALT_WIN_RE.search(card.text) and not re.search(r"take an extra turn|each opponent loses (half|\d{2})", card.text):
         return False  # Revel in Riches, Mechanized Production: a slow alt-win you build towards, not a game-ender;
-        # Laboratory Maniac: a combo piece, it wins only with what empties your library
+        # Laboratory Maniac, Thassa's Oracle: combo pieces, they win only with what empties your library
     if is_mld(card) and card.cmc >= 3 and card.cmc + activation_mana(card) <= 7:
         return True  # with your board already out, nobody else gets to play the game (not Ember Swallower: 4 + 7 for it)
     if HAYMAKER_RE.search(card.text) and (card.cmc >= 4 or re.search(r"win the game|extra turn", card.text)):
@@ -971,6 +979,9 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             continue
         if t == "attack" and card.tags["types"] & attack_not:
             continue  # a Human attacking doesn't trigger Winota
+        if t == "tokens" and w.get("creature_only") and not ct["payoff"] and not re.search(
+                r"creature tokens?|\d+/\d+ [^.]*tokens?|populate|amass|token that's a copy of [^.]*creature", _text(card)):
+            continue  # a Treasure isn't a creature entering for Purphoros
         if t == "big_power" and profile.get("big_power_types") and not ct["payoff"] \
                 and not (card.tags["types"] & profile["big_power_types"] or "Changeling" in card.keywords):
             continue  # Minn only cares about the power of its Illusions
@@ -979,7 +990,11 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if ct["enabler"]:
             # just being an artifact for Sharuum (Meekstone) is a small plus, not a reason to play the card: the deck
             # is full of artifacts anyway (reference lists, Lucas 6/12)
-            s += (w["payoff"] + 0.4 * w["enabler"]) * (0.4 if ct.get("type_only") else 1.0)
+            k = 1.0
+            if ct.get("type_only"):
+                # a cast trigger (Chulane, Niv-Mizzet) pays per spell: a cheap one is a card that replaces itself
+                k = 0.7 if t in ("creature_spells", "spellslinger") and card.cmc <= 2 else 0.4
+            s += (w["payoff"] + 0.4 * w["enabler"]) * k
         if ct["payoff"] and (t != "untap_cmd" or w["enabler"]):  # another {T} card doesn't help untap Rowan; it does with Saryth
             s += w["enabler"] + 0.6 * w["payoff"]
         if t == "untap_cmd" and ct["payoff"] and w["enabler"] and PINGER_RE.search(card.text):
@@ -1054,7 +1069,7 @@ TYPAL_SUPPORT_RE = re.compile(r"choose a creature type|creature type of your cho
 
 
 THEME_LABEL = {
-    "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "spellslinger": "instants/sorceries",
+    "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "minus_counters": "contadores -1/-1", "spellslinger": "instants/sorceries",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
     "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels y robo para todos (group hug)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",

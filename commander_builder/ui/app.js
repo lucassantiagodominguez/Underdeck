@@ -343,7 +343,7 @@ function comboCard(k, i) {
     ${k.url ? `<p class="small"><a href="${k.url}" target="_blank" style="color:var(--accent2)">Ver en Commander Spellbook ↗</a></p>` : '<p class="small muted">Línea armada por Underdeck con combos de tu mazo.</p>'}</div>`;
 }
 function comboFold(k) {
-  return `<details class="combo-fold"><summary>${k.wins ? "🏆 " : "♾ "}${esc(k.cards.map((c) => c.name).join(" + "))}${k.missing.length ? ` <span class="muted small">(sumar: ${esc(k.missing.join(", "))})</span>` : ""}</summary>${comboCard(k)}</details>`;
+  return `<details class="combo-fold"><summary>${k.wins ? "🏆 " : "♾ "}${esc(k.cards.map((c) => c.name).join(" + "))}${k.missing.length ? ` <span class="muted small">(sumar: ${esc(k.missing.join(", "))})</span>` : ""}${k.offplan ? ` <span class="muted small">· fuera del plan, otra línea posible</span>` : ""}</summary>${comboCard(k)}</details>`;
 }
 function comboGroups(list) {
   let out = "", last = null;
