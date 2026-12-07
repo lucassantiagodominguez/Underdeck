@@ -167,6 +167,8 @@ class AppState:
             "archidekt_folder": self.extra.get("archidekt_folder", ""),
             "lan_url": getattr(self, "lan_url", ""),
             "proxy": self.extra.get("proxy", ""),
+            "proxy_policy": self.extra.get("proxy_policy", "duals"),
+            "data_date": _data_date(),
         }
 
     def add_deckbox(self, url: str) -> str:
@@ -218,14 +220,19 @@ class AppState:
         d = archidekt.fetch_deck(deck_id)
         return {"name": d["name"], "commanders": d["commanders"], "text": d["text"], "url": d["url"]}
 
-    def proxies(self, url: str, decks_text: list[str] | None = None, min_staple: int = 0) -> str:
-        """Copies owned vs. copies your decks use, for printing proxies."""
-        from .proxies import proxy_report
+    def proxies(self, url: str, decks_text: list[str] | None = None, min_staple: int = 0, policy: str | None = None) -> str:
+        """Copies owned vs. copies your decks use, for printing proxies (only what your table accepts as a proxy)."""
+        from .proxies import DEFAULT_POLICY, POLICIES, proxy_report
+        if policy in POLICIES:
+            self.settings_set("proxy_policy", policy)
+        policy = self.extra.get("proxy_policy", DEFAULT_POLICY)
         def job(log):
             decks = self._read_decks(url, decks_text, log)
-            out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0))
+            out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0), policy)
             for r in out["rows"]:
-                r["image"] = self.db.get(r["name"]).image
+                c = self.db.get(r["name"])
+                r["image"] = c.image
+                r["price"] = c.price_usd
             return out
         return self.start_job(job)
 
@@ -354,12 +361,55 @@ class AppState:
         opts += [{"key": f"typal:{t}", "label": f"tribal {t}"} for t in sorted(prof["typal"])]
         return {"detected": detected, "options": opts}
 
-    def build(self, commander: str, partner: str | None, bracket: int, themes: list[str] | None = None) -> str:
+    def deck_usage(self, log, skip_commanders: set[str] = frozenset()) -> tuple[Counter, dict[str, list[str]]]:
+        """Copies of each card your Archidekt folder's decks use, and which decks (the deck of the same commander you're
+        rebuilding doesn't count). Empty when no folder is known or it can't be read."""
+        used, where = Counter(), {}
+        folder = self.extra.get("archidekt_folder")
+        if not folder:
+            return used, where
+        try:
+            decks = self._read_decks(folder, None, log)
+        except Exception as e:
+            log(f"No pude leer tu carpeta de Archidekt ({e}); sigo sin mirar tus otros mazos.")
+            return used, where
+        for d in decks:
+            if skip_commanders and {(self.db.get(n).name if self.db.get(n) else n) for n in d.get("commanders") or []} & skip_commanders:
+                continue
+            for raw, q in d["cards"].items():
+                c = self.db.get(raw)
+                if c is None or "Basic" in c.type_line:
+                    continue
+                used[c.name] += int(q)
+                where.setdefault(c.name, []).append(d["name"])
+        return used, where
+
+    def build(self, commander: str, partner: str | None, bracket: int, themes: list[str] | None = None,
+              must: list[str] | None = None, never: list[str] | None = None, free_only: bool = False) -> str:
         def job(log):
-            eng = Engine(self.db, self.col, log=log)
-            res = eng.build(commander, bracket, partner, themes=themes)
+            cmd_names = {c.name for n in (commander, partner) if n and (c := self.db.get(n))}
+            used, where = self.deck_usage(log, cmd_names)
+            col = self.col
+            if free_only and used and col:
+                # only the copies no other deck of yours is using (Lucas 7/12: "esta carta ya está en tu Thrasios")
+                col = Collection(self.db)
+                col.qty = Counter({n: q - used[n] for n, q in self.col.qty.items() if q - used[n] > 0})
+            eng = Engine(self.db, col, log=log)
+            res = eng.build(commander, bracket, partner, themes=themes, must=must or [], never=never or [])
             self.last_build = (eng, res)
-            return serialize_build(res)
+            out = serialize_build(res)
+            owned = self.col.qty if self.col else Counter()
+            busy = 0
+            for c in out["cards"]:
+                if c["name"] in where and owned.get(c["name"], 0) - used[c["name"]] < 1:
+                    c["in_decks"] = where[c["name"]]
+                    busy += 1
+            out["usage"] = {"read": bool(self.extra.get("archidekt_folder")), "busy": busy, "free_only": bool(free_only and used)}
+            out["pins"] = {"must": must or [], "never": never or []}
+            log("Probando arranques (1000 partidas solo)…")
+            out["goldfish"] = run_goldfish([p.card for p in res.picks] + [self.db.get(b) for b, n in res.basics.items() for _ in range(n)],
+                                           res.commanders, res.combos)
+            return out
         return self.start_job(job)
 
     def why_not(self, name: str) -> dict:
@@ -415,16 +465,43 @@ class AppState:
                 plans[b] = eng.analyze(deck, commander_, b, partner_, keep=keep, themes=themes)
             out = serialize_analysis(plans[bracket])
             out["target"] = bracket
+            a = plans[bracket]
+            cmd_set = {c.name for c in a["commanders"]}
+            ninety_nine = [c for n, q in deck.items() if (c := self.db.get(n)) and c.name not in cmd_set for _ in range(int(q))]
+            log("Probando arranques (1000 partidas solo)…")
+            out["goldfish"] = run_goldfish(ninety_nine, a["commanders"], a["combos"])
             out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
                                      if k in ("swaps", "weakest", "cuts", "roles", "violations")} for b, x in plans.items()}
             return out
         return self.start_job(job)
 
 
+def _data_date() -> str:
+    """When the Scryfall card base was downloaded (desktop); the web reads data/version.json instead."""
+    import time
+    p = CACHE_DIR / "oracle-cards.jsonl.gz"
+    try:
+        return time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime)) if p.exists() and not WEB else ""
+    except OSError:
+        return ""
+
+
+def run_goldfish(cards, commanders, combos) -> dict:
+    from . import goldfish
+    try:
+        g = goldfish.simulate(cards, commanders, combos)
+    except Exception as e:  # a guide: never break a build over it
+        return {"error": str(e)}
+    if g:
+        g["summary"] = goldfish.summary(g)
+    return g
+
+
 # ------------------------------------------------------------------ serialization
 def card_json(c: Card) -> dict:
     return {"name": c.name, "image": c.image, "image_back": c.image_back, "cmc": c.cmc, "mana_cost": c.mana_cost,
-            "type": c.type_line, "url": c.scryfall_uri, "gc": c.game_changer, "text": c.oracle_text}
+            "type": c.type_line, "url": c.scryfall_uri, "gc": c.game_changer, "text": c.oracle_text,
+            "price": c.price_usd}
 
 
 def pick_json(p: Pick) -> dict:
@@ -464,7 +541,7 @@ def serialize_build(res) -> dict:
         "curve": [res.curve.get(i, 0) for i in range(8)],
         "combos": [combo_json(c, _DB.get("db")) for c in res.combos],
         "combo_alts": [combo_json(c, _DB.get("db")) for c in res.combo_alts],
-        "violations": res.violations, "notes": res.notes, "plan": res.plan,
+        "violations": res.violations, "notes": res.notes, "plan": res.plan, "mana": res.mana,
         "upgrades": [pick_json(p) for p in res.upgrades],
         "decklist": res.decklist(), "report": build_report(res), "size": res.size,
     }
@@ -477,9 +554,9 @@ def serialize_analysis(a: dict) -> dict:
         "themes": [label(t) for t in a["profile"]["themes"]] + [f"tribal {t}" for t in a["profile"]["typal"]],
         "size": a["size"], "lands": a["lands"], "avg_cmc": round(a["avg_cmc"], 2),
         "curve": [a["curve"].get(i, 0) for i in range(8)],
-        "bracket_estimate": a["bracket_estimate"], "violations": {str(k): v for k, v in a["violations"].items()},
+        "bracket_estimate": a["bracket_estimate"], "bracket_reasons": a.get("bracket_reasons", []), "violations": {str(k): v for k, v in a["violations"].items()},
         "roles": _roles_block(a["role_counts"], a["targets"]),
-        "strengths": a["strengths"], "weaknesses": a["weaknesses"], "plan": a.get("plan", {}),
+        "strengths": a["strengths"], "weaknesses": a["weaknesses"], "plan": a.get("plan", {}), "mana": a.get("mana", []),
         "unknown": a["unknown"], "illegal": a["illegal"],
         "combos": [combo_json(c, db) for c in a["combos"]],
         "almost": [combo_json(c, db) for c in a["almost"]],

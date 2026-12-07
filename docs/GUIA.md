@@ -36,7 +36,7 @@ Podés combinar varias fuentes. Si una carta aparece en dos fuentes, se cuenta u
 - Buscá el comandante por nombre (por defecto muestra solo los que tenés). **Partner** es opcional.
 - **Plan del mazo**: debajo del comandante aparecen los temas que Underdeck detectó (marcados). Al analizar un mazo, también detecta el plan de la lista misma (por ejemplo goad o clues aunque el comandante no lo diga) y las sugerencias lo respetan, en el bracket que elijas. Tocá un tema para sumarlo o sacarlo (por ejemplo *treasures* en Mr. House): el armado y el análisis van a buscar cartas de esos temas. «volver a lo detectado» deshace tus cambios.
 - **Bracket**:
-  - **3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas (el comandante cuenta como carta), sin combos de turnos infinitos, máx. 3 tutores.
+  - **3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas (el comandante cuenta como carta), sin combos de turnos infinitos. Tutores sin límite: Wizards sacó esa restricción el 21/10/2025 (los tutores más fuertes ya son Game Changers).
   - **4**: solo la banlist.
   - **5 (cEDH con tu colección)**: mismas reglas que 4, pero premia maná rápido, tutores, interacción barata, combos compactos; 27–30 tierras.
 
@@ -51,7 +51,16 @@ Pestañas del resultado:
 - **Mazo**: arriba, los roles (cuántas cartas de cada uno contra el objetivo del bracket) y la curva de maná. Abajo, las 100 cartas con imagen, agrupadas por tipo. **Pasá el mouse por una carta** (o tocala en el celu) para ver **por qué está**: si entró a cubrir un rol, por sinergia, por calidad o por un combo; qué hace; cómo encaja con el plan del comandante; y de dónde sale su puntaje (calidad propia + sinergia + ajustes). En las tierras explica qué colores da gratis, si entra tapeada y si hace algo más.
 - **¿Por qué no está…?** (en la pestaña Mazo): escribí cualquier carta y te dice por qué quedó afuera: no la tenés, no es de tus colores, la prohíbe el bracket, no tiene un rol claro, no encaja con el plan, o su puntaje no alcanza contra la más floja de su rol que sí entró (y por qué esa suma más). Filtros por rol, ⭐ underdogs y Game Changers. *Copiar lista* (para Archidekt/Moxfield) y *Descargar reporte*.
 - **Combos**: los combos que metió, con la imagen de cada pieza, en qué zona tiene que estar, qué logra, qué necesitás antes, maná necesario y el paso a paso. Abajo, **«Otras líneas que podés armar con tu colección»**, agrupadas en *Comandante + 1 carta*, *2 cartas*, *3 cartas*, cada una diciendo qué tendrías que sumar al mazo.
-- **Mejoras**: cartas que **no** tenés y que más subirían el mazo.
+- **Mejoras**: cartas que **no** tenés y que más subirían el mazo, con su precio (Scryfall, en dólares) y un filtro «Precio por carta» (hasta US$ 1, 5, 20 o 50) que muestra lo que mejor sube el mazo en ese presupuesto y cuánto suma en total.
+
+### Fijar, excluir y cartas de tus otros mazos
+
+- **📌 Fijar o excluir cartas** (debajo del bracket): escribí una carta y tocá **Siempre** (entra sí o sí, aunque no la tengas o se pase del límite del bracket; en ese caso te avisa) o **Nunca** (no entra ni como pieza de combo). Se guardan por comandante. También podés tocar una carta del mazo armado y elegir **Sacar y rearmar** o **Fijar y rearmar**, o, en «¿Por qué no está…?», **Meter y rearmar**.
+- **Cartas en otros mazos**: si cargaste tu carpeta de Archidekt (en Analizar, ¿Dónde va? o Proxies), al armar la app marca con 🔁 las cartas cuya única copia ya está en otro mazo tuyo («🔁 Thrasios») y arriba cuenta cuántas son. El mazo del mismo comandante que estás rearmando no cuenta. Con **Solo cartas libres** arma usando solo las copias que no usa ningún otro mazo.
+- **Fuentes de color** (debajo de la curva): cuántas fuentes de cada color tiene el mazo (tierras, básicas, fetches que encuentran ese color y media por cada roca o dork barato) contra las que conviene tener para castear a tiempo lo que más pide (una de 2 manás con {B}{B} pide ~22 fuentes negras; el comandante siempre cuenta). Al armar, las básicas se reparten según eso y no solo por la cantidad de símbolos; si aun así falta, aparece un aviso. Los números son una guía adaptada de las tablas de Frank Karsten a mazos de 99.
+- **Cómo arranca**: la app juega el mazo solo 1000 veces (mulligan con el primero gratis, una tierra por turno, ramp barato apenas puede) y dice cuántas manos van a mulligan, cuántas partidas se quedan cortas de tierras o se inundan, cuántas tienen 4 fuentes de maná en el turno 3, para qué turno baja el comandante (contando los colores) y en qué porcentaje viste todas las piezas de un combo para el turno 6 (solo y contando un tutor). Es una guía: no castea robo ni tutores.
+- **🂠 Mano de prueba**: siete cartas al azar del mazo, con Robar una, Mulligan y Mano nueva.
+- **📋 Para Archidekt**: copia la lista con categorías por rol (`1x Sol Ring [Ramp]`, el comandante como `[Commander]`); Archidekt las respeta al importar.
 
 ### Cómo elige los combos
 
@@ -89,7 +98,8 @@ El comandante se reconoce así, en este orden: la etiqueta `[Commander]` que pon
 
 Te muestra:
 
-- **Bracket estimado** y qué habría que sacar para cumplir 3 o 4.
+- **Bracket estimado**, con **«¿Por qué Bracket N?»**: qué cartas lo definen (Game Changers, destrucción de tierras, turnos extra, combos de 2 cartas) y cuánto le falta para cEDH. Sirve para la charla con la mesa. Y qué habría que sacar para cumplir 3 o 4.
+- **Fuentes de color** y **Cómo arranca**, igual que al armar.
 - **Fortalezas y debilidades**: roles por encima/debajo del objetivo, tierras, curva, cuántas cartas trabajan con el plan del comandante, y mensajes especiales para comandantes que ponen criaturas en juego gratis (Atla Palani) o que reviven un tipo (Admiral Brass).
 - **Combos en el mazo**, **combos a una carta que ya tenés**, y **«Los mejores combos de tu colección para este comandante»** (los que no están en el mazo, con qué sumar).
 - **¿A qué bracket lo querés llevar?**: tres propuestas, **Bracket 3, 4 o 5 (cEDH)**. Cada una tiene sus propios cambios sugeridos desde tu colección y sus cartas más flojas, porque cada bracket valora distinto (en cEDH pesan la velocidad, el maná rápido y los tutores; en 3 y 4, la sinergia con el plan). La de Bracket 3 además dice **qué hay que sacar para cumplir las reglas** (Game Changers de más, destrucción de tierras, turnos extra, combos infinitos de 2 cartas) y con qué reemplazarlo. Arranca mostrando el bracket elegido a la izquierda.
@@ -159,6 +169,8 @@ Arriba va el veredicto: «Vale la pena en…» solo si entra en algún mazo; si 
 La app ahora también lee las acciones nuevas que se explican entre paréntesis en las habilidades que se disparan o se activan (recruit, connive, explore, investigate, Food…). El paréntesis de las palabras clave fijas (vuela, ward, kicker) se sigue ignorando. Las cartas que cobran con lo que hacen los rivales (Rhystic Study, Esper Sentinel, The Queen of Dale) valen más, porque las alimentan tres jugadores; en cEDH, todavía más si son baratas. También valen más en cEDH las criaturas baratas que roban todos los turnos (Dark Confidant) y los clones baratos (Phantasmal Image); robarle una criatura a un rival para siempre (Volatile Stormdrake, Control Magic) cuenta como interacción.
 
 ### Proxies
+
+**Proxies en tu mesa**: por defecto, **solo las duals originales** (Underground Sea, Volcanic Island, Tropical Island, Scrubland, Badlands, Bayou, Plateau, Savannah, Taiga, Tundra), que es la regla de tu grupo. Lo que falta de esas va a la lista para imprimir; el resto va a **«Copiar lista para comprar»**, con el precio de cada una y el total aproximado. Si tu mesa acepta cualquier proxy, elegí «cualquier carta».
 
 Pestaña **Proxies**: cruza tu colección con todos los mazos de tu carpeta de Archidekt (y listas pegadas, separadas por `---`). Para cada staple (Game Changer o top 1000 de EDHREC), cada carta que usan 2 o más mazos tuyos y cada carta de un mazo que no tenés muestra cuántas copias **tenés**, cuántas usan tus mazos **sumados** y cuántas **faltan** para tenerlos todos armados a la vez. Con «Copias mínimas de cada staple» podés pedir, por ejemplo, 2 copias de cada staple aunque hoy no estén en tus mazos. Las básicas no se cuentan. **Copiar lista para imprimir** / **Descargar .txt** dan la lista `N Carta` de lo que falta, lista para pegar en tu sitio de proxies.
 

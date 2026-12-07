@@ -70,8 +70,17 @@
         <button data-b="5">5 · cEDH</button>
       </div>
       <p id="bracketHelp" class="muted small"></p>
+      <label class="check" title="Lee tu carpeta de Archidekt (la de «Analizar un mazo» o Proxies) y no usa las copias que ya están en otros mazos tuyos"><input id="freeOnly" type="checkbox"> Solo cartas libres (no usadas en mis otros mazos)</label>
+      <details id="pinBox" class="pin-box">
+        <summary class="small">📌 Fijar o excluir cartas <span id="pinCount" class="muted"></span></summary>
+        <div class="row"><input id="pinInput" placeholder="Nombre de la carta" autocomplete="off"></div>
+        <div class="row"><button id="pinMust" class="btn sm">📌 Siempre</button><button id="pinNever" class="btn sm">🚫 Nunca</button></div>
+        <div id="pinList" class="chips"></div>
+        <p class="muted small">Se guardan por comandante. También podés fijar o sacar una carta tocándola en el mazo armado.</p>
+      </details>
       <button id="buildBtn" class="btn primary full big">Armar mazo con mi colección</button>
     </section>
+    <p id="dataDate" class="muted small" style="margin:6px 4px"></p>
   </aside>
 
   <!-- ============ MAIN ============ -->
@@ -147,6 +156,8 @@
         <div class="row" style="align-items:center; flex-wrap:wrap">
           <label class="small muted" for="pxMin">Copias mínimas de cada staple:</label>
           <select id="pxMin"><option value="0">solo lo que usan mis mazos</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+          <label class="small muted" for="pxPolicy">Proxies en tu mesa:</label>
+          <select id="pxPolicy"><option value="duals">solo duals originales</option><option value="all">cualquier carta</option></select>
           <span class="spacer"></span>
           <button id="pxBtn" class="btn primary">Analizar colección y mazos</button>
         </div>

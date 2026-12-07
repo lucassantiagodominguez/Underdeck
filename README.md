@@ -71,7 +71,7 @@ En el análisis, «Explicar por qué la juego» guarda tu motivo para esa carta 
 
 ### Brackets
 
-- **Bracket 3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas ni de turnos infinitos, máx. 3 tutores.
+- **Bracket 3**: máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 carta de turno extra, sin combos infinitos de 2 cartas ni de turnos infinitos; tutores sin límite (regla oficial desde octubre 2025).
 - **Bracket 4**: solo la banlist.
 - **Bracket 5 (cEDH, acotado a tu colección)**: mismas reglas que 4, pero el puntaje premia maná rápido, tutores, interacción barata/gratis, Game Changers y combos compactos; 27–30 tierras y casi nada de 5+ de maná.
 

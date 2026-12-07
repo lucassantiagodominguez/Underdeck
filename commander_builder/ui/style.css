@@ -120,6 +120,7 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .tile .star { position: absolute; top: 6px; right: 6px; background: #000c; color: var(--accent); border-radius: 12px; padding: 1px 7px; font-size: 12px; }
 .tile .gc { position: absolute; top: 6px; left: 6px; background: #7a2bd6dd; color: #fff; border-radius: 12px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
 .tile .cap { font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .price { font-size: 11px; color: var(--accent); margin-top: 2px; }
 .tile .score { position: absolute; bottom: 26px; right: 6px; background: #000c; border-radius: 10px; padding: 0 6px; font-size: 11px; }
 .basics { display: flex; gap: 10px; flex-wrap: wrap; }
 .basics .chip { font-size: 13px; }
@@ -286,3 +287,20 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .plan-box { margin: 10px 0; border-left: 3px solid var(--accent); }
 .plan-box ul { margin: 0; padding-left: 18px; }
 .plan-box li { margin: 3px 0; }
+.mana-src { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.mana-src h4 { flex-basis: 100%; }
+.msrc { font-size: 13px; }
+.msrc.short { color: var(--accent); }
+.pin-box { margin: 8px 0 10px; }
+.pin-box summary { cursor: pointer; color: var(--muted); }
+.pin-box .row { margin-top: 6px; gap: 6px; }
+.tile .in-decks { font-size: 11px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip.warn { border-color: var(--accent); color: var(--accent); }
+.goldfish { margin: 14px 0; }
+.goldfish ul { margin: 6px 0; padding-left: 18px; }
+.gf-turns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 4px; }
+.gf-turns > div { display: flex; flex-direction: column; gap: 2px; }
+.gf-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.gf-bar > div { height: 100%; background: var(--accent); }
+.grid.hand { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.px-table td:last-child { white-space: nowrap; }

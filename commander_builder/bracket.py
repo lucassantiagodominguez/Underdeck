@@ -1,7 +1,8 @@
 """Commander Brackets (Wizards of the Coast) rules used by the builder and the analyzer.
 
 Bracket 3 "Upgraded": max 3 Game Changers, no mass land denial, no chained extra turns
-                      (we allow at most 1 extra-turn card), no two-card infinite combos.
+                      (we allow at most 1 extra-turn card), no two-card infinite combos. No tutor cap: Wizards removed
+                      the tutor restrictions on 21/10/2025 (the strongest tutors are Game Changers).
 Bracket 4 "Optimized": anything legal in Commander.
 Bracket 5 "cEDH": same rules as 4; the builder optimizes for speed (fast mana, tutors, cheap interaction, compact combos).
 """
@@ -21,7 +22,7 @@ MLD_RE = re.compile(
 EXTRA_TURN_RE = re.compile(r"take an extra turn|takes an extra turn", re.I)
 
 RULES = {
-    3: {"max_game_changers": 3, "allow_mld": False, "max_extra_turn_cards": 1, "allow_two_card_combos": False, "max_tutors": 3},
+    3: {"max_game_changers": 3, "allow_mld": False, "max_extra_turn_cards": 1, "allow_two_card_combos": False, "max_tutors": 99},
     4: {"max_game_changers": 99, "allow_mld": True, "max_extra_turn_cards": 99, "allow_two_card_combos": True, "max_tutors": 99},
     5: {"max_game_changers": 99, "allow_mld": True, "max_extra_turn_cards": 99, "allow_two_card_combos": True, "max_tutors": 99},
 }
@@ -84,3 +85,34 @@ def estimate(cards: list[Card], combos: list[Combo]) -> int:
     if fast >= 7 and tutors >= 5 and cheap_int >= 6 and avg <= 2.3 and compact_win:
         return 5
     return 4
+
+
+def estimate_reasons(cards: list[Card], combos: list[Combo]) -> list[str]:
+    """Why the estimate is what it is, card by card (for the table talk before the game)."""
+    from .roles import effective_cmc, instant_speed, is_fast_mana, tag_card
+    out = []
+    gcs = [c.name for c in cards if c.game_changer]
+    if gcs:
+        out.append(f"{len(gcs)} Game Changer{'s' if len(gcs) > 1 else ''} ({'más de 3: Bracket 4' if len(gcs) > 3 else 'hasta 3 entra en Bracket 3'}): {', '.join(gcs)}.")
+    mld = [c.name for c in cards if is_mld(c)]
+    if mld:
+        out.append("Destrucción masiva de tierras (Bracket 4): " + ", ".join(mld) + ".")
+    et = [c.name for c in cards if is_extra_turn(c)]
+    if et:
+        out.append(f"Turnos extra ({'más de 1: Bracket 4' if len(et) > 1 else '1 entra en Bracket 3'}): " + ", ".join(et) + ".")
+    two = [c for c in combos if not combo_allowed(c, 3)]
+    if two:
+        out.append("Combos infinitos de 2 cartas o de turnos infinitos (Bracket 4): " + "; ".join(c.short() for c in two[:4]) + ".")
+    other = [c for c in combos if c.infinite and combo_allowed(c, 3)]
+    if other:
+        out.append(f"{len(other)} combo(s) de 3 o más piezas (permitidos en Bracket 3).")
+    nonland = [c for c in cards if not c.is_land]
+    for c in nonland:
+        tag_card(c)
+    fast = [c.name for c in cards if is_fast_mana(c)]
+    tutors = [c.name for c in nonland if "tutor" in c.tags["roles"]]
+    cheap = [c.name for c in nonland if c.tags["roles"] & {"counter", "removal"} and effective_cmc(c) <= 2 and instant_speed(c)]
+    avg = sum(effective_cmc(c) for c in nonland) / max(1, len(nonland))
+    out.append(f"Para cEDH (Bracket 5) hace falta todo junto: maná rápido {len(fast)}/7, tutores {len(tutors)}/5, "
+               f"interacción barata {len(cheap)}/6, curva {avg:.2f} (≤ 2.3) y un combo compacto.")
+    return out

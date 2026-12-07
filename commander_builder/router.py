@@ -39,7 +39,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
         if p == "/api/archidekt/deck":
             return 200, state.archidekt_deck(str(b["id"]))
         if p == "/api/proxies":
-            return 200, {"job": state.proxies(b.get("url", ""), b.get("decks") or [], int(b.get("min_staple", 0)))}
+            return 200, {"job": state.proxies(b.get("url", ""), b.get("decks") or [], int(b.get("min_staple", 0)),
+                                                 b.get("policy"))}
         if p == "/api/card_fit":
             return 200, {"job": state.card_fit(b.get("card", ""), b.get("url", ""), b.get("decks") or [], int(b.get("bracket", 4)),
                                                bool(b.get("fresh")))}
@@ -50,7 +51,8 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
         if p == "/api/source/remove":
             return 200, state.remove_source(int(b["index"]))
         if p == "/api/build":
-            return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)), b.get("themes"))}
+            return 200, {"job": state.build(b["commander"], b.get("partner") or None, int(b.get("bracket", 3)), b.get("themes"),
+                                               b.get("must") or [], b.get("never") or [], bool(b.get("free_only")))}
         if p == "/api/why_not":
             return 200, state.why_not(b["name"])
         if p == "/api/analyze":

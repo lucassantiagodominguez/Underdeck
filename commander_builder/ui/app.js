@@ -6,7 +6,7 @@ const SYM = (s) => `https://svgs.scryfall.io/card-symbols/${s.replace("/", "")}.
 
 const S = { bracket: 3, commander: null, partner: null, deck: null, analysis: null, filter: "all" };
 const BRACKET_HELP = {
-  3: "Hasta 3 Game Changers, sin destrucción masiva de tierras, sin combos infinitos de 2 cartas, máx. 1 turno extra y 3 tutores.",
+  3: "Hasta 3 Game Changers, sin destrucción masiva de tierras, sin combos infinitos de 2 cartas, máx. 1 turno extra. Tutores sin límite (regla oficial desde octubre 2025; los más fuertes ya son Game Changers).",
   4: "Sin restricciones más allá de la banlist: todo lo más fuerte que tengas.",
   5: "cEDH con tu colección: prioriza maná rápido, tutores, interacción barata y combos compactos. Menos tierras (27–30).",
 };
@@ -223,6 +223,13 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-card]");
   if (t && !e.target.closest(".modal")) openCard(CARDS.get(t.dataset.card));
 });
+function pinBtns(c) {
+  if (!S.deck || !S.commander || S.deck.commanders.some((x) => x.name === c.name)) return "";
+  const inDeck = S.deck.cards.some((x) => x.name === c.name);
+  const p = getPins(); const pinned = p.must.includes(c.name) || p.never.includes(c.name);
+  return (inDeck ? `<button class="btn sm" data-pin="never">🚫 Sacar y rearmar</button><button class="btn sm" data-pin="must">📌 Fijar y rearmar</button>`
+    : `<button class="btn sm" data-pin="must">📌 Meter y rearmar</button>`) + (pinned ? `<button class="btn sm" data-pin="">Quitar fijado</button>` : "");
+}
 function openCard(c) {
   if (!c) return;
   $("#preview").classList.add("hidden");
@@ -235,10 +242,12 @@ function openCard(c) {
       ${c.score != null ? `<p class="muted small">Puntaje ${c.score.toFixed(1)} · sinergia con el comandante ${c.synergy?.toFixed(1) ?? 0}${c.why ? ` · entró por: <b>${esc(c.why)}</b>` : ""}</p>` : ""}
       ${c.explain ? `<h4>Por qué está en el mazo</h4><ul class="why">${c.explain.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
       <div class="oracle">${esc(c.text || "")}</div>
+      ${c.in_decks ? `<p class="small">🔁 Tu única copia ya está en: <b>${esc(c.in_decks.join(", "))}</b>.</p>` : ""}
       <p><a href="${c.url}" target="_blank" style="color:var(--accent2)">Ver en Scryfall ↗</a></p>
-      <button class="btn" id="mClose">Cerrar</button></div>`;
+      <div class="row">${pinBtns(c)}<button class="btn" id="mClose">Cerrar</button></div></div>`;
   m.classList.remove("hidden");
   $("#mClose").onclick = () => m.classList.add("hidden");
+  $$("[data-pin]", m).forEach((b) => b.onclick = () => { pinCard(c.name, b.dataset.pin || null); m.classList.add("hidden"); $("#buildBtn").click(); });
   const f = $("#flip"); if (f) f.onclick = () => { back = !back; $("#mImg").src = back ? c.image_back : c.image; };
 }
 $("#modal").onclick = (e) => { if (e.target.id === "modal") e.target.classList.add("hidden"); };
@@ -250,11 +259,48 @@ function roleBars(roles) {
     return `<div class="rolebar"><span>${r.label}</span><div class="track"><div class="fill ${r.n < r.target ? "low" : ""}" style="width:${pct}%"></div></div><span class="num">${r.n}/${r.target}</span></div>`;
   }).join("");
 }
+const MANA_SYM = { W: "W", U: "U", B: "B", R: "R", G: "G" };
+function manaBox(rows) {
+  if (!rows || !rows.length) return "";
+  return `<div class="mana-src" title="Fuentes de cada color (tierras, básicas, fetches que lo encuentran y la mitad por rocas/dorks baratos) contra lo que piden tus hechizos">
+    <h4 style="margin:10px 0 4px">Fuentes de color</h4>${rows.map((r) => `<div class="msrc ${r.short ? "short" : ""}">
+      <img src="${SYM(MANA_SYM[r.color])}" style="width:15px;vertical-align:middle"> ${r.have} <span class="muted">/ ~${r.need}</span>
+      ${r.short ? `<span class="small" title="La carta que más pide este color">· falta para ${esc(r.card)}</span>` : ""}</div>`).join("")}</div>`;
+}
 function curveChart(curve) {
   const max = Math.max(1, ...curve);
   return `<div class="curve">${curve.map((v, i) => `<div class="col"><span class="v">${v}</span><div class="bar" style="height:${(80 * v) / max}%"></div><span class="k">${i === 7 ? "7+" : i}</span></div>`).join("")}</div>`;
 }
 const GROUP_ORDER = ["Criaturas", "Planeswalkers", "Instantáneos", "Conjuros", "Artefactos", "Encantamientos", "Batallas", "Otros", "Tierras"];
+
+/* ===================== pins: cards you always / never want (per commander) ===================== */
+const pinKey = () => "ud_pins:" + [S.commander, S.partner].filter(Boolean).join("+");
+function getPins() { try { return JSON.parse(localStorage.getItem(pinKey())) || { must: [], never: [] }; } catch { return { must: [], never: [] }; } }
+function setPins(p) { localStorage.setItem(pinKey(), JSON.stringify(p)); renderPins(); }
+function pinCard(name, kind) {
+  if (!S.commander || !name) return;
+  const p = getPins(); p.must = p.must.filter((n) => n !== name); p.never = p.never.filter((n) => n !== name);
+  if (kind) p[kind].push(name);
+  setPins(p);
+}
+function renderPins() {
+  const p = S.commander ? getPins() : { must: [], never: [] };
+  const n = p.must.length + p.never.length;
+  $("#pinCount").textContent = n ? `(${n})` : "";
+  $("#pinList").innerHTML = [...p.must.map((x) => ["must", x]), ...p.never.map((x) => ["never", x])].map(([k, x]) =>
+    `<span class="chip">${k === "must" ? "📌" : "🚫"} ${esc(x)} <button class="link" data-unpin="${esc(x)}" title="Quitar">✕</button></span>`).join("");
+  $$("[data-unpin]").forEach((b) => b.onclick = () => pinCard(b.dataset.unpin, null));
+}
+$("#pinMust").onclick = () => { if (!S.commander) return toast("Elegí un comandante primero", true); pinCard($("#pinInput").value.trim(), "must"); $("#pinInput").value = ""; };
+$("#pinNever").onclick = () => { if (!S.commander) return toast("Elegí un comandante primero", true); pinCard($("#pinInput").value.trim(), "never"); $("#pinInput").value = ""; };
+(async () => {  // how fresh the card data is (web: written by the weekly build; desktop: the Scryfall cache)
+  let date = "";
+  if (window.UNDERDECK_WEB) { try { const r = await fetch("data/version.json", { cache: "no-cache" }); if (r.ok) date = (await r.json()).date || ""; } catch { /* older build */ } }
+  if (!date) { try { date = (await api("/api/state")).data_date || ""; } catch { /* later */ } }
+  if (date) $("#dataDate").textContent = `Cartas, combos y torneos al ${date.split("-").reverse().join("/")}`;
+})();
+$("#freeOnly").checked = localStorage.getItem("ud_free_only") === "1";
+$("#freeOnly").onchange = () => localStorage.setItem("ud_free_only", $("#freeOnly").checked ? "1" : "0");
 
 /* ===================== build ===================== */
 $("#buildBtn").onclick = async () => {
@@ -262,7 +308,9 @@ $("#buildBtn").onclick = async () => {
   const btn = $("#buildBtn"); btn.disabled = true; showTab("deck");
   try {
     status("Armando el mazo…");  // before the call: on the web the engine is busy until the job ends
-    const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null });
+    const pins = getPins();
+    const { job } = await api("/api/build", { commander: S.commander, partner: S.partner, bracket: S.bracket, themes: S.themes || null,
+      must: pins.must, never: pins.never, free_only: $("#freeOnly").checked });
     S.deck = await waitJob(job, status);
     S.filter = "all"; renderDeck(); renderCombos(S.deck.combos, [], "combos", S.deck.combo_alts || [], "Otras líneas que podés armar con tu colección"); renderUpgrades();
   } catch (e) { toast(e.message, true); }
@@ -284,32 +332,38 @@ function renderDeck() {
       <div>
         <h1>${esc(d.commanders.map((c) => c.name).join(" + "))}</h1>
         <div class="chips"><span class="chip accent">Bracket ${d.bracket}</span><span class="chip">${d.size} cartas</span><span class="chip">${d.lands} tierras</span>
-          <span class="chip">${d.combos.length} combo(s)</span><span class="chip">⭐ ${under} underdogs</span></div>
+          <span class="chip">${d.combos.length} combo(s)</span><span class="chip">⭐ ${under} underdogs</span>
+          ${d.usage && d.usage.read ? `<span class="chip ${d.usage.busy ? "warn" : ""}" title="Cartas cuya única copia ya está en otro mazo de tu carpeta de Archidekt">${d.usage.free_only ? "solo cartas libres" : `🔁 ${d.usage.busy} en otros mazos`}</span>` : ""}</div>
         <div class="chips">${d.themes.map((t) => `<span class="chip">${esc(t)}</span>`).join("") || '<span class="muted small">Sin tema claro detectado</span>'}</div>
         ${d.violations.length ? `<div class="alert bad"><b>No cumple el bracket:</b><ul>${d.violations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${planBox(d.plan)}
         ${d.notes.length ? `<div class="alert warn"><ul>${d.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(d.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(d.curve)}</div></div>
+        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(d.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(d.curve)}${manaBox(d.mana)}</div></div>
       </div>
     </div>
     <div class="toolbar">${filters.map(([k, l]) => `<span class="chip btnlike ${S.filter === k ? "on" : ""}" data-filter="${k}">${l}</span>`).join("")}
       <span class="spacer"></span>
-      <button class="btn sm" id="copyList">📋 Copiar lista</button><button class="btn sm" id="dlReport">⬇ Descargar reporte</button></div>
+      <button class="btn sm" id="handBtn">🂠 Mano de prueba</button><button class="btn sm" id="copyList">📋 Copiar lista</button><button class="btn sm" id="copyArchi" title="Con categorías por rol: Archidekt las respeta al importar">📋 Para Archidekt</button><button class="btn sm" id="dlReport">⬇ Descargar reporte</button></div>
+    ${goldfishBox(d.goldfish)}
     <div class="whynot box"><label for="whyNotName"><b>¿Por qué no está…?</b> <span class="muted small">Escribí una carta y te digo por qué quedó afuera.</span></label>
       <div class="row"><input id="whyNotName" placeholder="Ej.: Fact or Fiction" autocomplete="off"><button class="btn sm" id="whyNotBtn">Explicar</button></div>
       <div id="whyNotOut"></div></div>
     <p class="muted small">${TOUCH ? "Tocá" : "Pasá el mouse por"} una carta para ver por qué la puso.</p>
     ${GROUP_ORDER.filter((g) => groups[g]).map((g) => `<div class="group"><h3><b>${g}</b> · ${groups[g].length}</h3>
-      <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c)).join("")}</div></div>`).join("")}
+      <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c, c.in_decks ? `<div class="in-decks" title="Tu única copia está en: ${esc(c.in_decks.join(", "))}">🔁 ${esc(c.in_decks[0])}${c.in_decks.length > 1 ? ` +${c.in_decks.length - 1}` : ""}</div>` : "")).join("")}</div></div>`).join("")}
     ${S.filter === "all" && d.basics.length ? `<div class="group"><h3><b>Básicas</b></h3><div class="basics">${d.basics.map((b) => `<span class="chip">${b.n} × ${esc(b.name)}</span>`).join("")}</div></div>` : ""}`;
   $$("[data-filter]", v).forEach((c) => c.onclick = () => { S.filter = c.dataset.filter; renderDeck(); });
   $("#copyList").onclick = () => copy(d.decklist);
+  $("#copyArchi").onclick = () => copy(archidektList(d), "Lista con categorías copiada: en Archidekt, Import → pegar");
+  $("#handBtn").onclick = () => sampleHand(deckCopies(d));
   const whyNot = async () => {
     const name = $("#whyNotName").value.trim(); if (!name) return;
     const out = $("#whyNotOut"); out.innerHTML = '<p class="muted small">Pensando…</p>';
     try {
       const r = await api("/api/why_not", { name });
-      out.innerHTML = `<div class="whynot-res"><b>${esc(r.name)}</b>${r.in_deck ? ' <span class="chip accent">está en el mazo</span>' : ""}<ul class="why">${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`;
+      out.innerHTML = `<div class="whynot-res"><b>${esc(r.name)}</b>${r.in_deck ? ' <span class="chip accent">está en el mazo</span>' : ""}<ul class="why">${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+        ${r.in_deck ? "" : '<button class="btn sm" id="whyNotPin">📌 Meter y rearmar</button>'}</div>`;
+      const wp = $("#whyNotPin"); if (wp) wp.onclick = () => { pinCard(r.name, "must"); $("#buildBtn").click(); };
     } catch (e) { out.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
   };
   $("#whyNotBtn").onclick = whyNot;
@@ -364,10 +418,21 @@ function renderCombos(included, almost, target, extra = [], extraTitle = "") {
 }
 
 /* ===================== upgrades ===================== */
+const BUDGETS = [[0, "sin límite"], [1, "hasta US$ 1"], [5, "hasta US$ 5"], [20, "hasta US$ 20"], [50, "hasta US$ 50"]];
+let BUDGET = +(localStorage.getItem("ud_budget") || 0);
+const priceTxt = (p) => p == null ? "sin precio" : `US$ ${p < 10 ? p.toFixed(2) : p.toFixed(0)}`;
 function renderUpgrades() {
-  const u = S.deck.upgrades;
-  $("#upgradesView").innerHTML = u.length ? `<p class="muted">Cartas que <b>no tenés</b> y que, según el mismo puntaje (función + sinergia, no popularidad), mejorarían más este mazo.</p>
-    <div class="grid">${u.map((c) => tile(c)).join("")}</div>` : `<div class="empty">Nada para sugerir.</div>`;
+  const all = S.deck.upgrades;
+  const u = all.filter((c) => !BUDGET || (c.price != null && c.price <= BUDGET)).slice(0, 18);
+  const total = u.reduce((s, c) => s + (c.price || 0), 0);
+  $("#upgradesView").innerHTML = all.length ? `<p class="muted">Cartas que <b>no tenés</b> y que, según el mismo puntaje (función + sinergia, no popularidad), mejorarían más este mazo. Precios de Scryfall (TCGplayer, la versión más barata no siempre).</p>
+    <div class="toolbar"><label class="small muted" for="budgetSel">Precio por carta:</label>
+      <select id="budgetSel">${BUDGETS.map(([v, l]) => `<option value="${v}" ${v === BUDGET ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <span class="muted small">${u.length} cartas · ≈ ${priceTxt(total)} en total</span></div>
+    ${u.length ? `<div class="grid">${u.map((c) => tile(c, `<div class="price">${priceTxt(c.price)}</div>`)).join("")}</div>` : `<div class="empty">Nada que mejore el mazo en ese precio.</div>`}`
+    : `<div class="empty">Nada para sugerir.</div>`;
+  const sel = $("#budgetSel");
+  if (sel) sel.onchange = () => { BUDGET = +sel.value; localStorage.setItem("ud_budget", BUDGET); renderUpgrades(); };
 }
 
 /* ===================== analyze ===================== */
@@ -400,10 +465,11 @@ function renderAnalysis() {
           <div class="chips"><span class="chip">${a.size} cartas</span><span class="chip">${a.lands} tierras</span><span class="chip">CMC prom. ${a.avg_cmc}</span>
             ${a.themes.map((t) => `<span class="chip accent">${esc(t)}</span>`).join("")}</div>
         </div>
+        ${a.bracket_reasons && a.bracket_reasons.length ? `<details class="box small"><summary>¿Por qué Bracket ${a.bracket_estimate}?</summary><ul>${a.bracket_reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
         ${a.unknown.length ? `<div class="alert warn">No reconocí: ${esc(a.unknown.join(", "))}</div>` : ""}
         ${a.illegal.length ? `<div class="alert bad">Fuera de identidad o ilegales: ${esc(a.illegal.join(", "))}</div>` : ""}
         ${viol.map(([b, l]) => `<div class="alert ${b === "3" ? "warn" : "bad"}"><b>Para Bracket ${b} habría que sacar:</b><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}
-        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(a.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(a.curve)}</div></div>
+        <div class="stats"><div class="box"><h4>Roles</h4>${roleBars(a.roles)}</div><div class="box"><h4>Curva de maná</h4>${curveChart(a.curve)}${manaBox(a.mana)}</div></div>
       </div>
     </div>
     <div class="two">
@@ -411,6 +477,7 @@ function renderAnalysis() {
       <div class="box"><h4>Fortalezas</h4><ul class="list-good">${a.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada destacado</li>"}</ul></div>
       <div class="box"><h4>Debilidades</h4><ul class="list-bad">${a.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Nada grave</li>"}</ul></div>
     </div>
+    ${goldfishBox(a.goldfish)}
     <h3>¿A qué bracket lo querés llevar?</h3>
     <div class="segmented plan-seg" id="planSeg">${["3", "4", "5"].map((b) => `<button data-plan="${b}" class="${b === S.plan ? "active" : ""}">Bracket ${b}${b === "5" ? " (cEDH)" : ""}</button>`).join("")}</div>
     <p class="muted small">${planHelp[S.plan]}</p>
@@ -477,7 +544,7 @@ function setCommander(names) {
   if (names[1]) $("#partnerBox").classList.remove("hidden");
   const c = CARDS.get(names[0]);
   $("#cmdPreview").innerHTML = c && c.image ? `<img src="${c.image}">` : "";
-  loadThemes();
+  loadThemes(); renderPins();
 }
 function recCard(r) {
   r.commanders.forEach((c) => { if (!CARDS.has(c.name)) CARDS.set(c.name, { name: c.name, image: c.image }); });
@@ -515,6 +582,48 @@ $("#recBtn").onclick = async () => {
   status(); btn.disabled = false;
 };
 
+function goldfishBox(g) {
+  if (!g || !g.summary || !g.summary.length) return "";
+  const c = g.commander;
+  const bar = (v) => `<div class="gf-bar"><div style="width:${v}%"></div></div>`;
+  return `<div class="box goldfish"><h4>Cómo arranca (${g.games} partidas solo, sin rivales)</h4>
+    <ul>${g.summary.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+    ${c ? `<div class="gf-row small muted">${c.name.split(",")[0]} en juego para el turno:</div>
+      <div class="gf-turns">${Object.entries(c.by_turn).filter(([t]) => +t >= 2 && +t <= 7).map(([t, v]) => `<div><span class="small">T${t}</span>${bar(v)}<span class="small">${v}%</span></div>`).join("")}</div>` : ""}
+    <p class="muted small">Es una guía: juega tierras y ramp barato, pero no castea robo ni tutores, así que en una partida real ves un poco más de cartas.</p></div>`;
+}
+/* sample hand: shuffle the 99 in the browser */
+function sampleHand(cards) {
+  const lib = cards.slice();
+  for (let i = lib.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lib[i], lib[j]] = [lib[j], lib[i]]; }
+  let hand = lib.splice(0, 7); let mulls = 0;
+  const m = $("#modal");
+  const draw = () => {
+    const lands = hand.filter((c) => c.group === "Tierras").length;
+    $(".modal-card", m).innerHTML = `<div style="grid-column:1/-1"><h2>Mano de prueba</h2>
+      <p class="muted small">${hand.length} cartas · ${lands} tierra${lands === 1 ? "" : "s"}${mulls ? ` · mulligan ${mulls} (el primero es gratis en multijugador)` : ""}</p>
+      <div class="grid hand">${hand.map((c) => `<div class="tile" data-card="${esc(c.name)}"><img src="${c.image}" alt="${esc(c.name)}"></div>`).join("")}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="hDraw">Robar una</button><button class="btn sm" id="hMull">Mulligan</button><button class="btn sm" id="hNew">Mano nueva</button><button class="btn" id="mClose">Cerrar</button></div></div>`;
+    $("#hDraw").onclick = () => { if (lib.length) { hand.push(lib.shift()); draw(); } };
+    $("#hMull").onclick = () => { lib.push(...hand); for (let i = lib.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lib[i], lib[j]] = [lib[j], lib[i]]; } mulls++; hand = lib.splice(0, 7); draw(); };
+    $("#hNew").onclick = () => { sampleHand(cards); };
+    $("#mClose").onclick = () => m.classList.add("hidden");
+  };
+  draw(); m.classList.remove("hidden");
+}
+function deckCopies(d) {  // the 99, one entry per copy, with images (basics included)
+  const out = d.cards.slice();
+  (d.basics || []).forEach((b) => { const img = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(b.name)}&format=image&version=normal`;
+    for (let i = 0; i < b.n; i++) out.push({ name: b.name, image: img, group: "Tierras" }); });
+  return out;
+}
+const ROLE_CAT = { ramp: "Ramp", draw: "Robo", interaction: "Interacción", wipe: "Board wipes", tutor: "Tutores", protection: "Protección", wincon: "Wincons" };
+function archidektList(d) {  // "1x Card [Category]": Archidekt keeps the categories when importing
+  const cat = (c) => c.group === "Tierras" ? "Land" : (ROLE_CAT[(c.roles || []).find((r) => ROLE_CAT[r])] || c.group);
+  return [...d.commanders.map((c) => `1x ${c.name} [Commander]`),
+    ...d.cards.map((c) => `1x ${c.name} [${cat(c)}]`),
+    ...(d.basics || []).map((b) => `${b.n}x ${b.name} [Land]`)].join("\n");
+}
 function planBox(p) {
   if (!p || !p.lines || !p.lines.length) return "";
   return `<div class="box plan-box"><h4>Plan de juego</h4><ul>${p.lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
@@ -587,7 +696,7 @@ $("#pxBtn").onclick = async () => {
     const decks = $("#pxDecks").value.split(/^\s*---\s*$/m).map((t) => t.trim()).filter(Boolean);
     if (!url && !decks.length) throw new Error("Pegá el link de tu carpeta de Archidekt (o alguna lista).");
     status("Leyendo tus mazos…");
-    const { job } = await api("/api/proxies", { url, decks, min_staple: +$("#pxMin").value });
+    const { job } = await api("/api/proxies", { url, decks, min_staple: +$("#pxMin").value, policy: $("#pxPolicy").value });
     PX.data = await waitJob(job, status);
     renderProxies();
   } catch (e) { toast(e.message, true); }
@@ -599,12 +708,15 @@ function renderProxies() {
   const q = PX.q.toLowerCase();
   const rows = d.rows.filter((r) => (PX.filter === "all" || r.missing > 0) && (!q || r.name.toLowerCase().includes(q)));
   const nMissing = d.rows.filter((r) => r.missing > 0).length;
+  const buyCost = d.rows.filter((r) => r.missing && !r.proxy_ok).reduce((s, r) => s + (r.price || 0) * r.missing, 0);
   $("#proxiesView").innerHTML = `
     <div class="px-summary">
-      <div><b>${d.total_missing}</b> proxies para imprimir (${nMissing} cartas distintas), mirando ${d.decks.length} mazos.</div>
+      <div><b>${d.total_missing}</b> proxies para imprimir y <b>${d.total_buy}</b> copias reales para conseguir (${nMissing} cartas distintas), mirando ${d.decks.length} mazos.
+        <div class="muted small">Proxies en tu mesa: ${esc(d.policy_label.toLowerCase())}. Lo demás tiene que ser real${d.total_buy ? ` (≈ US$ ${buyCost.toFixed(0)} según Scryfall)` : ""}.</div></div>
       <div class="actions">
         <button class="btn sm" id="pxCopy" ${d.total_missing ? "" : "disabled"}>Copiar lista para imprimir</button>
         <button class="btn sm" id="pxDl" ${d.total_missing ? "" : "disabled"}>Descargar .txt</button>
+        <button class="btn sm" id="pxBuy" ${d.total_buy ? "" : "disabled"}>Copiar lista para comprar</button>
       </div>
     </div>
     <div class="toolbar">
@@ -619,13 +731,14 @@ function renderProxies() {
           ${r.game_changer ? '<span class="px-tag gc" title="Game Changer">GC</span>' : r.staple ? '<span class="px-tag" title="Staple: muy jugada en Commander">staple</span>' : ""}
           ${r.decks.length ? `<div class="px-decks">${r.decks.map(esc).join(" · ")}</div>` : ""}</td>
         <td>${r.owned}</td><td>${r.in_decks}</td>
-        <td class="${r.missing ? "px-miss" : "px-ok"}">${r.missing || "✓"}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nada para mostrar.</td></tr>'}</tbody>
+        <td class="${r.missing ? "px-miss" : "px-ok"}">${r.missing ? `${r.missing} ${r.proxy_ok ? "🖨" : '<span class="muted small" title="Tu mesa no acepta proxy de esta carta">comprar' + (r.price ? ` · US$ ${r.price.toFixed(2)}` : "") + "</span>"}` : "✓"}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nada para mostrar.</td></tr>'}</tbody>
     </table></div>`;
   $$("[data-pxf]").forEach((c) => c.onclick = () => { PX.filter = c.dataset.pxf; renderProxies(); });
   const s = $("#pxSearch");
   s.oninput = () => { PX.q = s.value; renderProxies(); const n = $("#pxSearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   $("#pxCopy").onclick = () => copy(d.print_list, "Lista copiada: pegala en tu sitio de proxies (MPCFill, etc.)");
   $("#pxDl").onclick = () => download("proxies.txt", d.print_list + "\n");
+  $("#pxBuy").onclick = () => copy(d.buy_list, "Lista de cartas para conseguir copiada");
 }
 
 /* ===================== Archidekt decks ===================== */
@@ -680,6 +793,7 @@ function applyWebLinks(st) {
       const st = await refreshState();
       if (st.archidekt_folder && !$("#folderUrl").value) { $("#folderUrl").value = st.archidekt_folder; }
       if (st.archidekt_folder && !$("#pxFolder").value) { $("#pxFolder").value = st.archidekt_folder; }
+      if (st.proxy_policy) $("#pxPolicy").value = st.proxy_policy;
       if (st.archidekt_folder && !$("#fitFolder").value) { $("#fitFolder").value = st.archidekt_folder; }
       if (!st.loading) { if (st.archidekt_folder && (!window.UNDERDECK_WEB || st.proxy)) loadFolder(st.archidekt_folder); break; }
     } catch {}

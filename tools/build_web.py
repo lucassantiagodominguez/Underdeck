@@ -155,6 +155,7 @@ def main():
 """
     (out / "style.css").write_text(css)
     (out / ".nojekyll").write_text("")
+    (out / "data" / "version.json").write_text(json.dumps({"date": _t.strftime("%Y-%m-%d", _t.gmtime())}))
     print("listo:", out)
 
 

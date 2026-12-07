@@ -8,6 +8,7 @@ from dataclasses import replace, dataclass, field
 
 from . import bracket as br
 from .carddb import Card, CardDB
+from . import manabase as mb
 from .collection import Collection, is_basic
 from .combos import Combo, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
 from .gameplan import game_plan
@@ -696,6 +697,7 @@ class DeckResult:
     curve: Counter
     upgrades: list[Pick] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    mana: list = field(default_factory=list)  # colour sources vs. what the spells want (manabase.check)
     combo_alts: list[Combo] = field(default_factory=list)  # other good combos the collection can make
     # what the builder saw, so it can explain why a card is (or isn't) in the deck
     scored: dict = field(default_factory=dict)
@@ -959,7 +961,8 @@ class Engine:
 
     # ------------------------------------------------------------------ MODE A
     def build(self, commander: str, bracket: int = 3, partner: str | None = None, with_upgrades: bool = True,
-              themes: list[str] | None = None) -> DeckResult:
+              themes: list[str] | None = None, must: list[str] | None = None, never: list[str] | None = None) -> DeckResult:
+        """must: cards you pin (always in, even if you don't own them); never: cards you leave out (Lucas 7/12)."""
         if self.col is None or not len(self.col):
             raise ValueError("Primero cargá tu colección.")
         self.bracket = bracket
@@ -973,7 +976,22 @@ class Engine:
         targets = plan_targets(targets, profile)
         cmd_names = {c.name for c in cmds}
 
-        pool = [c for c in self.col.cards() if c and c.name not in cmd_names and not is_basic(c.name) and self._allowed(c, identity, bracket)]
+        never_set = {c.name for n in (never or []) if (c := self.db.get(n))}
+        pin_notes: list[str] = []
+        pinned: list[Card] = []
+        for n in must or []:
+            c = self.db.get(n)
+            if c is None:
+                pin_notes.append(f"Fijada «{n}»: no la encontré en Scryfall.")
+            elif c.name in cmd_names or c.name in never_set or c in pinned:
+                continue
+            elif not c.legal or not c.color_identity <= identity:
+                pin_notes.append(f"Fijada {c.name}: no es legal o no es de los colores del comandante, no la puse.")
+            else:
+                pinned.append(c)
+        pool = [c for c in self.col.cards() if c and c.name not in cmd_names and c.name not in never_set
+                and not is_basic(c.name) and self._allowed(c, identity, bracket)]
+        pool += [c for c in pinned if c not in pool]
         picks_all = {c.name: self.score(c, profile) for c in pool}
         # a card whose own text does nothing here (Dalek Emperor in The Rani) never fills a slot; combos still see it
         spells = sorted((p for p in picks_all.values() if not p.card.is_land and not set(p.reasons) & DUD_REASONS), key=lambda p: -p.score)
@@ -1014,6 +1032,12 @@ class Engine:
             state["et"] += br.is_extra_turn(p.card)
             state["tutor"] += "tutor" in p.card.tags["roles"]
             state["mld"] += br.is_mld(p.card)
+
+        # 0) your pinned cards go in first, whatever the bracket's limits say (the violations are reported)
+        for c in pinned:
+            add(picks_all[c.name], "fijada")
+            if not self.col.owns(c.name):
+                pin_notes.append(f"Fijada {c.name}: no está en tu colección.")
 
         # 1) combos: search the WHOLE collection (a combo piece can be a bad card on its own, like Chain of Smog),
         #    then rank them by how cheap, compact and reliable they are, not by how good each piece is alone
@@ -1136,7 +1160,7 @@ class Engine:
                 big = [q for q in chosen.values() if q.card.cmc >= 6 and cheat_fits(q.card, profile.get("cheat"))]
                 if len(big) >= (6 if bracket >= 5 else 18):
                     # full of bombs: only take this one if it beats the weakest bomb we already have
-                    worst = min((q for q in big if q.forced_by != "combo"), key=lambda q: q.score, default=None)
+                    worst = min((q for q in big if q.forced_by not in ("combo", "fijada")), key=lambda q: q.score, default=None)
                     if worst is None or p.score <= worst.score + 0.5 or not can_add(p):
                         continue
                     del chosen[worst.card.name]
@@ -1154,7 +1178,9 @@ class Engine:
         while len(chosen) > slots:  # drop weakest non-forced filler
             weakest = min((p for p in chosen.values() if p.forced_by in ("sinergia", "calidad")), key=lambda p: p.score, default=None)
             if weakest is None:
-                weakest = min(chosen.values(), key=lambda p: p.score)
+                weakest = min((p for p in chosen.values() if p.forced_by != "fijada"), key=lambda p: p.score, default=None)
+            if weakest is None:
+                break
             del chosen[weakest.card.name]
             state["gc"] -= weakest.card.game_changer
             state["et"] -= br.is_extra_turn(weakest.card)
@@ -1192,19 +1218,23 @@ class Engine:
                 short -= 1
 
         # 5) mana base
-        land_picks, basics = self._manabase(lands, identity, n_lands, list(chosen.values()), can_add,
+        pre_lands = sum(p.card.is_land for p in chosen.values())  # pinned lands and combo lands are already in
+        land_picks, basics = self._manabase([p for p in lands if p.card.name not in chosen], identity, n_lands - pre_lands,
+                                            list(chosen.values()), can_add,
                                                  rules["max_game_changers"] - state["gc"])
         for p in land_picks:
             add(p, "tierra")
         total = len(cmds) + len(chosen) + sum(basics.values())
         if total < 100:  # not enough cards in the collection: pad with basics
             basics[self._main_basic(identity, chosen.values())] += 100 - total
+        # basics follow what the spells need, not only the pip share (a {B}{B} two-drop wants ~22 black sources)
+        mb.rebalance_basics([p.card for p in chosen.values()], cmds, basics, identity)
 
         # 5b) cards whose payoff scales with something this deck barely has (catalog F6: Skullclamp with 8 creatures,
         #     Defile with 8 Swamps, Gray Merchant in green elves): swap them for the best card that works here
         deck_now = [p.card for p in chosen.values()] + cmds
         for p in sorted(chosen.values(), key=lambda q: q.score):
-            if p.card.is_land or p.forced_by == "combo" or not unmet_need(p.card, deck_now, basics):
+            if p.card.is_land or p.forced_by in ("combo", "fijada") or not unmet_need(p.card, deck_now, basics):
                 continue
             for q in spells:
                 if q.card.name in chosen or not can_add(q) or unmet_need(q.card, deck_now, basics):
@@ -1233,7 +1263,9 @@ class Engine:
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
         res.plan = game_plan(picks, combos, profile, bracket, res.role_counts["land"], cmds)
-        res.notes += cmd_notes
+        res.notes += cmd_notes + pin_notes
+        res.mana = mb.check([p.card for p in picks], cmds, basics, identity)
+        res.notes += mb.notes(res.mana)
         for r in ROLE_ORDER:
             if res.role_counts[r] < targets[r]:
                 res.notes.append(f"{ROLE_LABEL[r]}: {res.role_counts[r]}/{targets[r]}. No encontré suficientes cartas buenas de este rol en tu colección para estos colores.")
@@ -1322,8 +1354,9 @@ class Engine:
         return chosen, basics
 
     # ------------------------------------------------------------- upgrades
-    def upgrades(self, res: DeckResult, profile: dict, identity, bracket: int, limit: int = 15) -> list[Pick]:
-        """Cards you don't own that would improve the deck most (by our own score, not popularity)."""
+    def upgrades(self, res: DeckResult, profile: dict, identity, bracket: int, limit: int = 40) -> list[Pick]:
+        """Cards you don't own that would improve the deck most (by our own score, not popularity). The UI filters them
+        by price (Scryfall USD), so it gets more than it shows."""
         in_deck = {p.card.name for p in res.picks} | {c.name for c in res.commanders}
         weakest = sorted((p for p in res.picks if not p.card.is_land), key=lambda p: p.score)[:15]
         floor = weakest[-1].score if weakest else 0
@@ -1451,6 +1484,7 @@ class Engine:
         deck_cards = [p.card for p in picks] + cmds
         violations = {b: br.check_deck(deck_cards, combos, b) for b in (3, 4)}
         est = br.estimate(deck_cards, combos)
+        est_reasons = br.estimate_reasons(deck_cards, combos)
 
         role_counts["wincon"] += sum(c.wins for c in combos)  # a winning combo in the deck is a way to win
         strengths, weaknesses = list(cmd_notes), []
@@ -1465,6 +1499,8 @@ class Engine:
             weaknesses.append(f"Pocas tierras: {lands} para una curva promedio de {avg:.2f} (recomendado ~{rec_lands})")
         elif lands > rec_lands + 2 and not (lands_plan(profile) and lands <= rec_lands + 5):
             weaknesses.append(f"Muchas tierras: {lands} (recomendado ~{rec_lands})")
+        mana_rows = mb.check([p.card for p in picks if not is_basic(p.card.name)], cmds, basics_in, identity)
+        weaknesses += mb.notes(mana_rows)
         big_mana = (profile["themes"].get("big_mana") or {}).get("enabler")
         # Lucas (Missy): "como Missy ya cuesta 6 maná la curva debería ser baja": the turns spent casting an expensive
         # commander aren't spent on the 99, so the rest of the deck has to be cheaper
@@ -1746,8 +1782,8 @@ class Engine:
             "commanders": cmds, "picks": picks, "unknown": unknown, "illegal": illegal,
             "size": sum(resolved.values()), "lands": lands, "avg_cmc": avg, "curve": curve,
             "role_counts": role_counts, "targets": targets, "profile": profile,
-            "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "violations": violations,
-            "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts,
+            "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "bracket_reasons": est_reasons, "violations": violations,
+            "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts, "mana": mana_rows,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
             # B3: the plan is what's left once the cuts break the combos it doesn't allow (else it'd praise a combo it cuts)
             "plan": game_plan(picks, [c for c in combos if bracket != 3 or not any(n in cut_names for n in c.cards)],

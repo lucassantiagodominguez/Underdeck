@@ -39,7 +39,7 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 | POST | `/api/link`, `/api/link/refresh` | importar/releer un link de Deckbox o Archidekt |
 | POST | `/api/file` | cargar un CSV/TXT (nombre + contenido) |
 | POST | `/api/source/remove` | quitar una fuente |
-| POST | `/api/build` | armar mazo (`commander`, `partner`, `bracket`) |
+| POST | `/api/build` | armar mazo (`commander`, `partner`, `bracket`, `themes`, `must`, `never`, `free_only`) |
 | POST | `/api/analyze` | analizar (`deck`, `commander?`, `partner?`, `bracket`) |
 | POST | `/api/recommend` | ranking de comandantes |
 | POST | `/api/keep` | guardar/quitar un motivo para una carta |
@@ -63,7 +63,9 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 | `recommend.py` | Ranking de comandantes propios y parejas de partners. |
 | `cedh_meta.py` | Resultados de torneos de EDHTop16 (caché 7 días). |
 | `cardfit.py` | «¿Dónde va esta carta?»: `card_fit(engine, carta, mazos)` corre `Engine.analyze` en cada mazo con una colección que solo tiene esa carta. Si aparece como cambio (mismos frenos que Analizar), la carta **entra** y se muestra qué sale; si no, **encaja** (sinergia > 0, con la carta más floja del mismo plan que no esté protegida como rival) o **no**. Los cortes obligatorios de B3 no cuentan como "entra". Bracket = `edhBracket` de Archidekt o el elegido. `quality()` = percentil del `power` contra todas las cartas legales. Rutas `GET /api/cards?q=` (buscador) y `POST /api/card_fit` (job). Los mazos de la carpeta se cachean 30 min (`AppState._read_decks`, compartido con Proxies). |
-| `proxies.py` | `proxy_report()`: copias propias vs. copias que usan los mazos (suma de todos), staples = Game Changer o EDHREC ≤ 1000, mínimo opcional por staple; ruta `POST /api/proxies` (job). |
+| `proxies.py` | `proxy_report()`: copias propias vs. copias que usan los mazos (suma de todos), staples = Game Changer o EDHREC ≤ 1000, mínimo opcional por staple, qué se puede proxear en tu mesa (`policy`); ruta `POST /api/proxies` (job). |
+| `manabase.py` | Fuentes de color contra lo que piden los hechizos; reparte las básicas. |
+| `goldfish.py` | Simulación de arranques (1000 partidas solo). |
 | `report.py` | Reportes Markdown (descarga y CLI). |
 | `api.py`, `router.py`, `app.py` | Estado, rutas, servidor de escritorio (`--celu`/`--lan` sirve en la red local, puerto 8765). |
 | `cli.py` | `python -m commander_builder -c coleccion.csv -b 4 build "Comandante"` / `analyze mazo.txt`. |
@@ -82,7 +84,7 @@ Las habilidades de maná que cuestan tanto maná como el que dan (`{1}, {T}: Add
 
 **Calidad de ramp e interacción** (`power_score`): +1.5 a lo que tapea por 2+ sin costo (Sol Ring, Mana Crypt), +0.5 a rocas de ≤2 que arreglan; +1 a respuestas de ≤3 sin condiciones (Counterspell, Swords, Beast Within). `effective_cmc` cuenta el kicker de las cartas de costo 0 (Everflowing Chalice = 2). Las tierras con "{N}, {T}: Add one mana of any color" solo cuentan los colores que dan gratis (`engine.free_colors`).
 
-**Texto de nicho** (`narrow_parts`, `narrow_ok`): las oraciones que solo funcionan con un tipo de criatura ("Dinosaur spells cost {1} less", "for each Elf", "whenever a Dragon enters") o con una mecánica de nicho ("whenever you win a coin flip", "whenever you roll") se separan. Los roles y el poder que salen solo de ese texto cuentan únicamente si el comandante cuida ese tipo (tribal) o esa mecánica (`profile['refs']`); si no, la carta queda marcada `narrow` y se puntúa como si ese texto no existiera. "non-Human" no cuenta como nicho (sirve con casi todo). Los tutores siempre cuentan como tutores (límite de B3). "Whenever an Assassin you control…" en una carta que es Assassin (Etrata) se dispara con ella misma: no es nicho.
+**Texto de nicho** (`narrow_parts`, `narrow_ok`): las oraciones que solo funcionan con un tipo de criatura ("Dinosaur spells cost {1} less", "for each Elf", "whenever a Dragon enters") o con una mecánica de nicho ("whenever you win a coin flip", "whenever you roll") se separan. Los roles y el poder que salen solo de ese texto cuentan únicamente si el comandante cuida ese tipo (tribal) o esa mecánica (`profile['refs']`); si no, la carta queda marcada `narrow` y se puntúa como si ese texto no existiera. "non-Human" no cuenta como nicho (sirve con casi todo). Los tutores siempre cuentan como tutores. "Whenever an Assassin you control…" en una carta que es Assassin (Etrata) se dispara con ella misma: no es nicho.
 
 **Familias que antes quedaban sin rol** (auditoría de las 3.000 cartas más jugadas): auras de tierra y duplicadores de maná (Wild Growth = ramp; Mana Reflection, Nyxbloom, Omniscience = enabler de `big_mana`, porque a 6+ no cuentan como ramp), Land Tax (ramp), impulse draw repetido también de bibliotecas rivales (Mind's Dilation, Charred Foyer, Sunbird's Invocation = draw), impuestos y pillowfort (Defense Grid, Crawlspace, No Mercy = stax y enabler de goad), multiplicadores de daño y "pierde la mitad" (Fiery Emancipation, Grievous Wound = wincon), Divine Visitation (payoff de tokens). Una criatura de poder 6+ es wincon solo si conecta (vuela, arrolla, prisa, amenaza, doble golpe, infect, imbloqueable…) o tiene poder 10+: Rampaging Baloths sí, Uro o Sun Titan no. Para repetir la auditoría: recorrer `db.cards` por `edhrec_rank` y listar las que quedan sin roles, temas ni `narrow`.
 
@@ -215,14 +217,18 @@ Líneas `{costo}: efecto` del comandante con maná, sin `{T}`/`{Q}`/costos extra
 
 1. **Pool**: cartas de la colección legales, dentro de la identidad, sin básicas; se puntúan todas.
 2. **Combos** (ver abajo): mete 1/2/3 líneas según bracket (B3/B4/B5).
-3. **Cupos por rol** (`TARGETS[bracket]`, ajustados por el plan en `plan_targets`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra, tutores, y **cartas que rompen el propio mazo** (`self_conflict`: hate de no básicas en 3+ colores, hate de cementerio simétrico con recursión propia, y al revés). Las cartas cuyo texto no hace nada acá (`DUD_REASONS`: narrow, cheat_dud, needs_snow) nunca llenan un lugar; los combos las siguen viendo.
+3. **Cupos por rol** (`TARGETS[bracket]`, ajustados por el plan en `plan_targets`): llena el mínimo de cada rol con las mejores, con bonus a ramp barato e interacción instantánea. Límites del bracket (`can_add`): Game Changers, turnos extra (los tutores ya no tienen tope en ningún bracket desde la actualización oficial del 21/10/2025), y **cartas que rompen el propio mazo** (`self_conflict`: hate de no básicas en 3+ colores, hate de cementerio simétrico con recursión propia, y al revés). Las cartas cuyo texto no hace nada acá (`DUD_REASONS`: narrow, cheat_dud, needs_snow) nunca llenan un lugar; los combos las siguen viendo.
 4. **Relleno por puntaje**, con rendimientos decrecientes si un rol ya se pasó (+2 sobre el objetivo) y tope de cartas de 6+ (`MAX_TOP`). Las criaturas que el comandante pone gratis no cuentan para ese tope (tienen el suyo: 6 en B5, 18 en el resto) y una bomba mejor reemplaza a la peor.
 4a. **Roles del comandante** (`commander_targets`): si el comandante ramp/roba/interactúa/tutorea (`roles_of` o los regex más permisivos de `CMD_ROLE_RE`, porque siempre está disponible), el objetivo de ese rol baja según `CMD_ROLE_CREDIT` (2; 1 en protección y wipes). Se usa al armar y al analizar, y se muestra como nota/fortaleza. Comandantes de maná grande: tope de cartas de 6+ = `MAX_TOP` + 3.
 4b. **Reparación de roles**: si al final un rol quedó por debajo del 75 % del objetivo (por ejemplo, al cambiar bombas), entra lo mejor de ese rol en lugar del relleno más flojo. En el cupo de ramp, las rocas que tapean por 2 (Sol Ring, Thran Dynamo) llevan +2.
 5. **Tierras** (`rec_land_count`, la misma cuenta al analizar): base por bracket (37/36/30) menos 1 si la curva < 3, < 2.5, menos 1 cada 3 dorks/rocas de 1-2 manás (hasta 4), más 4 si el plan es de tierras (landfall en el comandante o elegido). Mínimo 32 (27 en cEDH). Las bombas "gratis" no cuentan en la curva.
 5b. **Densidad que escala** (`scaling_needs`, `unmet_need`): una carta que cobra por algo que el mazo no tiene (equipo con menos de 8 portadores, "for each creature" con menos de 15 criaturas o generadores de tokens, "Swamps you control" con menos de 8, devoción, descarte rival) se cambia por el mejor hechizo que no tenga ese problema. Al analizar, tampoco se sugieren.
 6. **Base de maná** (`_manabase`): duales y fetches valen más en 2+ colores; las que entran tapeadas restan (más en B4/5), pero no las shock (pagás 2 vidas); tierras con utilidad o sinergia suman. Una fetch que no encuentra ningún tipo de la identidad (`fetch_types`) o una tierra con condición que el mazo no cumple (`land_condition_met`: Aether Hub sin energía, Spire of Industry sin 10 artefactos) no entra. Completa con básicas según los símbolos de maná.
-7. **Mejoras**: cartas que no tenés que superan por +1 a las 15 más flojas.
+0. **Fijadas y excluidas** (`build(must=, never=)`, 7/12): las excluidas salen del pool (tampoco cuentan para combos); las fijadas entran primero con `forced_by="fijada"`, aunque no estén en la colección o rompan el límite del bracket (queda en `violations`), y ningún paso las saca (bombas, recorte por tierras, 5b). Las fijadas fuera de identidad o ilegales no entran y se avisa en `notes`. La UI las guarda en `localStorage` por comandante (`ud_pins:<comandante>`).
+6b. **Fuentes de color** (`manabase.py`): `color_needs` = fuentes que pide cada color según la segunda carta más exigente (pips × valor de maná, tabla `need_for` adaptada de Karsten a 99 cartas; el comandante siempre cuenta); `color_sources` = tierras (fetches solo para los colores que encuentran en el mazo) + básicas + 0.5 por roca/dork de ≤ 2. `rebalance_basics` mueve básicas del color que sobra al que falta (sin dejar corto al donante). `check`/`notes` van a `DeckResult.mana` y a las debilidades del análisis. En mazos de un color no hay nada que balancear.
+7. **Mejoras**: cartas que no tenés que superan por +1 a las 15 más flojas (hasta 40; la UI filtra por precio `price_usd` de Scryfall).
+8. **Cartas en otros mazos** (`AppState.deck_usage`): con la carpeta de Archidekt guardada (`extra.archidekt_folder`, caché de 30 min compartida con Proxies), suma las copias que usan los otros mazos (no el del mismo comandante). `free_only` arma con una `Collection` que solo tiene las copias libres; si no, las cartas sin copia libre salen con `in_decks`.
+9. **Goldfish** (`goldfish.py`, en `api.run_goldfish`, una vez por armado o análisis): 1000 partidas con semilla fija; mulligan de Londres con el primero gratis (se queda con 2-5 tierras), una tierra por turno (las que entran giradas dan maná al turno siguiente), ramp de ≤ 3 (rocas, dorks, buscar tierras) apenas alcanza, comandante con colores (`castable`). Mide mulligan, tierras jugadas por turno, 4 fuentes en T3, screw (< 3 tierras en T4), flood (≥ 9 tierras en las primeras 17 cartas), turno del comandante y piezas de combo vistas (solo y con un tutor como comodín de una pieza). No castea robo ni tutores.
 
 ### Combos (`Engine.combo_value`, `combo_order`, `pick_alternatives`)
 - Busca en **toda** la colección con el índice offline (si no está cargado, cae a la API con las 600 mejores cartas).
@@ -334,6 +340,15 @@ Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.
 - Probar la web local: `python tools/build_web.py /tmp/web --cards … --combos … --edhtop16 … --pyodide …` y servir esa carpeta con `python -m http.server`.
 - Agregar entendimiento de cartas: casi todo está en regex de `roles.py` (roles, temas, tribal, cheat, haymakers). Preferir reglas generales a casos por nombre.
 - Paquete de escritorio: `git archive --format=zip --prefix=underdeck/ -o underdeck.zip HEAD`.
+
+### Bracket (`bracket.py`)
+Reglas según la actualización oficial del 21/10/2025: sin tope de tutores en ningún bracket (los tutores eficientes son Game Changers). B3 mantiene máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 turno extra y sin infinitos de 2 cartas (más estricto que la guía oficial, que habla de combos tempranos). `estimate_reasons` explica el bracket estimado con las cartas que lo definen y lo que falta para cEDH.
+
+### Proxies (`proxies.py`)
+`POLICIES`: `duals` (por defecto, regla de la mesa de Lucas: solo las 10 duals originales, `ORIGINAL_DUALS`) o `all`. Lo que falta y no se puede proxear va a `buy_list` con precio. La política se guarda en `extra.proxy_policy`.
+
+### Fecha de los datos
+`build_web.py` escribe `data/version.json` (`{"date": ...}`) y la UI lo muestra al pie del panel; en escritorio sale de la fecha del archivo de Scryfall en caché (`/api/state` → `data_date`). Si un lunes fallan las pruebas, la web queda con la fecha vieja y se nota.
 
 ## Limitaciones conocidas
 - La lectura de cartas es por regex: puede equivocarse con textos raros; los motivos del jugador sirven para corregirla.
