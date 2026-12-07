@@ -27,6 +27,7 @@ ROLE_PATTERNS = {
         R(r"add one mana of any color"),
         R(r"(^|\n|\. )(sacrifice an? (creature|artifact)|)[: ]*add \{[wubrgc]\}\{[wubrgc]\}"),  # Ashnod's Altar, Dark Ritual
         R(r"exile (this card|~) from your hand: add"),  # Simian / Elvish Spirit Guide
+        R(r"(^|\n)tap (an?|one|two|three|four|five|x) untapped [^:\n]*you control: add"),  # Heritage Druid, Springleaf Drum-likes
         # mana doublers and land auras (Wild Growth, Mana Reflection, Nyxbloom Ancient, Mana Flare, Doubling Cube)
         R(r"is tapped for mana, its controller adds|taps? (a|an) [^.]*for mana, (that player )?adds? (an additional|one (additional )?mana)|"
           r"produces? (twice|three times) as much|double the amount of (each type of )?(unspent )?mana"),
@@ -56,14 +57,16 @@ ROLE_PATTERNS = {
         R(r"enchanted (creature|permanent) (is|becomes) a (colorless )?(land|forest|island|swamp|mountain|plains)|enchanted creature loses all abilities and is"),
         R(r"target (artifact or creature|creature|nonland permanent) (an opponent controls )?loses all abilities and becomes"),  # Oko
         R(r"owner of target [^.]*permanent shuffles it into|put target (nonland )?permanent (on|into) [^.]*(top|bottom) of (its owner's|their) library"),
-        R(r"(destroy|exile) (up to (one|two|x) |x |any number of )?target (non-?\w+ )?(creatures?|artifacts?|enchantments?|planeswalkers?|permanents?|nonland permanents?|battles?)(?! you control)(?! cards?)"),  # By Force: X artifacts
+        R(r"(destroy|exile) (up to (one|two|x) |x |two |three |any number of )?target (non-?\w+ )?(creatures?|artifacts?|enchantments?|planeswalkers?|permanents?|nonland permanents?|battles?)(?![^.]*\byou (control|own)\b)(?![^.]*then return)(?! cards?)(?! blocking (it|this))"),  # not Ghostly Flicker (your own, and back)  # Reckless Spite: two targets; not Urborg Panther (only what blocks it)  # By Force: X artifacts
         R(r"deals? ([2-9]|\d\d|x|damage equal to [^.]*) damage to (any target|target creature|target (attacking|blocking) creature|target creature or planeswalker)"),
+        R(r"deals? damage to (any target|target creature|target creature or planeswalker) equal to"),  # Beacon Bolt
         R(r"target (player|opponent) sacrifices"),
         R(r"damage divided as you choose among (any number of|one, two, or three|up to \w+) targets?|deals? x damage to each of (them|up to \w+ targets)"),  # Fire Covenant, Comet Storm, Jaya's
         R(r"each opponent sacrifices (a|an) (creature|nonland permanent|attacking creature)"),
         R(r"each player sacrifices (a|an) (creature|nonland permanent)"),  # edicts: in multiplayer they hit three people
         R(r"fights? (target|another target|up to one target)"),
         R(r"target creature gets -\d+/-\d+|target creature gets -x/-x"),
+        R(r"turn target (creature|nonland permanent)( an opponent controls)? face down"),  # Cyber Conversion: a vanilla 2/2
         R(r"(return|put) target (nonland )?(creature|permanent|nonland permanent)(?! you control)[^.]*to (its|their) owner'?s'? (hand|library)"),
         R(r"exile target (artifact|enchantment|creature|permanent) an opponent controls"),
         # permanent steals (Volatile Stormdrake, Control Magic): a threaten "until end of turn" isn't removal
@@ -81,12 +84,14 @@ ROLE_PATTERNS = {
         R(r"deals? (\d+|x) damage to each (non-?\w+ )?creature|destroy each (nonland permanent|creature|non-?\w+ creature)"),  # Delete, Culling Ritual
         R(r"(?<!goad )(each|all) (nonland permanents?|creatures?) you don't control"),  # not Disrupt Decorum: goading kills nothing
         R(r"turn all (other )?(nontoken )?creatures face down"),  # Ixidron: every creature becomes a vanilla 2/2
+        R(r"chooses? (up to )?(one|two|a) creatures? (they|that player) controls?, then sacrifices the rest"),  # Archfiend of Depravity
     ],
-    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)[^.]*cards?"),
+    # not a card NAMED something (Urborg Panther) or a copy of what's in play (Mask of the Mimic): those find one card
+    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)(?!cards? named)(?!cards? with the same name)[^.]*cards?"),
               R(r"until you reveal a card with the chosen name\. put that card into your hand")],  # Demonic Consultation, Tainted Pact
     "stax": [
         R(r"can't attack you( or planeswalkers you control)? unless"),  # Ghostly Prison, Propaganda
-        R(r"spells? with [^.]*(mana value|the chosen)[^.]*can't be cast|can't be cast|spells with the chosen name"),
+        R(r"spells? with [^.]*(mana value|the chosen)[^.]*can't be cast|can't be cast|spells with the chosen name (can't|costs? \{\d\} more)"),  # not Cheering Fanatic (cheaper)
         R(r"(each|your) opponents? can't|players can't|each player can't"),
         R(r"nonbasic lands are (mountains|islands|swamps|forests|plains)"),  # Blood Moon, Magus of the Moon
         R(r"(creatures|permanents|lands)[^.]*your opponents control enter tapped"),
@@ -97,7 +102,7 @@ ROLE_PATTERNS = {
         R(r"(players|opponents|each opponent|your opponents) can't (cast|search|draw|activate|play|gain)"),
         R(r"can't cast more than one spell|each player can't cast more than"),
         R(r"if an opponent would (search|draw|gain)|while (an opponent is|they're) searching|you control your opponents while"),
-        R(r"(?<!\bit )(?<!enchanted creature )(?<!enchanted permanent )(doesn't|don't) untap during (its controller's|their controllers'|your opponents')"),  # not Stitcher's Graft's drawback on your own creature
+        R(r"(?<!\bit )(?<!enchanted creature )(?<!enchanted permanent )(doesn't|don't) untap during (its controller's|their controllers'|your opponents')(?! next untap step)"),  # not House Guildmage: one creature, once  # not Stitcher's Graft's drawback on your own creature
         R(r"whenever an opponent casts [^.]*(\.[^.]*)?(copy that spell|you may cast a copy|counter that spell)"),
         R(r"(enter|enters) the battlefield tapped\.?\s*$|creatures your opponents control enter tapped|artifacts and creatures enter tapped|nonland permanents enter tapped"),
         R(r"if a card (or token )?would be put into (a|an opponent's) graveyard from anywhere|cards in graveyards can't|players can't cast spells from graveyards"),
@@ -119,6 +124,7 @@ ROLE_PATTERNS = {
         R(r"target (creature|permanent|artifact or creature|creature or planeswalker|nonland permanent)( you control)?( gets [^.]*? and)? gains? [^.]*?(hexproof|indestructible|protection|shroud)"),
         R(r"target creature you control[^.]*\. it gains (hexproof|indestructible|protection|shroud)|target creature can't be the target of spells or abilities your opponents control"),
         R(r"target creature[^.]*\. it phases out"),  # Slip Out the Back
+        R(r"put (a|two) shield counters? on target (creature|permanent|nonland permanent)"),  # Boon of Safety
         R(r"equipped creature (has|gets [^.]* and has|can't be blocked and has) [^.]*?(shroud|hexproof|indestructible|protection)|"
           r"as long as equipped creature is legendary, it has (hexproof|indestructible)|enchanted (creature|permanent) has [^.]*?(hexproof|indestructible|shroud)"),
         R(r"your commander (has|gains) (hexproof|indestructible|protection|ward)"),
@@ -144,6 +150,7 @@ ROLE_PATTERNS = {
         R(r"(deals?|that much) damage to each opponent"),
         R(r"double (the damage|the power|all damage)|deals double|deals? (triple|double|twice|three times) that damage"),  # Fiery Emancipation
         R(r"(whenever|at the beginning)[^.]*deals? ([3-9]|\d\d|x) damage to each opponent"),  # Reaver Titan
+        R(r"whenever [^.]*deal damage to (target player|target opponent|each opponent) equal to"),  # Vicious Shadows in a wheel deck
         R(r"(that player|they) loses? half (their|his or her) life"),  # Grievous Wound
         R(r"creatures you control have flying\.\s*creatures your opponents control lose flying"),
         R(r"additional combat phase"),
@@ -173,14 +180,15 @@ THEMES = {
     "minus_counters": (r"put (a|an|one|two|three|four|x|that many|\w+) -1/-1 counters? on|-1/-1 counters? on (each|target|up to)|\bwither\b|\binfect\b|\bpersist\b|proliferate",
                        r"whenever (you put )?(one or more )?-1/-1 counters? (is |are )?(put|placed)|whenever you put one or more -1/-1 counters|for each -1/-1 counter|with a -1/-1 counter on it"),
     "spellslinger": (r"^(?!.*creature).*$",  # placeholder, real check done via type line
-                     r"whenever (you|a player|each player|an opponent) casts? (an|your first|their first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)"),
+                     r"whenever (you|a player|each player|an opponent) casts? (an|your first|their first|a) (instant|sorcery|noncreature)|instant and sorcery spells you cast|magecraft|prowess|copy target (instant|sorcery)|"
+                     r"cast (target |an? )?instant or sorcery (spell|card)[^.]* from your graveyard|instant (and|or) sorcery (spells|cards) from your graveyard"),  # Kess, Goblin Dark-Dwellers
     "creature_spells": (r"^$",  # enabler = being a creature, checked via type line
                         r"whenever you cast a (\w+ )?creature spell|creature spells you cast cost|whenever you cast a (\w+ )?creature|creature spells you cast have"),
     "legends": (r"^$",  # enabler = being legendary, checked via type line
                 r"legendary (creature|permanent|spell)s? (you control|card)|other legendary|for each [^.]*legendary|\bhistoric\b|legendary permanent card"),
     "graveyard": (r"mill|surveil|put the top [^.]* cards? of your library into your graveyard|discard|dredge|self-mill|"
                   r"(the other|the rest|other pile|rest)[^.]* into your graveyard",
-                  r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves) your graveyard"),
+                  r"from your graveyard|cards? in your graveyard|flashback|escape|unearth|delve|embalm|eternalize|disturb|threshold|whenever [^.]* (is put into|leaves?) your graveyard"),  # Teval's Judgment: "cards leave"
     "reanimator": (r"mill|discard|entomb|put [^.]* into your graveyard",
                    r"return target creature card from (a|your) graveyard to the battlefield|put target creature card from a graveyard onto the battlefield|reanimate"),
     # enablers by text are only artifact TOKENS: being an artifact is read from the type line, and a card that just names
@@ -381,7 +389,9 @@ def theme_tags(card: Card, text: str) -> dict:
             if e:
                 type_only.add(t)  # being a cheap creature is a weak plus for Hamza, not a plan
         elif t == "big_power":
-            e = card.is_creature and big_for_cost(card) > 0
+            # a big body for its cost, or what makes power big (Exponential Growth for Selvala)
+            e = (card.is_creature and big_for_cost(card) > 0) or bool(re.search(
+                r"double (target creature's|its|that creature's|the) power|gets \+x/\+0|power (is|becomes) (doubled|equal to)", text))
         elif t == "stax":
             # every lock of the stax family is a stax enabler (catalog N5), not only the few the theme regex names
             e = not card.is_land and any(p.search(text) for p in ROLE_PATTERNS["stax"])
@@ -424,6 +434,10 @@ def tag_card(card: Card) -> Card:
         for role, pats in ROLE_PATTERNS.items():
             if any(p.search(text) for p in pats):
                 roles.add(role)
+        if re.search(r"choose one at random", text):
+            # Cult of Skaro: drawing is one of four random outcomes, not a job you can count on
+            sure = re.sub(r"(^|\n)•[^\n]*", "\n", text)
+            roles = {r for r in roles if any(p.search(sure) for p in ROLE_PATTERNS[r])}
         if "Overload" in card.keywords and roles & {"removal"}:
             roles.add("wipe")
         if "ramp" in roles and re.search(r"^enchant (creature|permanent|nonland permanent)", text, re.M) and "removal" in roles:
@@ -438,6 +452,21 @@ def tag_card(card: Card) -> Card:
             roles.add("wincon")  # a big body only ends games if it connects (Rampaging Baloths, yes; Uro, Sun Titan or a 9-mana vanilla Void Winnower, no)
         if is_mld(card):
             roles.add("stax")  # Armageddon: nobody can cast anything for turns
+        # what only a planeswalker's ultimate does (Nahiri's -8 tutor) or an activation that costs a life total
+        # (Aetherflux Reservoir's 50 life) isn't a job the card does in a normal game
+        # nor exiling a creature that comes back at the next end step (Mistmeadow Witch), nor "ramp" that pays a land
+        # for a land (Crop Rotation)
+        far = re.compile(r"(^|\n)[−-]([6-9]|\d\d): [^\n]*|(^|\n)[^:\n]*pay ([1-9]\d+) life[^:\n]*: [^\n]*|"
+                         r"exile (another )?target [^.]*\. return (that card|it|the exiled card|that creature)[^.]* to the battlefield[^.]*\.")
+        if re.search(r"as an additional cost to cast this spell, sacrifice a land", text):
+            roles.discard("ramp")
+        # removal that only happens when this creature dies (Sinister Concierge) isn't an answer you can cast
+        far = re.compile(far.pattern + r"|(^|\n)when (this creature|~) dies[^\n]*")
+        if far.search(text):
+            near = far.sub("\n", text)
+            for role in ("tutor", "removal", "wipe"):
+                if role in roles and not any(p.search(near) for p in ROLE_PATTERNS[role]):
+                    roles.discard(role)
     themes = theme_tags(card, text)
     # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
     # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
@@ -539,6 +568,9 @@ def narrow_ok(card: Card, profile: dict) -> bool:
 def effective_cmc(card: Card, roles: set | None = None) -> float:
     """X spells are never really cheap (count X as 2); useful free spells (Force of Will…) count as 1."""
     roles = roles if roles is not None else (card.tags.get("roles") or set())
+    paid_alt = re.search(r"you may pay ((?:\{[^}]+\})+) rather than pay (this spell's|its) mana cost", card.oracle_text, re.I)
+    if paid_alt and not CONDITIONAL_FREE_RE.search(card.oracle_text):
+        return float(min(card.cmc, _mana_count(paid_alt.group(1))))  # Fervent Mastery: {2}{R}{R} instead of five, not free
     if roles - {"wincon"} and re.search(r"rather than pay (this spell's|its) mana cost", card.oracle_text, re.I) \
             and not CONDITIONAL_FREE_RE.search(card.oracle_text):
         return min(card.cmc, 1.0)
@@ -570,6 +602,13 @@ def effective_cmc(card: Card, roles: set | None = None) -> float:
     kick = re.search(r"(?:multi)?kicker \{(\d+)\}", card.oracle_text, re.I)
     if card.cmc == 0 and kick and not card.is_land:
         return float(kick.group(1))  # Everflowing Chalice does nothing for {0}
+    act = re.search(r"(?:^|\n)\{(\d+)\}[^:\n]*: (destroy|exile|draw|search|(it|~|this \w+) deals?|counter|return)", card.oracle_text, re.I)
+    if act and int(act.group(1)) >= 3 and not card.is_creature and not card.is_land:
+        return float(card.cmc + int(act.group(1)))  # Universal Solvent: {1} to cast, {7} to do anything
+    halves = card.mana_cost.split(" // ")
+    if len(halves) == 2 and all(halves) and not card.is_creature and "Adventure" not in card.type_line:
+        # a split card or a Room (Wax // Wane, Unholy Annex // Ritual Chamber): you cast one half, not the sum
+        return float(min(_mana_count(h) for h in halves))
     return card.cmc + 2 * card.mana_cost.count("{X}")
 
 

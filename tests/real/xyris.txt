@@ -1,0 +1,80 @@
+1 Teferi's Puzzle Box
+1 Ancient Tomb
+1 Arcane Denial
+1 Arcane Signet
+1 Blasphemous Act
+1 Brallin, Skyshark Rider
+1 Command Tower
+1 Counterspell
+1 Craterhoof Behemoth
+1 Cryptolith Rite
+1 Cyclonic Rift
+1 Echo of Eons
+1 Eternal Witness
+1 Evolving Wilds
+1 Exotic Orchard
+1 Farseek
+1 Fellwar Stone
+1 Fiery Islet
+1 Fire Diamond
+1 Fists of Flame
+1 Flood of Recollection
+9 Forest
+1 Frontier Bivouac
+1 Fyndhorn Elves
+1 Game Plan
+1 Ghostly Pilferer
+1 Goblin Bombardment
+1 Grafdigger's Cage
+1 Hinterland Harbor
+10 Island
+1 Junk Winder
+1 Keen Sense
+1 Kenrith's Transformation
+1 Lotus Petal
+1 Magus of the Wheel
+1 Wheel and Deal
+1 Wheel of Fate
+1 Mikokoro, Center of the Sea
+1 Moss Diamond
+4 Mountain
+1 Mystic Remora
+1 Narset, Parter of Veils
+1 Negate
+1 Niv-Mizzet, Parun
+1 Ohran Frostfang
+1 Oko, Thief of Crowns
+1 Opposition
+1 Primal Amulet // Primal Wellspring
+1 Ravenform
+1 Reality Shift
+1 Regrowth
+1 Return to Nature
+1 Rootbound Crag
+1 Skullclamp
+1 Sky Diamond
+1 Sol Ring
+1 Spell Pierce
+1 Steam Vents
+1 Swiftfoot Boots
+1 Sylvan Safekeeper
+1 Talisman of Creativity
+1 Talisman of Curiosity
+1 Terramorphic Expanse
+1 The Locust God
+1 Throne of the God-Pharaoh
+1 Time Reversal
+1 Time Warp
+1 Unwind
+1 Vicious Shadows
+1 Opt
+1 Whirlpool Warrior
+1 Windfall
+1 Winds of Change
+1 Witty Roastmaster
+1 Xyris, the Writhing Storm [Commander]
+1 Razorkin Needlehead
+1 Impact Tremors
+1 Fade from History
+1 Curiosity
+1 Prosperity

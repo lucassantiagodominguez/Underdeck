@@ -115,6 +115,14 @@ Sugerir sacar una carta exige pruebas, no solo un puntaje un poco más alto:
 - En cEDH no te sugiere nada que cueste 5 o más, salvo que tu comandante lo ponga en juego.
 - Lo mismo con una carta que hace un rol **y** además el plan: Ixidron es board wipe y deja criaturas boca abajo para Missy, así que solo sale por otro wipe que haga eso, no por Cyclonic Rift. Reaper from the Abyss (morbid) es removal y además cobra las muertes en un mazo de aristócratas.
 
+- **Medido con tus mazos** (diciembre 2026): se analizaron tus 14 mazos de Archidekt en Bracket 3, 4 y 5, y cada cambio sugerido se revisó a mano como bueno, dudoso o malo. Antes, en el bracket de cada mazo, salían 82 cambios: 28 buenos, 26 dudosos y 28 malos. Ahora salen 51: 29 buenos, 22 dudosos y ningún malo. Si una regla nueva vuelve a sugerir un cambio malo, la web no se publica.
+- Como mucho **6 cambios** por análisis (y como mucho 2 para llenar un rol que falta): la idea es traerte cosas que no habías considerado, no rehacer tu mazo.
+- Nunca sugiere sacar una carta **claramente más fuerte** que la que entra, ni cambiar un removal de criaturas por uno que no mata criaturas, ni una respuesta real por un rebote.
+- No cambia una carta por otra que **les regala recursos a los rivales** (Howling Mine, Selvala), salvo que tu mazo juegue a eso.
+- Un **planeswalker** que hace el trabajo en cada turno no sale por una carta que lo hace una sola vez, y un cupo que falta (ramp, tutores) nunca se llena sacando un planeswalker.
+- Si tu comandante **cuenta criaturas** (Arabella con las de poder 2 o menos), el cambio mantiene la cuenta. Una barrida que respeta tus criaturas no sale por una que las mata.
+- En Bracket 3, la carta que se ofrece en lugar de un corte obligatorio tiene que hacer lo mismo, costar a lo sumo 1 más y ser del mismo tipo de carta. Si no hay ninguna así en tu colección, te dice solo qué sacar.
+
 ### Tus motivos
 
 En las cartas que sugiere sacar (cambios sugeridos y cartas flojas) podés tocar **«Explicar por qué la juego»** y escribir tu razón. Underdeck:

@@ -214,7 +214,10 @@ def commander_targets(targets: dict, cmds: list, profile: dict | None = None) ->
             if r == "draw" and draw_is_plan(profile):
                 continue  # catalog N8: Kynaios draws, and drawing is the plan: the deck still wants all of it
             if out.get(r, 0) > 0:
-                cut = min(CMD_ROLE_CREDIT[r], out[r])
+                credit = CMD_ROLE_CREDIT[r]
+                if r == "draw" and re.search(r"whenever [^.]*, (you may )?draw a card", c.text):
+                    credit += 2  # Chulane draws on every creature spell: it's the deck's draw engine, not one card
+                cut = min(credit, out[r])
                 out[r] -= cut
                 notes.append(f"{c.name.split(',')[0]} ya da {ROLE_LABEL.get(r, r).lower()}: el mazo necesita {cut} menos.")
     return out, notes
@@ -292,6 +295,8 @@ CREATURE_ONLY_PROT_RE = re.compile(r"equipped creature|enchanted creature|target
 GAP_ROLES = ["tutor", "interaction", "draw", "ramp", "protection", "wipe"]
 PICK_ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "protection", "recursion", "stax", "wincon"}
 DUD_REASONS = {"cheat_dud", "narrow", "needs_snow"}
+MAX_SWAPS = 6       # suggestions per analysis (Lucas: conservative, the clearest ones)
+MAX_GAP_SWAPS = 2   # of those, changes made only to fill a role the bracket asks for
 PROVEN_RANK = 1500  # EDHREC rank: used ONLY as a brake on cutting, never to choose what goes in
 
 
@@ -320,10 +325,126 @@ def same_job(a: "Pick", b: "Pick") -> bool:
     Riders of the Mark is what Winota finds: both 'attack', different jobs)."""
     ta, tb = a.card.tags["themes"], b.card.tags["themes"]
     for t in set(a.reasons) & set(b.reasons) & set(ta) & set(tb):
+        if ta[t].get("type_only") or tb[t].get("type_only"):
+            continue  # being a cheap creature for Chulane, or an artifact for Arabella, isn't a job (Heritage Druid → Soul Warden)
         if ta[t]["enabler"] == tb[t]["enabler"] and ta[t]["payoff"] == tb[t]["payoff"]:
             return True
     typal = {r for r in a.reasons if r.startswith("typal")} & set(b.reasons)
     return bool(typal) and not a.card.tags["roles"] - {"land"} and not b.card.tags["roles"] - {"land"}
+
+
+CREATURE_HIT_RE = re.compile(
+    r"target (non-?\w+ )?(creatures?|permanents?|nonland permanents?|artifact or creature|creature or planeswalker|"
+    r"creature or vehicle|attacking creature|blocking creature|tapped creature)(?! you control)|any target|"
+    r"each (non-?\w+ )?(other )?creature|all (other )?(non-?\w+ )?(creatures|nonland permanents|permanents)|"
+    r"creatures? (your opponents control|you don't control)|sacrifices? (a|an|that many|x|two|three) (non-?\w+ )?(creature|nonland permanent|permanent)|"
+    r"target (player|opponent) sacrifices|fights?|^enchant (creature|permanent)|face down|loses all abilities and (is|becomes)",
+    re.M)
+
+
+def hits_creatures(card: Card) -> bool:
+    """Interaction that answers a creature (Swords, Savage Swipe, Kenrith's Transformation, a wrath) and not only an
+    artifact, an enchantment or a spell (Reclamation Sage, Vandalblast, Counterspell): the two aren't the same job."""
+    return bool(CREATURE_HIT_RE.search(_text(card)))
+
+
+FEEDS_OPP_RE = re.compile(r"(its controller|each player|each opponent|target opponent|that player) (may )?draws? (a|an additional|two|\w+) cards?|"
+                          r"its controller may (draw|put|create)|each opponent (may )?(creates?|puts? a land)|an opponent gains control of (this|~|it)\b")
+
+
+def feeds_opponents(card: Card) -> bool:
+    """It hands the opponents cards or resources (Selvala, Heart of the Wilds; Howling Mine): fine in a group hug or
+    wheel deck, a gift to the table anywhere else."""
+    return bool(FEEDS_OPP_RE.search(_text(card)))
+
+
+def gifts(weak: "Pick", cand: "Pick", profile: dict) -> bool:
+    return feeds_opponents(cand.card) and not feeds_opponents(weak.card) and "wheels" not in profile.get("themes", {})
+
+
+def stronger(weak: "Pick", cand: "Pick", by: float = 1.0) -> bool:
+    """The card that would leave is clearly the stronger card on its own (Oko for Insidious Fungus): synergy alone
+    doesn't justify that trade."""
+    return weak.card.tags["power"] > cand.card.tags["power"] + by
+
+
+def spares_own(card: Card) -> bool:
+    """A wipe that leaves your side (or your small creatures) standing."""
+    return bool(ONE_SIDED_WIPE_RE.search(card.text) or re.search(r"(toughness|power) \d+ or greater", card.text))
+
+
+def card_family(card: Card) -> str:
+    if card.is_creature:
+        return "creature"
+    if re.search(r"Instant|Sorcery", card.type_line):
+        return "spell"
+    if "Planeswalker" in card.type_line:
+        return "planeswalker"
+    return "permanent"
+
+
+def pw_repeats(card: Card, roles: set) -> bool:
+    """A planeswalker that does this job with a + (or 0) ability does it every turn (Oko's +1); with a − ability it's
+    closer to a one-shot (Liliana Vess' −2 tutor)."""
+    from .roles import ROLE_PATTERNS
+    plus = "\n".join(l for l in _text(card).split("\n") if re.match(r"(\+\d+|0):", l))
+    pats = {"interaction": ("removal", "counter"), "wipe": ("wipe",), "draw": ("draw",), "ramp": ("ramp",), "tutor": ("tutor",),
+            "protection": ("protection",), "recursion": ("recursion",), "stax": ("stax",)}
+    return any(p.search(plus) for r in roles for k in pats.get(r, ()) for p in ROLE_PATTERNS.get(k, ()))
+
+
+def one_shot_for_engine(weak: "Pick", cand: "Pick") -> bool:
+    """A planeswalker does its thing every turn (Oko): a card that does that thing once isn't an upgrade."""
+    return "Planeswalker" in weak.card.type_line and "Planeswalker" not in cand.card.type_line \
+        and pw_repeats(weak.card, pick_roles(weak) & pick_roles(cand)) \
+        and not (not re.search(r"Instant|Sorcery", cand.card.type_line) and REPEAT_RE.search(cand.card.text))
+
+
+BOUNCE_RE = re.compile(r"return (target|another target|up to \w+ target|all|each)[^.]* to (its|their) owner'?s'? hands?|"
+                       r"put target [^.]*on (top|the bottom) of (its owner's|their owners')? ?librar")
+KEEPS_RE = re.compile(r"(destroy|exile)[^.]*target|gain control of|exchange control|sacrifices|loses all abilities|"
+                      r"-\d+/-\d+|-x/-x|deals? [^.]*damage|counter target|fights?|face down")
+
+
+def only_bounces(card: Card) -> bool:
+    """Its answer is a bounce (Seal of Removal, Cyclonic Rift unkicked): tempo, the card comes back."""
+    t = _text(card)
+    return bool(BOUNCE_RE.search(t)) and not KEEPS_RE.search(BOUNCE_RE.sub(" ", t))
+
+
+def answers_less(weak: "Pick", cand: "Pick") -> bool:
+    """Creature removal swapped for removal that can't touch a creature, or a real answer (Hostage Taker, Swords)
+    swapped for a bounce."""
+    both = bool(pick_roles(weak) & {"interaction", "wipe"}) and bool(pick_roles(cand) & {"interaction", "wipe"})
+    return both and ((hits_creatures(weak.card) and not hits_creatures(cand.card))
+                     or (not only_bounces(weak.card) and only_bounces(cand.card)))
+
+
+COUNTS_CREATURES_RE = re.compile(r"(number of|for each) (other )?(nontoken )?creatures? you control( with power (\d+) or less)?|"
+                                 r"creatures you control with power (\d+) or less")
+
+
+def counted_body(cmds) -> tuple[bool, int | None]:
+    """The commander counts your creatures (Arabella: creatures with power 2 or less): a creature in the deck is
+    worth more than what its own text does, and only another such creature takes its place."""
+    for c in cmds:
+        m = COUNTS_CREATURES_RE.search(_text(c))
+        if m:
+            cap = m.group(5) or m.group(6)
+            return True, int(cap) if cap else None
+    return False, None
+
+
+def keeps_count(weak: "Pick", cand: "Pick", counted: tuple) -> bool:
+    on, cap = counted
+    if not on or not weak.card.is_creature:
+        return True
+    if not (cand.card.is_creature or re.search(r"create[^.]*creature tokens?", cand.card.text)):
+        return False
+    try:
+        return cap is None or not cand.card.is_creature or int(cand.card.power) <= cap
+    except (TypeError, ValueError):
+        return True
 
 
 def proven(card: Card) -> bool:
@@ -421,7 +542,7 @@ def stax_victims(card: Card):
         return lambda c: "Artifact" in c.type_line
     if re.search(r"activated abilities of creatures[^.]*can't be activated", t):
         return lambda c: c.is_creature and _has_activation(c)
-    if re.search(r"lands don't untap|can't untap more than", t):
+    if re.search(r"(?<!target )lands don't untap|can't untap more than", t):  # Rubble picks the opponents' lands
         return lambda c: effective_cmc(c) >= 3
     if re.search(r"can't draw more than one card", t):
         return lambda c: "draw" in c.tags.get("roles", ())
@@ -483,6 +604,8 @@ def scaling_needs(card: Card) -> list[tuple[str, str, float]]:
             out.append(("color_creatures", col, 12))
     if re.search(r"has an adventure|adventurer cards?|cards? (that have|with) an adventure", t):
         out.append(("adventure", "", 8))  # Edgewall Innkeeper without adventures draws nothing
+    if re.search(r"for each creature card in your graveyard|number of creature cards in your graveyard", t):
+        out.append(("creatures", "", 15))  # Songs of the Damned in a spells deck adds nothing
     if re.search(r"whenever equipped creature dies", t):
         out.append(("creatures", "", 15))  # Skullclamp needs bodies to throw away, not a carrier
     if card.tags.get("roles", set()) & {"tutor"} == card.tags.get("roles", set()) and "tutor" in card.tags.get("roles", ()) \
@@ -490,6 +613,12 @@ def scaling_needs(card: Card) -> list[tuple[str, str, float]]:
         out.append(("tutor_targets", card.name, 6))  # catalog N3: Mystical Tutor in a creature deck finds nothing
     if re.search(r"whenever an opponent discards|whenever a player discards", t) and not re.search(r"each opponent discards|target opponent discards", t):
         out.append(("opp_discard", "", 4))
+    # a payoff for casting one kind of spell (Sram: auras, equipment or vehicles) needs a deck that casts them
+    m = re.search(r"whenever you cast (?:an?|your first) ((?:(?:aura|equipment|vehicle|artifact|enchantment|instant|sorcery|noncreature|legendary|historic)"
+                  r"(?:, | or |, or )?)+) spell", t)
+    if m:
+        kinds = tuple(k for k in re.split(r",? or |, ", m.group(1)) if k)
+        out.append(("cast_types", "|".join(kinds), 8))
     return out
 
 
@@ -512,6 +641,14 @@ def deck_meets(need: tuple[str, str, float], deck: list, basics: Counter | None 
     if kind == "tutor_targets":
         tutor = next((c for c in deck if c.name == what), None) or _TUTOR_CACHE.get(what)
         return tutor is None or sum(tutor_finds(tutor, c) for c in deck if c.name != what) >= n
+    if kind == "cast_types":
+        kinds = what.split("|")
+
+        def is_kind(c):
+            tl = c.type_line.lower()
+            return any(k in tl or (k == "noncreature" and "creature" not in tl)
+                       or (k == "historic" and ("legendary" in tl or "artifact" in tl or "saga" in tl)) for k in kinds)
+        return sum(1 for c in nonland if is_kind(c)) >= n
     if kind == "opp_discard":
         return sum(1 for c in nonland if re.search(r"each opponent discards|target (opponent|player) discards|each player discards", c.text)) >= n
     return True
@@ -523,7 +660,8 @@ _TUTOR_CACHE: dict = {}
 def unmet_need(card: Card, deck: list, basics: Counter | None = None) -> str:
     labels = {"creatures": "criaturas propias", "basic": "tierras de ese tipo", "devotion": "devoción a su color",
               "color_creatures": "criaturas de su color", "opp_discard": "cartas que hagan descartar a los rivales",
-              "adventure": "cartas con aventura", "tutor_targets": "cartas que pueda buscar"}
+              "adventure": "cartas con aventura", "tutor_targets": "cartas que pueda buscar",
+              "cast_types": "hechizos del tipo que la dispara"}
     _TUTOR_CACHE[card.name] = card
     for need in scaling_needs(card):
         if not deck_meets(need, [c for c in deck if c is not card], basics):
@@ -737,43 +875,49 @@ class Engine:
                 total += 0.6  # a Talisman or Signet fixes the colors a colorless rock doesn't
             if self.bracket >= 4 and "stax" in roles and effective_cmc(card, card.tags["roles"]) <= 5:
                 total += 1.2
-            if "wipe" in roles and profile.get("goad_damage") or profile.get("goad_damage") and re.search(
-                    r"(^|\n)(all |nonland permanents and )?creatures (and \w+ )?(don't|do not) untap|creatures your opponents control (don't|do not) untap", card.text):
-                total -= 1.0  # the plan needs the opponents' creatures alive and untapping (they hit each other for you)
-                reasons = reasons + ["anti_plan"]
-            if creature_prot:
-                total -= 1.5
-                reasons = reasons + ["creature_prot"]
-            if (profile["themes"].get("wheels") or {}).get("payoff", 0) >= 1.5 and (profile["themes"].get("wheels") or {}).get("enabler") \
-                    and re.search(r"can't draw more than|draws? (no|only one) (more )?cards?", card.text):
-                total -= 2.0  # catalog N4: Narset in Kynaios cuts the very draw the commander hands out
-                reasons = reasons + ["anti_hug"]
-            if OWN_GY_EXILE_RE.search(card.text) and any((profile["themes"].get(k) or {}).get("payoff", 0) >= 1.5
-                                                          for k in ("graveyard", "reanimator", "permanent_recast")):
-                total -= 2.0  # catalog F10: Necropotence in Muldrotha exiles the fuel the commander lives on
-                reasons = reasons + ["own_gy"]
-            if "wipe" in roles and own_board_plan(profile) and not ONE_SIDED_WIPE_RE.search(card.text) \
-                    and "anti_plan" not in reasons:
-                total -= 1.0  # catalog F10: a symmetric wrath kills the board this deck wins with
-                reasons = reasons + ["own_board"]
             if (profile["themes"].get("permanent_recast") or {}).get("payoff") and re.search(r"Instant|Sorcery", card.type_line) \
                     and not roles & {"counter", "protection", "tutor"}:
                 total -= 0.5  # Muldrotha recasts permanents only: a spell is used once, a permanent again and again
-            if is_mld(card) and "mld_board" not in reasons:
-                total -= 2.0  # breaking everyone's lands only pays off if your board wins alone (Winota): else it stops you too
-                reasons = reasons + ["mld_offplan"]
             if re.search(r"target (blue|black|red|green|white) (spell|permanent)|if (it's|it is|that spell is) (blue|black|red|green|white)|"
                          r"counter target spell if it's (blue|black|red|green|white)", card.text) and not card.is_land:
                 total -= 1.5  # Pyroblast, Red Elemental Blast: tournament sideboard cards; at a casual table they often do nothing
                 reasons = reasons + ["color_hoser"]
-            if NONBASIC_HATE_RE.search(card.text) and len(ident) >= 3:
-                total -= 3.0  # three colors = a nonbasic mana base: Back to Basics locks you first
-                reasons = reasons + ["self_hate"]
             # Optimized decks win faster: a 4-5 drop has to be worth the turn it costs (Lucas: "si los mazos son
             # optimized, ¿no debería prestarle atención a la curva?"). Not for bombs the commander cheats in or pays for.
             if self.bracket == 4 and not card.is_land and not hay and not (profile.get("cheat") and cheat_fits(card, profile.get("cheat"))) \
                     and not big.get("enabler"):
                 total -= 0.4 * max(0.0, min(3.0, effective_cmc(card, card.tags["roles"]) - 3))
+        # what works against this commander's plan, in every bracket (cEDH too: Necropotence still exiles
+        # Muldrotha's graveyard)
+        if "wipe" in roles and profile.get("goad_damage") or profile.get("goad_damage") and re.search(
+                r"(^|\n)(all |nonland permanents and )?creatures (and \w+ )?(don't|do not) untap|creatures your opponents control (don't|do not) untap", card.text):
+            total -= 1.0  # the plan needs the opponents' creatures alive and untapping (they hit each other for you)
+            reasons = reasons + ["anti_plan"]
+        if creature_prot:
+            total -= 1.5
+            reasons = reasons + ["creature_prot"]
+        if (profile["themes"].get("wheels") or {}).get("payoff", 0) >= 1.5 and (profile["themes"].get("wheels") or {}).get("enabler") \
+                and re.search(r"can't draw more than|draws? (no|only one) (more )?cards?", card.text):
+            total -= 2.0  # catalog N4: Narset in Kynaios cuts the very draw the commander hands out
+            reasons = reasons + ["anti_hug"]
+        if OWN_GY_EXILE_RE.search(card.text) and any((profile["themes"].get(k) or {}).get("payoff", 0) >= 1.5
+                                                      for k in ("graveyard", "reanimator", "permanent_recast")):
+            total -= 2.0  # catalog F10: Necropotence in Muldrotha exiles the fuel the commander lives on
+            reasons = reasons + ["own_gy"]
+        if "wipe" in roles and (profile.get("cheat") or (profile["themes"].get("big_power") or {}).get("payoff")) \
+                and re.search(r"creatures? with (power|mana value) \d+ or greater", card.text) and "anti_plan" not in reasons:
+            total -= 1.0  # Vault 75 in Atla: it only exiles the bombs this deck puts into play
+            reasons = reasons + ["anti_plan"]
+        if "wipe" in roles and own_board_plan(profile) and not ONE_SIDED_WIPE_RE.search(card.text) \
+                and "anti_plan" not in reasons:
+            total -= 1.0  # catalog F10: a symmetric wrath kills the board this deck wins with
+            reasons = reasons + ["own_board"]
+        if is_mld(card) and "mld_board" not in reasons:
+            total -= 2.0  # breaking everyone's lands only pays off if your board wins alone (Winota): else it stops you too
+            reasons = reasons + ["mld_offplan"]
+        if NONBASIC_HATE_RE.search(card.text) and len(ident) >= 3:
+            total -= 3.0  # three colors = a nonbasic mana base: Back to Basics locks you first
+            reasons = reasons + ["self_hate"]
         return Pick(card, round(total, 2), syn, sorted(roles - {"removal", "counter"} | ({"interaction"} if "interaction" in roles else set())) + reasons)
 
     def _commanders(self, name: str, partner: str | None):
@@ -1390,12 +1534,15 @@ class Engine:
             weak_list.append((p, self.why_weak(p, profile, avg_score)))
 
         # to play it in Bracket 3: what has to go (extra Game Changers, MLD, extra turns, 2-card infinites)
-        cuts = self._bracket3_cuts(picks, cmds, combos, cands) if bracket == 3 else []
+        # a replacement only if it's about as good as the deck's average card (Thrasios has 12 Game Changers to cut:
+        # the 12th-best ramp spell in the collection isn't worth offering)
+        cuts = self._bracket3_cuts(picks, cmds, combos, cands, floor=avg_score - 1.0) if bracket == 3 else []
         cut_names = {p.card.name for p, _, _ in cuts}
         weak_list = [(p, why) for p, why in weak_list if p.card.name not in cut_names]
 
         # replacements from the collection
         swaps = []
+        counted = counted_body(cmds)
         if self.col:
             gc_now = sum(c.game_changer for c in deck_cards)
             used = set()
@@ -1404,8 +1551,9 @@ class Engine:
                 wr = pick_roles(weak) - {"wincon"}
                 if not wr and (weak.synergy <= 0 or proven(weak.card)):
                     continue  # we don't understand what it does (or a lot of people play it for a reason): ask, don't cut
-                if "haymaker" in weak.reasons and weak.synergy > 0:
-                    continue  # a finisher that fits the plan (Armageddon in Winota) is the deck's reason to exist
+                if ("haymaker" in weak.reasons or "wincon" in pick_roles(weak)) and weak.synergy > 0:
+                    continue  # a finisher that fits the plan (Armageddon in Winota, Vicious Shadows in a wheel deck)
+                    # is the deck's reason to exist
                 # a widely played card, or one that already does a job for the plan, needs a much better reason to go:
                 # the score is a heuristic, a 2-point edge between two on-plan cards is noise
                 margin = 3.0 if proven(weak.card) or (wr and weak.synergy > 0) else 1.5
@@ -1424,6 +1572,20 @@ class Engine:
                         continue  # cEDH: never suggest a 5+ drop the commander doesn't put into play (Wildfire, Ember Swallower)
                     if proven(weak.card) and cand.card.tags["power"] < weak.card.tags["power"]:
                         continue  # don't trade a proven card for a weaker one that only wins on "it's a Human"
+                    if stronger(weak, cand) or answers_less(weak, cand) or gifts(weak, cand, profile) or one_shot_for_engine(weak, cand):
+                        continue  # Oko isn't cut for Insidious Fungus, nor Savage Swipe for Reclamation Sage
+                    if "stax" in wr and stronger(weak, cand, by=0.0):
+                        continue  # a lock for a weaker lock (Cursed Totem for Tomik) isn't an upgrade
+                    if "wipe" in wr and (own_board_plan(profile) or counted[0]) and spares_own(weak.card) and not spares_own(cand.card):
+                        continue  # Citywide Bust spares Arabella's small creatures; Path of Mettle kills them
+                    if not keeps_count(weak, cand, counted):
+                        continue  # Arabella counts small creatures: a Toy isn't swapped for an equipment or a Mimic Vat
+                    if not wr and weak.synergy > 0 and (pick_roles(cand) - {"wincon"} or cand.synergy < weak.synergy + 0.5
+                                                        or card_family(cand.card) != card_family(weak.card)
+                                                        or cand.card.tags["power"] < weak.card.tags["power"] + 1.0):
+                        continue  # a plan piece we can't name a job for (Skirk Alarmist in Missy, a power-2 Toy in
+                        # Arabella, Michiko in Winota) only makes room for a clearly better card of the same kind and
+                        # the same plan (Supreme Inquisitor → Mischievous Mystic); the rest gets asked about, not cut
                     if staple(weak.card) and not staple(cand.card):
                         continue  # Sol Ring, Swords, Top: only another staple replaces them (Mana Vault for a Signet in cEDH)
                     if "wincon" in pick_roles(weak) and "wincon" not in pick_roles(cand):
@@ -1483,6 +1645,8 @@ class Engine:
                             continue  # cheaper, but off-plan: Ixidron (wipe that feeds Missy) isn't swapped for Cyclonic Rift
                         if effective_cmc(cand.card, cand.card.tags["roles"]) > wc - 2 or cand.score < weak.score - 0.3:
                             continue
+                        if stronger(weak, cand) or answers_less(weak, cand) or gifts(weak, cand, profile) or one_shot_for_engine(weak, cand):
+                            continue
                         if ("counter" in weak.card.tags["roles"]) != ("counter" in cand.card.tags["roles"]) and "interaction" in wr:
                             continue
                         if cand.card.game_changer and not weak.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
@@ -1499,22 +1663,29 @@ class Engine:
             #    sugerirme tutores, interacción?"): bring in the best of each missing role, cutting the weakest filler
             counts = dict(role_counts)
             outs = {w.card.name for w, *_ in swaps}
+            # a plain sorcery-speed upgrade (Dreadbore → Plaguecrafter) gives its card up to a job the deck has none of:
+            # a Missy with no tutors needs a tutor more than a slightly better kill spell
+            upgrades = {w.card.name for w, c, *_ in swaps if pick_roles(w) & pick_roles(c) - {"wincon"}}
             # the emptiest role first, relative to what the bracket asks (0/4 tutors before 5/10 draw)
-            deficits = sorted(((targets[r] - counts.get(r, 0), r) for r in GAP_ROLES if targets.get(r, 0) - counts.get(r, 0) > 0),
+            # only a real shortage (the same line the weaknesses draw: short by 2 or more), and at most MAX_GAP_SWAPS of
+            # these: they change the deck's shape, and Lucas wants ideas, not his deck rebuilt (Muldrotha 9/10 draw)
+            deficits = sorted(((targets[r] - counts.get(r, 0), r) for r in GAP_ROLES if targets.get(r, 0) - counts.get(r, 0) >= 2),
                               key=lambda x: -x[0] / targets[x[1]])
             tutors_now = counts.get("tutor", 0)
+            n_gap = 0
             for deficit, role in deficits:
                 fill = min(deficit, 3)
                 for cand in cands:
-                    if fill <= 0:
+                    if fill <= 0 or n_gap >= MAX_GAP_SWAPS:
                         break
                     if cand.card.name in used or cand.card.name in in_deck or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
                         continue
                     if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or ("anti_plan" in cand.reasons and role != "wipe") or "own_gy" in cand.reasons or "anti_hug" in cand.reasons \
                             or unmet_need(cand.card, [q.card for q in picks] + cmds, basics_in):
                         continue
-                    if bracket >= 5 and effective_cmc(cand.card, cand.card.tags["roles"]) >= 5 and not cheat_fits(cand.card, profile.get("cheat")):
-                        continue
+                    if min(cand.card.cmc, effective_cmc(cand.card, cand.card.tags["roles"]) if cand.card.cmc <= 5 else cand.card.cmc) >= (5 if bracket >= 5 else 6) \
+                            and not cheat_fits(cand.card, profile.get("cheat")):
+                        continue  # a quota is filled with efficient cards, not an 8-mana tutor (Hoarding Broodlord)
                     if cand.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
                         continue
                     if "tutor" in cand.card.tags["roles"] and tutors_now >= br.RULES[bracket]["max_tutors"]:
@@ -1523,24 +1694,39 @@ class Engine:
                     # and doesn't do a job the deck is short on
                     scarce = {r for r in GAP_ROLES if counts.get(r, 0) <= targets.get(r, 0)}
                     # a job the deck clearly chose (Lucas' Thrasios: five hatebears) isn't cut to fill another quota
-                    # (well beyond what the bracket asks: 3 hatebears where it asks for none, not 11 interaction where it asks 10)
+                    # (well beyond what the bracket asks: 3 hatebears where it asks for none, not 17 interaction where it asks 10)
                     chosen_jobs = {r for r in ("stax", "tutor", "interaction", "draw", "ramp")
-                                   if (n_r := sum(r in pick_roles(q) and q.card.name not in outs for q in nonland)) >= 3
-                                   and n_r >= 1.5 * targets.get(r, 0)}
+                                   if (n_r := sum(r in pick_roles(q) and q.card.name not in outs for q in nonland)
+                                           + sum(r in pick_roles(c) for _, c, *_ in swaps)) >= 3
+                                   and n_r >= 2 * targets.get(r, 0)}
                     out = next((p for p in sorted(nonland, key=lambda p: p.score)
-                                if p.card.name not in protected and p.card.name not in outs and not proven(p.card)
+                                if p.card.name not in protected and (p.card.name not in outs or (p.card.name in upgrades and counts.get(role, 0) == 0
+                                                             and "wipe" not in pick_roles(p) and not instant_speed(p.card))) and not proven(p.card)
                                 # a quota never costs the deck a finisher (Kokusho, Throne of the God-Pharaoh), a haymaker
                                 # (Back to Basics, Mob Rule), what this commander's tournament lists play (Invigorate in
                                 # Selvala), or a card we don't understand (Opposition, Vicious Shadows): those get asked about
                                 and not is_haymaker(p.card) and "haymaker" not in p.reasons and "tournament" not in p.reasons
                                 and "wincon" not in pick_roles(p) and pick_roles(p) - {"wincon"}
-                                and not pick_roles(p) & (scarce | chosen_jobs) and p.score < avg_score
-                                and (p.synergy <= 0 or same_job(p, cand))  # don't cut the plan (Missy's edicts) for a tutor
-                                and p.score < cand.score), None)
+                                and not pick_roles(p) & (scarce | chosen_jobs) and p.score <= avg_score - 0.75  # clearly below the deck's level
+                                # never the plan (Missy's edicts, the Grim Captain's Locker in Brass, Reflector Mage in
+                                # Chulane) for a quota, never a stronger card, never for something 3+ mana dearer
+                                and p.synergy <= 0 and not stronger(p, cand) and not gifts(p, cand, profile)
+                                # instant-speed interaction (Glen Elendra Archmage) is the last thing a deck gives up
+                                and not ("interaction" in pick_roles(p) and instant_speed(p.card))
+                                and "big_mana_payoff" not in p.reasons  # what the commander's mana is for (Apex of Power in Rowan)
+                                # a planeswalker is an engine that keeps giving: a quota never costs one (Oko for a Lotus Petal)
+                                and "Planeswalker" not in p.card.type_line and not p.card.game_changer
+                                and effective_cmc(cand.card, cand.card.tags["roles"]) <= effective_cmc(p.card, p.card.tags["roles"]) + 2
+                                and p.score <= cand.score - 1.5), None)
                     if out is None:
                         break
                     gap = f"Al mazo le falta {label(role)}: tiene {counts.get(role, 0)} y para Bracket {bracket} conviene {targets[role]}."
-                    swaps.append((out, cand, [gap] + self.why_weak(out, profile, avg_score), self.why_better(out, cand)))
+                    if out.card.name in upgrades:
+                        swaps = [x for x in swaps if x[0].card.name != out.card.name]
+                        upgrades.discard(out.card.name)
+                    swaps.append((out, cand, [gap] + self.why_weak(out, profile, avg_score),
+                                  [f"Aporta {label(role).lower()}, que es lo que le falta al mazo."] + self.why_better(out, cand)))
+                    n_gap += 1
                     used.add(cand.card.name)
                     outs.add(out.card.name)
                     for r in pick_roles(cand):
@@ -1551,6 +1737,11 @@ class Engine:
                     tutors_now += ("tutor" in cand.card.tags["roles"]) - ("tutor" in out.card.tags["roles"])
                     fill -= 1
 
+        if len(swaps) > MAX_SWAPS:
+            # Lucas: "traerme cosas que no había considerado, no rehacer mi mazo": the clearest few, quota swaps last
+            gap_ = [x for x in swaps if x[2] and x[2][0].startswith("Al mazo le falta")]
+            rest = sorted((x for x in swaps if x not in gap_), key=lambda x: -(x[1].score - x[0].score))
+            swaps = (rest + gap_)[:MAX_SWAPS]
         return {
             "commanders": cmds, "picks": picks, "unknown": unknown, "illegal": illegal,
             "size": sum(resolved.values()), "lands": lands, "avg_cmc": avg, "curve": curve,
@@ -1563,7 +1754,7 @@ class Engine:
                               profile, bracket, lands, cmds),
         }
 
-    def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick]) -> list[tuple]:
+    def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick], floor: float = 0.0) -> list[tuple]:
         """Cards to take out so the deck fits Bracket 3, each with why and a replacement from the collection."""
         out: dict[str, tuple[Pick, str]] = {}
         by = {p.card.name: p for p in picks}
@@ -1585,12 +1776,36 @@ class Engine:
                 p = min(pieces, key=lambda p: p.score)
                 out[p.card.name] = (p, "Rompe el combo " + " + ".join(c.cards) + " (Bracket 3 no permite infinitos de 2 cartas ni turnos infinitos).")
         res, used = [], set()
+        identity = set().union(*(c.color_identity for c in cmds)) if cmds else set()
+        others = [q.card for q in picks if q.card.name not in out] + list(cmds)
+        nonbasics = sum(1 for q in picks if q.card.is_land and not is_basic(q.card.name))
+        counted = counted_body(cmds)
+
+        def fits(p: Pick, q: Pick) -> bool:
+            """The replacement does the same job as the card that has to go, at about its cost, and works here
+            (not Brainstorm for Thassa's Oracle, Artisan of Kozilek for Splinter Twin, Tomik for Catastrophe)."""
+            # a hatebear's or a lock's "stax" isn't matched: in Bracket 3 nobody needs another one (Kataki for Intruder Alarm)
+            roles = pick_roles(p) - {"wincon", "mld", "stax"} | (roles_of(p.card) - {"wincon", "land", "stax"} if br.is_mld(p.card) else set())
+            shared = roles & (pick_roles(q) | roles_of(q.card))
+            if "tutor" in shared and not tutor_finds(q.card, None) and sum(tutor_finds(q.card, c) for c in others) < 6:
+                shared.discard("tutor")  # Sterling Grove for Vampiric Tutor in a deck with two enchantments
+            return (bool(shared) and not set(q.reasons) & DUD_REASONS and q.score >= floor
+                    and keeps_count(p, q, counted)
+                    and not q.card.game_changer and not br.is_mld(q.card) and not br.is_extra_turn(q.card)
+                    and not set(q.reasons) & {"anti_plan", "own_gy", "anti_hug"}
+                    and effective_cmc(q.card, q.card.tags["roles"]) <= effective_cmc(p.card, p.card.tags["roles"]) + 1
+                    and not answers_less(p, q) and not feeds_opponents(q.card) and not one_shot_for_engine(p, q)
+                    # like for like: a forced cut keeps the deck's shape (an aura for an aura, a creature for a creature)
+                    and card_family(q.card) == card_family(p.card) and not stronger(p, q, by=2.0)
+                    # a card of the plan (Archmage Emeritus in Kess) is replaced by one of the same plan
+                    and not (p.synergy > 0 and (plan_of(p) - {"tournament", "haymaker"}) and not (plan_of(p) - {"tournament", "haymaker"}) & set(q.reasons))
+                    and not ("draw" in roles and REPEAT_RE.search(p.card.text) and not REPEAT_RE.search(q.card.text)) and not (not pick_roles(p) - {"wincon"} and p.synergy > 0 and pick_roles(q) - {"wincon"})
+                    and not self_conflict(q.card, others, identity, nonbasics) and not unmet_need(q.card, others))
+
         for p, why in out.values():
-            roles = roles_of(p.card) - {"wincon", "land"}
-            rep = None if p.card.is_land else next(  # a land just becomes a basic
-                (q for q in cands if q.card.name not in used and not q.card.game_changer and not br.is_mld(q.card)
-                 and not br.is_extra_turn(q.card)
-                 and ((roles & roles_of(q.card)) if roles else (set(q.reasons) & set(p.reasons) or q.synergy > 0))), None)
+            # a land just becomes a basic; with nothing that does the same job, the cut goes without a replacement
+            # (better none than a pavada: Lucas 5/12)
+            rep = None if p.card.is_land else next((q for q in cands if q.card.name not in used and fits(p, q)), None)
             if rep:
                 used.add(rep.card.name)
             res.append((p, why, rep))

@@ -1,0 +1,85 @@
+1 Watery Grave
+1 Breeding Pool
+1 Undergrowth Stadium
+1 Yavimaya Coast
+1 Overgrown Tomb
+1 Llanowar Wastes
+1 Opulent Palace
+1 Underground River
+1 Windswept Heath
+1 Polluted Delta
+1 Marsh Flats
+1 Verdant Catacombs
+1 Wooded Foothills
+1 Command Tower
+1 Twitching Doll
+1 Intruder Alarm
+1 Bramble Sovereign
+1 Nemata, Primeval Warden
+1 Saproling Burst
+1 Ichor Rats
+1 Cyclonic Rift
+1 Talisman of Curiosity
+1 Regrowth
+1 Dimir Signet
+1 Golgari Signet
+1 Devoted Druid
+1 Ivy Lane Denizen
+1 Farseek
+1 Winding Constrictor
+1 Seedborn Muse
+1 Rite of Belzenlok
+1 Hapatra, Vizier of Poisons
+1 Inexorable Tide
+1 Sol Ring
+1 Arbor Elf
+1 Cultivate
+1 Champion of Lambholt
+1 Hardened Scales
+1 Simic Signet
+1 Cackling Counterpart
+1 Fathom Mage
+1 Abrupt Decay
+1 Kenrith's Transformation
+1 Noosegraf Mob
+1 Generous Patron
+1 Evolution Sage
+1 Park Heights Maverick
+1 Concordant Crossroads
+1 Altered Ego
+1 Lightning Greaves
+1 Liliana Vess
+1 Second Harvest
+1 Attrition
+1 Toothy, Imaginary Friend
+1 Scavenging Ooze
+1 Master Chef
+1 Skullclamp
+1 Primal Vigor
+1 Nature's Claim
+1 Preacher of the Schism
+1 Persistent Constrictor
+1 Costly Plunder
+1 Eviscerator's Insight
+1 Bastion of Remembrance
+1 Tasha, the Witch Queen
+1 Vizier of Tumbling Sands
+1 Flux Channeler
+1 Instill Energy
+1 Kelpie Guide
+1 Arcane Signet
+1 Mirkwood Bats
+4 Island
+8 Forest
+6 Swamp
+1 Beast Within
+1 Sinister Concierge
+1 Underground Sea
+1 Tropical Island
+1 Bayou
+1 Adrix and Nev, Twincasters
+1 Sylvan Scavenging
+1 Canopy Gargantuan
+1 Blood Artist
+1 Tip the Scales
+1 Xavier Sal, Infested Captain [Commander]
