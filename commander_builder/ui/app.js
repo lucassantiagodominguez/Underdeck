@@ -447,12 +447,122 @@ $("#analyzeBtn").onclick = async () => {
   } catch (e) { toast(e.message, true); }
   status(); btn.disabled = false;
 };
+/* ===================== your own cuts on the full list: dejar / sacar / reemplazar ===================== */
+const editKey = (a) => "ud_edit:" + a.commander_names.join("+");
+function getEdit(a) {
+  try { const e = JSON.parse(localStorage.getItem(editKey(a))); if (e && e.marks) return e; } catch { /* new */ }
+  return { marks: {}, changes: [] };
+}
+function setEdit(a, e) { localStorage.setItem(editKey(a), JSON.stringify(e)); }
+function editedList(a, e) {  // the deck text with your changes applied (commander tagged for Archidekt/Moxfield)
+  const outs = new Set(e.changes.map((c) => c.out));
+  const lines = a.deck_list.filter((c) => !outs.has(c.name)).map((c) => `${c.n} ${c.name}${c.commander ? " [Commander]" : ""}`);
+  e.changes.forEach((c) => { if (c.in) lines.push(`1 ${c.in.name}`); });
+  const basics = e.changes.filter((c) => !c.in).length;
+  if (!basics) return lines.join("\n");
+  // a cut with nothing better in the collection becomes the deck's most common basic
+  const main = a.deck_list.filter((c) => /^(Plains|Island|Swamp|Mountain|Forest)$/.test(c.name)).sort((x, y) => y.n - x.n)[0];
+  return lines.join("\n") + `\n${basics} ${main ? main.name : "Wastes"}`;
+}
+async function askReplacements(a, name, e) {
+  const taken = e.changes.filter((c) => c.in && c.out !== name).map((c) => c.in.name);
+  const deck = a.deck_list.map((c) => `${c.n} ${c.name}${c.commander ? " [Commander]" : ""}`).join("\n");
+  status(`Buscando reemplazos para ${name}…`);
+  try {
+    return await api("/api/replace", { deck, card: name, commander: a.commander_names[0], partner: a.commander_names[1] || null,
+      bracket: +S.plan, themes: S.themes || null, exclude: taken });
+  } finally { status(); }
+}
+function chooseReplacement(a, r, onPick) {
+  const m = $("#modal");
+  r.options.forEach((o) => CARDS.set(o.name, o)); CARDS.set(r.out.name, r.out);
+  $(".modal-card", m).innerHTML = `<div style="grid-column:1/-1"><h2>Reemplazar ${esc(r.out.name)}</h2>
+    <p class="muted small">${r.options.length ? (r.same_job ? "De tu colección, primero las que hacen el mismo trabajo." : "En tu colección no hay nada que haga exactamente lo mismo: estas son las mejores para ese lugar.") : "No encontré nada en tu colección para ese lugar."}</p>
+    <div class="repl-list">${r.options.map((o, i) => `<div class="repl"><div data-card="${esc(o.name)}"><img src="${o.image}" loading="lazy"></div>
+      <div><b>${esc(o.name)}</b> ${o.underdog ? "⭐" : ""}<ul class="why ${o.same ? "good" : ""}">${o.why_in.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+      <button class="btn sm primary" data-opt="${i}">Poner esta</button></div></div>`).join("")}</div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-opt="-1">Sacarla sin reemplazo (una básica)</button><button class="btn" id="mClose">Cancelar</button></div></div>`;
+  m.classList.remove("hidden");
+  $("#mClose").onclick = () => m.classList.add("hidden");
+  $$("[data-opt]", m).forEach((b) => b.onclick = () => { m.classList.add("hidden"); onPick(+b.dataset.opt >= 0 ? r.options[+b.dataset.opt] : null); });
+}
+function fullListBox(a, e) {
+  if (!a.deck_list) return "";
+  const byName = Object.fromEntries(a.cards.map((c) => [c.name, c]));
+  const outs = Object.fromEntries(e.changes.map((c) => [c.out, c]));
+  const groups = {};
+  a.deck_list.filter((c) => !c.commander).forEach((d) => { const c = byName[d.name] || { name: d.name, group: "Otros" }; (groups[c.group || "Otros"] ||= []).push([c, d.n]); });
+  const row = ([c, n]) => {
+    const mk = e.marks[c.name]; const ch = outs[c.name];
+    return `<div class="fl-row ${mk === "keep" ? "kept" : ""} ${ch ? "cut" : ""}"><span class="fl-name" data-card="${esc(c.name)}">${n > 1 ? n + " " : ""}${esc(c.name)}</span>
+      <span class="muted small fl-roles">${esc((c.reasons || []).slice(0, 2).join(" · "))}</span>
+      ${ch ? `<span class="small fl-to">→ ${ch.in ? esc(ch.in.name) : "básica"}</span>` : ""}
+      <span class="fl-btns">${c.group === "Tierras" && /^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(c.name) ? "" : `
+        <button class="chip btnlike ${mk === "keep" ? "on" : ""}" data-fl="keep" data-name="${esc(c.name)}" title="No me la sugieras sacar">✓ Dejar</button>
+        <button class="chip btnlike ${ch && ch.auto ? "on" : ""}" data-fl="out" data-name="${esc(c.name)}" title="Sacala; poné lo mejor de mi colección para ese lugar">✕ Sacar</button>
+        <button class="chip btnlike ${ch && !ch.auto ? "on" : ""}" data-fl="swap" data-name="${esc(c.name)}" title="Mostrame opciones para elegir">⇄ Reemplazar</button>`}</span></div>`;
+  };
+  const changes = e.changes.length ? `<div class="box fl-changes"><h4>Tus cambios (${e.changes.length})</h4>${e.changes.map((c) => `<div class="swap mini">
+      <div class="out" data-card="${esc(c.out)}">${CARDS.get(c.out) && CARDS.get(c.out).image ? `<img src="${CARDS.get(c.out).image}" loading="lazy">` : esc(c.out)}</div><div class="arrow">→</div>
+      <div ${c.in ? `data-card="${esc(c.in.name)}"` : ""}>${c.in ? `<img src="${c.in.image}" loading="lazy">` : '<span class="muted small">básica</span>'}</div>
+      <div><b>${esc(c.out)}</b> → <b>${c.in ? esc(c.in.name) : "una básica"}</b>${c.in && c.in.why_in ? `<ul class="why good">${c.in.why_in.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+        <button class="btn sm" data-fl="swap" data-name="${esc(c.out)}">Elegir otra</button> <button class="btn sm ghost" data-undo="${esc(c.out)}">Deshacer</button></div></div>`).join("")}
+    <div class="row"><button class="btn sm" id="flCopy">📋 Copiar lista con mis cambios</button><button class="btn sm primary" id="flReanalyze">Analizar de nuevo con mis cambios</button></div></div>` : "";
+  const nKeep = Object.values(e.marks).filter((x) => x === "keep").length;
+  return `<h3 id="fullList">Tu lista completa</h3>
+    <p class="muted small">Marcá cada carta: <b>Dejar</b> (no te la vuelvo a sugerir sacar), <b>Sacar</b> (pongo lo mejor de tu colección para ese lugar, primero algo que haga lo mismo) o <b>Reemplazar</b> (te muestro opciones para elegir). Las sugerencias de arriba ya respetan lo que dejaste.${nKeep ? ` Dejaste ${nKeep}.` : ""}</p>
+    ${changes}
+    <div class="full-list">${GROUP_ORDER.filter((g) => groups[g]).map((g) => `<div class="fl-group"><h4>${g} · ${groups[g].reduce((s, x) => s + x[1], 0)}</h4>${groups[g].sort((x, y) => (x[0].cmc || 0) - (y[0].cmc || 0) || x[0].name.localeCompare(y[0].name)).map(row).join("")}</div>`).join("")}</div>`;
+}
+function bindFullList(a) {
+  const v = $("#analysisView"); const e = getEdit(a);
+  const rerender = () => { const y = window.scrollY; renderAnalysis(); window.scrollTo(0, y); };
+  const cmdNames = a.commander_names;
+  $$("[data-fl]", v).forEach((b) => b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const name = b.dataset.name; const kind = b.dataset.fl;
+    if (kind === "keep") {
+      const on = e.marks[name] === "keep";
+      if (on) delete e.marks[name]; else { e.marks[name] = "keep"; e.changes = e.changes.filter((c) => c.out !== name); }
+      setEdit(a, e); rerender();
+      try { await api("/api/keep", on ? { commanders: cmdNames, card: name, remove: true } : { commanders: cmdNames, card: name, reason: "la dejo (marcada en la lista)" }); } catch { /* local mark still works */ }
+      return toast(on ? `«${name}» vuelve a las sugerencias` : `«${name}» queda: no te la sugiero sacar`);
+    }
+    try {
+      const r = await askReplacements(a, name, e);
+      const put = (opt, auto) => {
+        delete e.marks[name];
+        e.changes = e.changes.filter((c) => c.out !== name).concat([{ out: name, in: opt, auto }]);
+        setEdit(a, e); rerender();
+      };
+      if (kind === "out") {
+        if (!r.options.length) { toast("No encontré nada en tu colección para ese lugar: va una básica"); put(null, true); }
+        else { put(r.options[0], true); toast(`Saqué ${name}: entra ${r.options[0].name}. Tocá «Elegir otra» para ver opciones.`); }
+      } else chooseReplacement(a, r, (opt) => put(opt, false));
+    } catch (err) { toast(err.message, true); }
+  });
+  $$("[data-undo]", v).forEach((b) => b.onclick = () => { e.changes = e.changes.filter((c) => c.out !== b.dataset.undo); setEdit(a, e); rerender(); });
+  $$("[data-apply]", v).forEach((b) => b.onclick = () => {
+    const P = (a.plans || {})[S.plan] || a; const s = P.swaps[+b.dataset.apply];
+    e.changes = e.changes.filter((c) => c.out !== s.out.name).concat([{ out: s.out.name, in: Object.assign({}, s.in, { why_in: s.better }), auto: false }]);
+    setEdit(a, e); rerender(); toast(`Anotado en «Tus cambios»: ${s.out.name} → ${s.in.name}`);
+  });
+  const cp = $("#flCopy"); if (cp) cp.onclick = () => copy(editedList(a, e), "Lista con tus cambios copiada: pegala en Archidekt o Moxfield");
+  const re = $("#flReanalyze"); if (re) re.onclick = () => {
+    $("#deckText").value = editedList(a, e);
+    setEdit(a, { marks: e.marks, changes: [] });
+    $("#analyzeBtn").click();
+  };
+}
 function renderAnalysis() {
   const a = S.analysis; const v = $("#analysisView");
+  const E = a.deck_list ? getEdit(a) : { marks: {}, changes: [] };
+  a.cards.forEach((c) => { if (!CARDS.has(c.name)) CARDS.set(c.name, c); });
   a.commanders.forEach((c) => CARDS.set(c.name, c));
   const viol = Object.entries(a.violations).filter(([, l]) => l.length);
   if (!S.plan || !(a.plans || {})[S.plan]) S.plan = String(a.target || S.bracket);
-  const P = (a.plans || {})[S.plan] || a;  // the proposal for the bracket you want to take the deck to
+  const P0 = (a.plans || {})[S.plan] || a;  // the proposal for the bracket you want to take the deck to
+  const P = Object.assign({}, P0, { swaps: P0.swaps.map((s, i) => Object.assign({ i }, s)).filter((s) => E.marks[s.out.name] !== "keep") });
   const planHelp = { 3: "Casual potenciado: hasta 3 Game Changers, sin infinitos de 2 cartas ni destrucción de tierras.",
     4: "Optimizado: cualquier carta legal, mejores cartas para tu plan.", 5: "cEDH: velocidad, maná rápido, tutores, interacción barata y combos compactos." };
   v.innerHTML = `
@@ -494,7 +604,7 @@ function renderAnalysis() {
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
         <div><b>Sacá ${esc(s.out.name)}</b><ul class="why">${s.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
-        <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
+        <button class="btn sm primary" data-apply="${s.i}">Aplicar este cambio</button> <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
     }).join("")}` : ""}
     ${P.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${P.weakest.map((c) => {
       CARDS.set(c.name, c);
@@ -503,6 +613,7 @@ function renderAnalysis() {
     }).join("")}</div>` : ""}
     ${a.protected.length ? `<details class="box" style="margin:14px 0" ${a.protected.some((p) => p.mine) ? "open" : ""}><summary style="color:var(--text)">Cartas que no toco (${a.protected.length})</summary>
       <ul class="why">${a.protected.map((p) => `<li><b>${esc(p.name)}</b>: ${esc(p.why)} ${p.mine ? `<button class="link" data-keep="${esc(p.name)}" data-reason="${esc(p.reason)}">editar</button> <button class="link" data-unkeep="${esc(p.name)}">deshacer</button><div class="keep-form" hidden></div>` : ""}${p.reply && p.reply.length ? `<div class="reply ${p.kind === "discusión" ? "push" : ""}"><b>Underdeck:</b> ${p.reply.map(esc).join(" ")}</div>` : ""}</li>`).join("")}</ul></details>` : ""}
+    ${fullListBox(a, E)}
     <h3>Combos</h3><div id="anCombos"></div>
     <div class="toolbar"><span class="spacer"></span><button class="btn sm" id="dlAnalysis">⬇ Descargar reporte</button></div>`;
   renderCombos(a.combos, a.almost, $("#anCombos"), a.collection_combos || [], "Los mejores combos de tu colección para este comandante");
@@ -534,6 +645,7 @@ function renderAnalysis() {
     saveKeep(b.dataset.unkeep, { remove: true }, `«${b.dataset.unkeep}» vuelve a entrar en las sugerencias. Vuelvo a analizar…`);
   });
   $("#dlAnalysis").onclick = () => download(`Análisis ${a.commanders[0].name.split(",")[0]}.md`, a.report);
+  if (a.deck_list) bindFullList(a);
 }
 
 /* ===================== commander recommendations ===================== */

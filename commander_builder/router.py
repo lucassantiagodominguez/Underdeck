@@ -55,6 +55,9 @@ def route(state, method: str, path: str, body: dict | None = None) -> tuple[int,
                                                b.get("must") or [], b.get("never") or [], bool(b.get("free_only")))}
         if p == "/api/why_not":
             return 200, state.why_not(b["name"])
+        if p == "/api/replace":
+            return 200, state.replacements(b["deck"], b["card"], b.get("commander"), b.get("partner"),
+                                           int(b.get("bracket", 3)), b.get("themes"), b.get("exclude") or [])
         if p == "/api/analyze":
             return 200, {"job": state.analyze(b["deck"], b.get("commander"), b.get("partner"), int(b.get("bracket", 3)), b.get("themes"))}
         return 404, {"error": "not found"}

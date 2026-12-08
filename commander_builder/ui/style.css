@@ -304,3 +304,19 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .gf-bar > div { height: 100%; background: var(--accent); }
 .grid.hand { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 .px-table td:last-child { white-space: nowrap; }
+.full-list { columns: 2 340px; column-gap: 24px; }
+.fl-group { break-inside: avoid; margin-bottom: 12px; }
+.fl-group h4 { margin: 6px 0; }
+.fl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.fl-name { cursor: pointer; font-weight: 500; }
+.fl-roles { flex: 1; min-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-btns { display: flex; gap: 4px; }
+.fl-btns .chip { font-size: 12px; padding: 2px 8px; }
+.fl-row.kept .fl-name { color: var(--accent2); }
+.fl-row.cut .fl-name { text-decoration: line-through; color: var(--muted); }
+.fl-to { color: var(--accent); }
+.fl-changes { margin: 10px 0 14px; }
+.swap.mini img { max-width: 110px; }
+.repl-list { display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; }
+.repl { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
+.repl img { width: 120px; border-radius: 6px; }

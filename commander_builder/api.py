@@ -412,6 +412,18 @@ class AppState:
             return out
         return self.start_job(job)
 
+    def replacements(self, deck_text: str, card: str, commander: str | None, partner: str | None, bracket: int,
+                     themes: list[str] | None = None, exclude: list[str] | None = None) -> dict:
+        """Options from your collection for a card you chose to cut from your deck."""
+        deck, named = parse_deck(deck_text)
+        named = [self.db.get(n).name for n in named if self.db.get(n)]
+        if named and not commander:
+            commander, partner = (named + [None, None])[:2]
+        eng = Engine(self.db, self.col, log=lambda m: None)
+        r = eng.replacements(deck, card, commander, bracket, partner, themes, exclude or [])
+        return {"out": pick_json(r["out"]), "same_job": r["same_job"],
+                "options": [dict(pick_json(q), why_in=why, same=same) for q, why, same in r["options"]]}
+
     def why_not(self, name: str) -> dict:
         from .explain import why_not
         if not getattr(self, "last_build", None):
@@ -470,6 +482,14 @@ class AppState:
             ninety_nine = [c for n, q in deck.items() if (c := self.db.get(n)) and c.name not in cmd_set for _ in range(int(q))]
             log("Probando arranques (1000 partidas solo)…")
             out["goldfish"] = run_goldfish(ninety_nine, a["commanders"], a["combos"])
+            # the list as the app read it: the UI edits it with your own cuts and keeps (sacar / dejar / reemplazar)
+            names = {}
+            for n, q in deck.items():
+                c = self.db.get(n)
+                if c:
+                    names[c.name] = names.get(c.name, 0) + int(q)
+            out["deck_list"] = [{"name": n, "n": q, "commander": n in cmd_set} for n, q in names.items()]
+            out["commander_names"] = [c.name for c in a["commanders"]]
             out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
                                      if k in ("swaps", "weakest", "cuts", "roles", "violations")} for b, x in plans.items()}
             return out

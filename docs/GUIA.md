@@ -117,6 +117,16 @@ Te muestra:
 - **¿A qué bracket lo querés llevar?**: tres propuestas, **Bracket 3, 4 o 5 (cEDH)**. Cada una tiene sus propios cambios sugeridos desde tu colección y sus cartas más flojas, porque cada bracket valora distinto (en cEDH pesan la velocidad, el maná rápido y los tutores; en 3 y 4, la sinergia con el plan). La de Bracket 3 además dice **qué hay que sacar para cumplir las reglas** (Game Changers de más, destrucción de tierras, turnos extra, combos infinitos de 2 cartas) y con qué reemplazarlo. Arranca mostrando el bracket elegido a la izquierda.
 - **Cartas protegidas**: nunca sugiere sacarlas, y dice por qué (comandante, pieza de combo, tutor que busca una pieza de combo, o tu motivo).
 
+### Tu lista completa: dejar, sacar o reemplazar
+
+Debajo de las sugerencias aparece **todo el mazo**, agrupado por tipo. En cada carta:
+
+- **✓ Dejar**: la marcás como elegida a propósito. No te la vuelvo a sugerir sacar (queda guardada para ese comandante, igual que un motivo).
+- **✕ Sacar**: la saco y pongo lo mejor de tu colección para ese lugar: primero algo que haga el mismo trabajo (una roca por una roca, un removal de criaturas por otro, una pieza del plan por otra), parecido en costo y tipo, y respetando los mismos frenos de las sugerencias (no cambia un Snuff Out por un Counterspell ni por algo que les regala cartas a los rivales). Si no hay nada, pone una básica.
+- **⇄ Reemplazar**: te muestro hasta 5 opciones de tu colección, con por qué cada una, y elegís.
+
+Tus elecciones van a **«Tus cambios»**, donde podés elegir otra opción o deshacer. Las sugerencias de la app también tienen **«Aplicar este cambio»**. Al final: **📋 Copiar lista con mis cambios** (para pegar en Archidekt o Moxfield) o **Analizar de nuevo con mis cambios**. Los reemplazos usan el bracket que elegiste en «¿A qué bracket lo querés llevar?» y no repiten una carta que ya pusiste en otro cambio.
+
 ### Subir de bracket
 
 **Lo que ya hace el comandante cuenta.** Si el comandante ya da ramp, robo, interacción o tutor (aunque sea con un costo o una condición, como el robo de Xyris o el maná de Selvala), el objetivo de ese rol baja (2 menos; 1 en protección y wipes). Al armar y al analizar aparece un aviso, por ejemplo «Xyris ya da robo: el mazo necesita 2 menos».

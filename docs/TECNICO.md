@@ -349,6 +349,9 @@ Al cargar la base, la app de escritorio baja en segundo plano `data/combos.json.
 - Agregar entendimiento de cartas: casi todo está en regex de `roles.py` (roles, temas, tribal, cheat, haymakers). Preferir reglas generales a casos por nombre.
 - Paquete de escritorio: `git archive --format=zip --prefix=underdeck/ -o underdeck.zip HEAD`.
 
+### Cortes elegidos por el jugador (`Engine.replacements`, ruta `POST /api/replace`)
+Lucas (8/12): en Analizar, la lista completa con Dejar / Sacar / Reemplazar. `replacements(deck, carta, …, exclude)` puntúa la colección con el perfil del mazo (como `analyze`) y ordena por niveles: 0 = mismo rol y misma parte del plan (o el corte no tenía plan), 1 = mismo rol o, si no tenía rol, misma parte del plan, 2 = solo plan, 3 = nada en común, 4 = cambio peor por los frenos del análisis (`answers_less`, `gifts`, `one_shot_for_engine`, barrida de un lado por una total, `keeps_count`). Dentro del nivel: puntaje + parecido (mismo tipo +1, costo ±1 +0.5, fuente de maná que tapea por otra +1.5 en ramp, instantánea por instantánea +0.5, −0.6 por cada maná de más pasado 1). Respeta Game Changers, cEDH ≤ 4, `self_conflict`, `unmet_need` y `DUD_REASONS`. «Dejar» usa `/api/keep` con un motivo fijo. La UI guarda marcas y cambios en `localStorage` (`ud_edit:<comandantes>`), arma la lista editada (`editedList`) y la puede volver a analizar. `analyze` devuelve `deck_list` y `commander_names` para eso.
+
 ### Bracket (`bracket.py`)
 Reglas según la actualización oficial del 21/10/2025: sin tope de tutores en ningún bracket (los tutores eficientes son Game Changers). B3 mantiene máx. 3 Game Changers, sin destrucción masiva de tierras, máx. 1 turno extra y sin infinitos de 2 cartas (más estricto que la guía oficial, que habla de combos tempranos). `estimate_reasons` explica el bracket estimado con las cartas que lo definen y lo que falta para cEDH.
 

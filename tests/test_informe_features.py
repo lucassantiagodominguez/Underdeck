@@ -95,3 +95,29 @@ def test_free_only_skips_copies_your_other_decks_use(db, combos_loaded, monkeypa
     used, where = st.deck_usage(lambda m: None, {"Judith, the Scourge Diva"})
     assert used["Sol Ring"] == 1 and where["Rakdos Charm"] == ["Mazo de Thrasios"]
     assert "Terminate" not in used  # the deck you're rebuilding doesn't count
+
+
+# ---- your own cuts on the full list (Lucas 8/12: "mostrar toda la lista y ofrecerme sacar, dejar o reemplazar") ----
+MISSY_TEST = "1 Missy\n1 Arcane Signet\n1 Snuff Out\n1 Viscera Seer\n1 Toxic Deluge\n1 Sol Ring\n30 Swamp\n20 Island\n20 Mountain"
+
+
+def test_replacements_do_the_same_job_first(engine):
+    from commander_builder.collection import parse_deck
+    from commander_builder.engine import hits_creatures, pick_roles
+    deck, _ = parse_deck(MISSY_TEST)
+    r = engine.replacements(deck, "Arcane Signet", "Missy", 4)
+    assert r["same_job"] and all("ramp" in pick_roles(q) for q, _, _ in r["options"][:3])
+    r = engine.replacements(deck, "Snuff Out", "Missy", 4)
+    assert all(hits_creatures(q.card) for q, _, same in r["options"] if same)  # no Counterspell for a Snuff Out
+    names = [q.card.name for q, _, _ in r["options"]]
+    assert "Sol Ring" not in names and "Toxic Deluge" not in names  # already in the deck
+    r2 = engine.replacements(deck, "Snuff Out", "Missy", 4, exclude=names[:1])
+    assert names[0] not in [q.card.name for q, _, _ in r2["options"]]  # already chosen for another cut
+
+
+def test_replacements_refuse_a_card_not_in_the_deck(engine):
+    import pytest
+    from commander_builder.collection import parse_deck
+    deck, _ = parse_deck(MISSY_TEST)
+    with pytest.raises(ValueError):
+        engine.replacements(deck, "Swords to Plowshares", "Missy", 4)

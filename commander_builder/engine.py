@@ -1385,6 +1385,103 @@ class Engine:
         out.sort(key=lambda p: -p.score)
         return out[:limit]
 
+    # ------------------------------------------------------------------ YOUR OWN CUTS
+    def replacements(self, deck: Counter, card: str, commander: str | None = None, bracket: int = 3,
+                     partner: str | None = None, themes: list[str] | None = None, exclude=(), n: int = 5) -> dict:
+        """You chose to cut this card (Lucas 8/12: "mostrar toda la lista y ofrecerme sacar, dejar o reemplazar"): the
+        best cards of your collection for its slot. The same job first (ramp for ramp, a piece of the plan for a piece
+        of the plan), then the best of the rest; the bracket's limits and the deck's own needs still apply."""
+        self.bracket = bracket
+        resolved = {}
+        for name in deck:
+            c = self.db.get(name)
+            if c:
+                resolved[c.name] = deck[name]
+        out = self.db.get(card)
+        if out is None or out.name not in resolved:
+            raise ValueError(f"«{card}» no está en el mazo.")
+        if commander is None:
+            found = self.detect_commanders(list(resolved))
+            if not found:
+                raise ValueError("Indicá cuál es el comandante.")
+            commander, partner = found[0], (found[1] if len(found) > 1 else partner)
+        cmds, identity = self._commanders(commander, partner)
+        cmd_names = {c.name for c in cmds}
+        cards = [self.db.get(x) for x in resolved if x not in cmd_names and x != out.name]
+        profile = apply_themes(commander_profile(*cmds), themes)
+        if themes is None:
+            profile, _ = add_deck_themes(profile, [c for c in cards + [out] if not c.is_land])
+        profile["identity"] = frozenset(identity)
+        profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
+        profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
+        p_out = self.score(out, profile)
+        rules = br.RULES[bracket]
+        gcs = sum(c.game_changer for c in cards)
+        nonbasics = sum(1 for c in cards if c.is_land and not is_basic(c.name))
+        basics_in = Counter({x: resolved[x] for x in resolved if is_basic(x)})
+        taken = set(resolved) | set(exclude)
+        res = []
+        for c in (self.col.cards() if self.col else []):
+            if not c or c.name in taken or is_basic(c.name) or c.is_land != out.is_land or not self._allowed(c, identity, bracket):
+                continue
+            if c.game_changer and gcs >= rules["max_game_changers"]:
+                continue
+            if bracket >= 5 and effective_cmc(c) >= 5 and not cheat_fits(c, profile.get("cheat")):
+                continue
+            q = self.score(c, profile)
+            if set(q.reasons) & DUD_REASONS or self_conflict(c, cards, identity, nonbasics) or unmet_need(c, cards + cmds, basics_in):
+                continue
+            res.append(q)
+        out_roles, out_plan = pick_roles(p_out), plan_of(p_out)
+        counted = counted_body(cmds)
+        def worse_trade(q):
+            # the same brakes as the analysis: no Counterspell for a Snuff Out, no bounce for an answer, no gift to
+            # the table, no one-shot for a planeswalker engine, no wrath of everything for a one-sided one
+            return (answers_less(p_out, q) or gifts(p_out, q, profile) or one_shot_for_engine(p_out, q)
+                    or ("wipe" in out_roles and spares_own(out) and not spares_own(q.card)) or not keeps_count(p_out, q, counted))
+        def tier(q):
+            if worse_trade(q):
+                return 4
+            role, plan = bool(pick_roles(q) & out_roles), bool(same_job(p_out, q) or plan_of(q) & out_plan)
+            if role and (plan or not out_plan):
+                return 0  # the same job, and the same part of the plan if it had one (Ixidron: a wipe that flips face down)
+            if role or (plan and not out_roles):
+                return 1
+            return 2 if plan else 3
+        main_type = lambda c: next((t for t in ("Creature", "Artifact", "Enchantment", "Planeswalker", "Instant", "Sorcery", "Land")
+                                    if t in c.type_line), "")
+        def closeness(q):
+            # among cards doing the job, the most alike first: a rock for a rock, not a creature that makes Treasure
+            taps = lambda c: bool(re.search(r"(^|\n)\{t\}[^.\n]*: add", c.text))  # a mana source, not a Treasure maker
+            return (1.0 * (main_type(q.card) == main_type(out)) + 0.5 * (abs(effective_cmc(q.card) - effective_cmc(out)) <= 1)
+                    + (1.5 * (taps(q.card) == taps(out)) if "ramp" in out_roles else 0.0)
+                    - 0.6 * max(0, effective_cmc(q.card) - effective_cmc(out) - 1)  # not a 7-drop for a 3-drop
+                    + 0.5 * bool(instant_speed(q.card)) * bool(instant_speed(out)))
+        res.sort(key=lambda q: (tier(q), -(q.score + closeness(q))))
+        picks = res[:n]
+        def why(q):
+            lines = []
+            shared = sorted(pick_roles(q) & out_roles)
+            if shared:
+                lines.append("Hace el mismo trabajo: " + ", ".join(label(r) for r in shared) + ".")
+            elif same_job(p_out, q) or plan_of(q) & out_plan:
+                lines.append("Hace la misma parte del plan: " + ", ".join(label(r) for r in sorted(plan_of(q) & out_plan) or ["plan"]) + ".")
+            else:
+                lines.append("No hace lo mismo, pero es lo mejor de tu colección para ese lugar"
+                             + (f": {', '.join(label(r) for r in sorted(pick_roles(q)))}." if pick_roles(q) else "."))
+            d = q.score - p_out.score
+            lines.append(f"Puntaje {q.score:.1f} contra {p_out.score:.1f} de {out.name}" + (" (más alto)." if d > 0.3 else " (más bajo)." if d < -0.3 else " (parecido)."))
+            dc = effective_cmc(q.card) - effective_cmc(out)
+            if abs(dc) >= 1 and not q.card.is_land:
+                lines.append(f"Cuesta {abs(dc):g} {'menos' if dc < 0 else 'más'}.")
+            if q.underdog:
+                lines.append("⭐ Underdog: poco jugada en general, pero rinde en este mazo.")
+            if worse_trade(q):
+                lines.append(f"Ojo: no cubre todo lo que hacía {out.name} (por ejemplo, no mata criaturas o le da recursos a la mesa).")
+            return lines
+        return {"out": p_out, "options": [(q, why(q), tier(q) <= 1) for q in picks],
+                "same_job": bool(picks) and tier(picks[0]) <= 1}
+
     # ------------------------------------------------------------------ MODE B
     def detect_commanders(self, names: list[str]) -> list[str]:
         """Guess the commander(s): the legal commander (or partner pair) whose identity covers most of the deck."""
