@@ -230,6 +230,7 @@ DECK_THEMES = ("tokens", "treasure", "aristocrats", "counters", "artifacts", "ar
 
 
 ACTION_THEMES = {"goad"}
+OPPONENT_ACTION_THEMES = {"goad", "opp_search"}
 
 
 def add_deck_themes(profile: dict, cards: list) -> tuple[dict, list[str]]:
@@ -251,6 +252,33 @@ def add_deck_themes(profile: dict, cards: list) -> tuple[dict, list[str]]:
     if not found:
         return profile, []
     return dict(profile, themes=themes, deck_themes=found), ["Plan del mazo (además del comandante): " + ", ".join(label(t) for t in found) + "."]
+
+
+KEY_SYNERGY = 0.25  # EDHREC synergy (scaled by confidence) from which a card is one of the commander's own cards
+LEARN_SKIP = {"spellslinger", "creature_spells", "legends", "draw_matters", "big_power", "permanent_recast", "goad_politics"}
+
+
+def learn_plan(profile: dict, db) -> tuple[dict, list[str]]:
+    """The commander's plan as its players build it (Lucas 8/12: "lo online define el plan"): the themes most of its
+    own cards on EDHREC (high synergy) share, when the commander's text doesn't say them (Tawnos' artifacts with
+    abilities, River Song's land destruction that hands out basics). They weigh less than the commander's own text."""
+    from .roles import THEMES, tag_card as _tag
+    key = [c for n, w in (profile.get("edhrec") or {}).items() if w >= KEY_SYNERGY and (c := db.get(n)) and not c.is_land]
+    if len(key) < 8:
+        return profile, []
+    themes, found = dict(profile["themes"]), []
+    for t in THEMES:
+        if t in themes or t in LEARN_SKIP:
+            continue
+        # what the card DOES for the theme, not its type: River Song's key cards are artifacts (Tomb Trawler) without
+        # being an artifacts deck
+        n = sum(1 for c in key if (ct := _tag(c).tags["themes"].get(t)) and (ct["payoff"] or (ct["enabler"] and not ct.get("type_only"))))
+        if n >= max(5, 0.25 * len(key)):
+            themes[t] = {"enabler": 0.5, "payoff": 1.0}
+            found.append(t)
+    if not found:
+        return profile, []
+    return dict(profile, themes=themes, learned_themes=found), ["Plan según los mazos de tu comandante en EDHREC: " + ", ".join(label(t) for t in found) + "."]
 
 
 def draw_is_plan(profile: dict | None) -> bool:
@@ -721,7 +749,7 @@ B4_DOWN = 0.8  # B4: how much a generic card's low popularity pulls it down (onl
 THEME_CAP, THEME_SAT = 20, 1.0  # B4: cards of one theme before more of it count less, and how much
 B4_FEEDS_FLOOR, B4_CORE_FLOOR, B4_QPOP = 0.4, 0.7, 1.0  # B4 synergy scaling floors and the pull of popularity on it
 STAX_CAP = 4  # B4: stax pieces in a deck whose commander doesn't pay off stax, before more of them count less
-NOT_THEMES = {"tournament", "haymaker", "big_mana_payoff", "wincon"}  # pick reasons that aren't a deck theme
+NOT_THEMES = {"tournament", "edhrec", "haymaker", "big_mana_payoff", "wincon"}  # pick reasons that aren't a deck theme
 B4_POPULARITY = 0.6  # on top of roles.POPULARITY_WEIGHT, only in Bracket 4
 # B3 and cEDH measured against hand-built lists (Lucas 8/12, like B4 on 6/12): a generic card almost nobody plays is
 # filler there too, and among a typal/theme's pieces the ones people play come first. B3 keeps its underdogs (no lift
@@ -732,6 +760,25 @@ CORE_FLOOR = {3: 0.6, 4: B4_CORE_FLOOR}  # plan pieces (typal, goad, Winota's at
 THEME_FLOOR = {3: 0.5, 4: 0.4}  # a card in a generic theme only, scaled by quality, at least this
 FEEDS_FLOOR = {3: 0.7, 4: B4_FEEDS_FLOOR}  # ... or one that feeds what the commander cashes in
 TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
+
+
+EDHREC_WEIGHT = 3.0  # Lucas (8/12): "primero buscar online y después completar con las rules"
+
+
+def edhrec_weights(cmds, bracket: int, log=None) -> tuple[dict, dict]:
+    """{card: 0..1} how much more THIS commander's EDHREC decks play each card than other decks of its colors (synergy),
+    scaled by how many lists exist; and the plain inclusion rates, for the explanations. Empty offline."""
+    import os
+    if os.environ.get("UNDERDECK_NO_TOURNEY") or os.environ.get("UNDERDECK_NO_EDHREC"):
+        return {}, {}
+    from .edhrec_meta import commander_cards
+    try:
+        if log:
+            log("Mirando qué juegan los mazos de tu comandante en EDHREC…")
+        d = commander_cards([c.name for c in cmds], bracket)
+    except Exception:
+        return {}, {}
+    return {n: round(s * d["confidence"], 3) for n, s in d["synergy"].items() if s >= 0.2}, d["rates"]
 
 
 def tourney_weights(cmds, log=None) -> tuple[dict, dict]:
@@ -752,6 +799,7 @@ def tourney_weights(cmds, log=None) -> tuple[dict, dict]:
 class Engine:
     def __init__(self, db: CardDB, collection: Collection | None = None, log=print):
         self.bracket = 3
+        self._profile_edhrec = {}
         self.db = db
         self.col = collection
         self.log = log
@@ -847,6 +895,12 @@ class Engine:
             # cEDH lists carry meta hate (Pyroblast) that matters less below Bracket 5
             bonus += TOURNEY_WEIGHT * (1.0 if self.bracket >= 5 else 0.75) * t * (0.5 if staple(card) else 1.0)
             reasons = reasons + ["tournament"]
+        e = (profile.get("edhrec") or {}).get(card.name)
+        if e and not (self.bracket >= 5 and profile.get("tourney")):
+            # what this commander's decks play much more than other decks of its colors: the cards that ARE its plan,
+            # even the ones the rules don't read (Timestream Navigator in River Song). In cEDH the tournament lists lead
+            bonus += EDHREC_WEIGHT * e
+            reasons = reasons + ["edhrec"]
         if "{S}" in card.mana_cost:  # snow mana: uncastable without snow lands, which the builder doesn't plan for
             bonus -= 4.0
             reasons = reasons + ["needs_snow"]
@@ -857,7 +911,9 @@ class Engine:
             # mechanics where small cards ARE the plan (Winota's attackers, Brass's Pirates, cheat targets) count in full
             core = any(r.startswith("typal") or r in ("trigger_attacker", "cheat", "recur_target", "mld_board") for r in reasons)
             # a goad commander (The Rani, Kardur): the goad pieces ARE the deck, even if they're weak cards alone
-            core = core or ("goad" in reasons and (profile["themes"].get("goad") or {}).get("payoff", 0) > 0)
+            # same for any commander that cashes in on what the OPPONENTS do (River Song: they search, scry or surveil):
+            # only the cards that make them do it turn the commander on
+            core = core or any(t in reasons and (profile["themes"].get(t) or {}).get("payoff", 0) > 0 for t in OPPONENT_ACTION_THEMES)
             # a theme the player picked by hand IS the plan (catalog F12): its cards count in full, like typal
             core = core or any(t in reasons for t in profile.get("chosen", ()) if not t.startswith("typal:"))
             # overlapping themes (graveyard + reanimator both see "mill") shouldn't stack without limit
@@ -981,6 +1037,12 @@ class Engine:
         profile["identity"] = frozenset(identity)
         profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
+        profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
+        self._profile_edhrec = profile["edhrec"]
+        if themes is None:
+            profile, learned = learn_plan(profile, self.db)
+            if learned:
+                self.log(learned[0])
         rules = br.RULES[bracket]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds, profile)
         targets = plan_targets(targets, profile)
@@ -1328,6 +1390,7 @@ class Engine:
                 v -= 0.2
             if utility:
                 v += 1.0 + 0.6 * p.synergy
+            v += EDHREC_WEIGHT * (self._profile_edhrec.get(c.name) or 0.0)  # Field of Ruin in River Song
             if not prod and not fetch and not utility:
                 v -= 2.0
             return v + (1.5 if c.game_changer else 0)
@@ -1414,6 +1477,12 @@ class Engine:
         profile["identity"] = frozenset(identity)
         profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
+        profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
+        self._profile_edhrec = profile["edhrec"]
+        if themes is None:
+            profile, learned = learn_plan(profile, self.db)
+            if learned:
+                self.log(learned[0])
         p_out = self.score(out, profile)
         rules = br.RULES[bracket]
         gcs = sum(c.game_changer for c in cards)
@@ -1528,6 +1597,12 @@ class Engine:
         profile["identity"] = frozenset(identity)
         profile["cmd_creature"] = any("Creature" in c.type_line for c in cmds)
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
+        profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
+        self._profile_edhrec = profile["edhrec"]
+        if themes is None:
+            profile, learned = learn_plan(profile, self.db)
+            if learned:
+                self.log(learned[0])
         picks = [self.score(c, profile) for c in cards if c]
         nonland = [p for p in picks if not p.card.is_land]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds, profile)
@@ -1739,7 +1814,7 @@ class Engine:
                         continue  # a finisher (Armageddon in Winota) is only replaced by another finisher
                     if weak.synergy >= 1.5 and (cand.synergy <= weak.synergy or not plan_of(weak) <= set(cand.reasons)):
                         continue  # never trade a piece of the plan (a wheel in Xyris) for something that does a different part of it
-                    weak_plan = plan_of(weak) - {"tournament", "haymaker"}
+                    weak_plan = plan_of(weak) - {"tournament", "edhrec", "haymaker"}
                     if wr and weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
                         continue  # a card doing its job AND the plan (Ixidron in Missy) isn't traded for one doing only the job
                     if not wr and not same_job(weak, cand):
@@ -1785,7 +1860,7 @@ class Engine:
                         if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or "anti_plan" in cand.reasons or "own_gy" in cand.reasons or "anti_hug" in cand.reasons \
                                 or unmet_need(cand.card, [q.card for q in picks] + cmds, basics_in):
                             continue
-                        weak_plan = plan_of(weak) - {"tournament", "haymaker"}
+                        weak_plan = plan_of(weak) - {"tournament", "edhrec", "haymaker"}
                         if weak.synergy > 0 and weak_plan and not weak_plan & set(cand.reasons):
                             continue  # cheaper, but off-plan: Ixidron (wipe that feeds Missy) isn't swapped for Cyclonic Rift
                         if effective_cmc(cand.card, cand.card.tags["roles"]) > wc - 2 or cand.score < weak.score - 0.3:
@@ -1850,7 +1925,7 @@ class Engine:
                                 # a quota never costs the deck a finisher (Kokusho, Throne of the God-Pharaoh), a haymaker
                                 # (Back to Basics, Mob Rule), what this commander's tournament lists play (Invigorate in
                                 # Selvala), or a card we don't understand (Opposition, Vicious Shadows): those get asked about
-                                and not is_haymaker(p.card) and "haymaker" not in p.reasons and "tournament" not in p.reasons
+                                and not is_haymaker(p.card) and "haymaker" not in p.reasons and "tournament" not in p.reasons and "edhrec" not in p.reasons
                                 and "wincon" not in pick_roles(p) and pick_roles(p) - {"wincon"}
                                 and not pick_roles(p) & (scarce | chosen_jobs) and p.score <= avg_score - 0.75  # clearly below the deck's level
                                 # never the plan (Missy's edicts, the Grim Captain's Locker in Brass, Reflector Mage in
@@ -1943,7 +2018,7 @@ class Engine:
                     # like for like: a forced cut keeps the deck's shape (an aura for an aura, a creature for a creature)
                     and card_family(q.card) == card_family(p.card) and not stronger(p, q, by=2.0)
                     # a card of the plan (Archmage Emeritus in Kess) is replaced by one of the same plan
-                    and not (p.synergy > 0 and (plan_of(p) - {"tournament", "haymaker"}) and not (plan_of(p) - {"tournament", "haymaker"}) & set(q.reasons))
+                    and not (p.synergy > 0 and (plan_of(p) - {"tournament", "edhrec", "haymaker"}) and not (plan_of(p) - {"tournament", "edhrec", "haymaker"}) & set(q.reasons))
                     and not ("draw" in roles and REPEAT_RE.search(p.card.text) and not REPEAT_RE.search(q.card.text)) and not (not pick_roles(p) - {"wincon"} and p.synergy > 0 and pick_roles(q) - {"wincon"})
                     and not self_conflict(q.card, others, identity, nonbasics) and not unmet_need(q.card, others))
 
@@ -1963,8 +2038,8 @@ class Engine:
         out = []
         if "wincon" in roles_of(c) and not roles - {"wincon"}:
             out.append("Es un finisher: solo te sugiero cambiarlo por otro finisher.")
-        elif not roles - {"wincon"} and plan_of(p) - {"tournament", "haymaker"}:
-            out.append("Su trabajo es el plan del comandante (" + ", ".join(label(r) for r in sorted(plan_of(p) - {"tournament", "haymaker"})) + ").")
+        elif not roles - {"wincon"} and plan_of(p) - {"tournament", "edhrec", "haymaker"}:
+            out.append("Su trabajo es el plan del comandante (" + ", ".join(label(r) for r in sorted(plan_of(p) - {"tournament", "edhrec", "haymaker"})) + ").")
         elif not roles - {"wincon"}:
             out.append("No le detecté un rol claro (ramp, robo, interacción, tutor, stax, protección…). "
                        "Si la jugás por algo, explicámelo con «Explicar por qué la juego».")

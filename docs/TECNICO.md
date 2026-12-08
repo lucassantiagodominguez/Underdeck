@@ -62,6 +62,7 @@ Cómo está hecho por dentro, para poder seguir desarrollándolo. Para el uso, v
 | `motives.py` | Interpreta el motivo que escribe el jugador (reglas, sin IA). |
 | `recommend.py` | Ranking de comandantes propios y parejas de partners. |
 | `cedh_meta.py` | Resultados de torneos de EDHTop16 (caché 7 días). |
+| `edhrec_meta.py` | Página de EDHREC del comandante (JSON público, CORS abierto: la web la lee directo; caché 7 días en escritorio). Solo la sinergia por carta: `Engine.score` suma `EDHREC_WEIGHT (3) × sinergia × confianza` (sinergia ≥ 0.2, confianza = listas/100; en B5 solo si no hay datos de torneo) y `learn_plan` agrega como tema (peso 0.5/1.0) lo que comparten ≥ 25% (mín. 5) de las cartas clave (sinergia ≥ 0.25) por lo que hacen, nunca por tipo. Se apaga con `UNDERDECK_NO_EDHREC` o `UNDERDECK_NO_TOURNEY` (pruebas). |
 | `cardfit.py` | «¿Dónde va esta carta?»: `card_fit(engine, carta, mazos)` corre `Engine.analyze` en cada mazo con una colección que solo tiene esa carta. Si aparece como cambio (mismos frenos que Analizar), la carta **entra** y se muestra qué sale; si no, **encaja** (sinergia > 0, con la carta más floja del mismo plan que no esté protegida como rival) o **no**. Los cortes obligatorios de B3 no cuentan como "entra". Bracket = `edhBracket` de Archidekt o el elegido. `quality()` = percentil del `power` contra todas las cartas legales. Rutas `GET /api/cards?q=` (buscador) y `POST /api/card_fit` (job). Los mazos de la carpeta se cachean 30 min (`AppState._read_decks`, compartido con Proxies). |
 | `proxies.py` | `proxy_report()`: copias propias vs. copias que usan los mazos (suma de todos), staples = Game Changer o EDHREC ≤ 1000, mínimo opcional por staple, qué se puede proxear en tu mesa (`policy`); ruta `POST /api/proxies` (job). |
 | `manabase.py` | Fuentes de color contra lo que piden los hechizos; reparte las básicas. |
@@ -366,3 +367,13 @@ Reglas según la actualización oficial del 21/10/2025: sin tope de tutores en n
 - `mana_value_needed` y las zonas vienen de Spellbook; el costo de armar un combo es una aproximación.
 - La web necesita ~400 MB de RAM libres (celulares muy viejos pueden fallar).
 - Los links de colección en la web dependen del puente de Cloudflare (Worker `underdeck-puente` en la cuenta de Lucas; si se cambia, actualizar `carddb.DEFAULT_BRIDGE`). Para editarlo: dash.cloudflare.com → Workers & Pages → underdeck-puente → Edit code (el código está en `web_src/cloudflare-worker.js`).
+
+## River Song y Tawnos (8/12/2026)
+
+Lucas: «no entiende a River Song, me arma cualquier cosa»; «a Tawnos tampoco». Reglas generales (`tests/test_plan_online.py`):
+- `enabler_text`: los verbos de un disparo de los rivales («whenever an opponent scries, surveils, or searches») y las keywords propias del comandante (haste) no son su plan (River dejaba de ser mazo de cementerio; Tawnos de ataque).
+- Temas nuevos `opp_search` (lo que hace que los rivales busquen/scryeen/surveileen: Field of Ruin, Path, Eager Construct; es plan central como goad, `OPPONENT_ACTION_THEMES`) y `bottom` (comandantes que roban desde abajo: scry, cementerio → fondo, Spell Crumple; no «the rest on the bottom» de los dig spells).
+- Daño igual al poder **propio** del comandante no es tema `big_power`.
+- Comandante que copia o usa habilidades de artefactos → `artifacts` con `abilities`: un artefacto con disparo o activada que no sea de maná vale como pieza (k = 1.0), una roca simple como antes.
+- Temas elegibles nuevos: storm, mill a rivales, infect, superfriends (por tipo), group slug, vehículos.
+- Capa online: `edhrec_meta.py` (ver tabla de módulos).

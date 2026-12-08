@@ -38,6 +38,7 @@ SPECIAL = {  # reasons that deserve a full sentence
     "anti_hug": "Corta el robo que tu comandante reparte: va contra el plan de group hug.",
     "color_hoser": "Solo sirve contra un color: en una mesa casual muchas veces no tiene objetivo.",
     "tournament": "",
+    "edhrec": "",
 }
 
 
@@ -139,6 +140,10 @@ def why_in(p: Pick, res: DeckResult) -> list[str]:
         rate = ((res.profile or {}).get("tourney_rates") or {}).get(p.card.name)
         out.append(f"La juega el {round(100 * rate)}% de los mazos de torneo de {cmd} (EDHTop16)." if rate
                    else f"La juegan los mazos de torneo de {cmd} (EDHTop16).")
+    if "edhrec" in p.reasons:
+        rate = ((res.profile or {}).get("edhrec_rates") or {}).get(p.card.name)
+        out.append(f"Es de las cartas propias de {cmd} en EDHREC: la juega el {round(100 * rate)}% de sus mazos, mucho más que otros mazos de sus colores." if rate
+                   else f"Es de las cartas propias de {cmd} en EDHREC (sus mazos la juegan mucho más que otros de sus colores).")
     if p.underdog:
         out.append("⭐ Underdog: poca gente la juega, pero acá rinde por lo que hace.")
     out.append(score_line(p, res.bracket))

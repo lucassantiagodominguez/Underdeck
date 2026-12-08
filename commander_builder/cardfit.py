@@ -26,7 +26,7 @@ def quality(engine: Engine, card) -> dict:
 
 
 def _reasons_es(p) -> list[str]:
-    return [label(r) for r in p.reasons if not r.startswith(("tournament", "underdog"))][:4]
+    return [label(r) for r in p.reasons if not r.startswith(("tournament", "edhrec", "underdog"))][:4]
 
 
 CLEAR_WIN = 1.5  # points a card must beat the weakest card doing its job by
@@ -77,7 +77,7 @@ def card_fit(engine: Engine, name: str, decks: list[dict], default_bracket: int 
             nonland = sorted((p for p in r["picks"] if not p.card.is_land), key=lambda p: p.score)
             floor = nonland[min(9, len(nonland) - 1)].score if nonland else 0
             # what it would compete with: the weakest card doing the same job (plan or role)
-            mine = set(me.reasons) - {"tournament", "underdog"}
+            mine = set(me.reasons) - {"tournament", "edhrec", "underdog"}
             rival = next((p for p in nonland if set(p.reasons) & mine and p.card.name not in r["protected"]), None)
             if rival:
                 row.update(rival=rival.card.name, rival_image=rival.card.image, rival_score=round(rival.score, 1))

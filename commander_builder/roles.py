@@ -216,6 +216,39 @@ THEMES = {
                 r"reveal the top card of your library\. if it's|shuffle your library, then put (that card|it) on top",
                 r"(look at|reveal) the top (\w+ )?cards? of your library\.?[^.]*(onto the battlefield|you may (cast|play|put))|"
                 r"whenever [^.]*attacks, look at the top"),
+    # River Song ("Spoilers"): opponents searching, scrying or surveilling is the trigger, so what MAKES them do it
+    # (Field of Ruin, Ghost Quarter, Path to Exile, "each player scries") is the plan. Your own fetches aren't.
+    "opp_search": (r"(controllers?|owners?|that player|each player|each opponent|target (player|opponent)|defending player)( may)? "
+                   r"(searches|search|scries|scry|surveils|surveil)\b",
+                   r"whenever (an|each) opponent [^.]*\b(scries|surveils|searches)\b|whenever a player [^.]*\b(scries|surveils|searches)\b|"
+                   r"causes a player to (search|shuffle)|whenever a player shuffles"),
+    # River Song ("Meet in Reverse"): it draws from the BOTTOM, so what puts chosen cards there (scry, a card from your
+    # graveyard or hand tucked under the library, Spell Crumple) sets up the next draws. "The rest on the bottom" of a
+    # dig spell doesn't: those are the cards you passed on, and you'd draw them next.
+    "bottom": (r"\bscry (\d|x)\b|put [^.]*(from (your|a) graveyard|from your hand|~|this card)[^.]* on the bottom of (your|its owner's|their owner's|their) library|"
+               r"put [^.]*on the bottom of your library in any order(?<!the rest on the bottom of your library in any order)",
+               r"draws? cards from the bottom of your library|from the bottom of your library rather than|(look at|play|cast) [^.]*the bottom card of your library"),
+    # storm: many spells in one turn (rituals, spells that cost less) for what counts them (Grapeshot, Aetherflux)
+    "storm": (r"add \{[wubrgc]\}\{[wubrgc]\}\{[wubrgc]\}|instant and sorcery spells (you cast )?cost \{\d\} less|"
+              r"(instant|sorcery) spells you cast cost \{\d\} less|untap (up to )?(two|three|four|five|x) lands|copy target instant or sorcery",
+              r"\bstorm\b|for each (other )?spell (cast|you've cast) (before it )?this turn|number of (other )?(instant and sorcery )?spells (you've cast|cast) this turn|"
+              r"whenever you cast your (second|third|fourth|fifth)"),
+    # milling the opponents out (not self-mill: that's "graveyard")
+    "mill": (r"(target (player|opponent)|each opponent|each player|that player|defending player) (may )?mills?\b|"
+             r"target (player|opponent) puts the top [^.]* into (their|his or her) graveyard",
+             r"whenever (an opponent|a player) mills|cards? (in|from) (an opponent's|your opponents'|each opponent's) graveyards?|"
+             r"whenever one or more cards are put into (an opponent's|a) graveyard from (their|a) library|cards in (that player's|their) graveyard"),
+    "infect": (r"\binfect\b|\btoxic \d|poison counters?|proliferate",
+               r"gets? (a|an|one|two|\w+) poison counters?|for each poison counter|poisoned|\binfect\b|\btoxic \d"),
+    # superfriends: planeswalkers (the type is read from the type line, like artifacts and enchantments)
+    "superfriends": (r"^$",
+                     r"loyalty abilit|planeswalkers? you control|loyalty counters? on (each|target)|planeswalker spells"),
+    # group slug: damage or life loss to EVERY opponent, and what doubles or rewards it
+    "group_slug": (r"deals? (\d+|x) damage to each opponent|each opponent loses (\d+|x|that much) life|deals? (\d+|x) damage to each player",
+                   r"whenever an opponent (loses life|is dealt damage)|if a source you control would deal damage to an opponent|"
+                   r"whenever a player loses life|whenever an opponent loses"),
+    "vehicles": (r"\bcrew \d|\bvehicles?\b",
+                 r"vehicles? you control|whenever [^.]*\bcrews?\b|\bcrewed\b|vehicle spells"),
     "treasure": (r"create [^.]*treasure tokens?",
                  r"treasures? you control|sacrifice (a|an|x|two|three|\w+) treasures?|whenever [^.]*treasure|for each treasure|"
                  r"mana from treasures?|treasures? (spent|you sacrificed)|number of treasures?"),
@@ -353,7 +386,7 @@ def big_for_cost(card: Card) -> float:
     return max(0.0, min(3.0, (pw - card.cmc) / 2 + (1.0 if pw >= 8 else 0.0)))
 
 
-TYPE_THEMES = {"artifacts": "Artifact", "enchantments": "Enchantment"}
+TYPE_THEMES = {"artifacts": "Artifact", "enchantments": "Enchantment", "superfriends": "Planeswalker"}
 
 
 def has_flash(card: Card) -> bool:
@@ -414,6 +447,8 @@ def theme_tags(card: Card, text: str) -> dict:
         p = bool(pay.search(text))
         if t == "big_mana" and "{X}" in card.mana_cost and not card.is_land:
             p = True  # Fireball, Shivan Devastator: the X lives in the cost, not the text
+        if t == "bottom" and e and not re.sub(r"\bscry (\d|x)\b", "", text) == text and not en.search(re.sub(r"\bscry (\d|x)\b", "", text)):
+            type_only.add(t)  # a scry stacks the bottom a little; what tucks chosen cards under the library is the plan
         if e or p:
             themes[t] = {"enabler": e, "payoff": p}
             if t in type_only and not p:
@@ -712,7 +747,7 @@ def apply_themes(profile: dict, themes: list[str] | None) -> dict:
 
 PICKABLE_THEMES = ["tokens", "treasure", "aristocrats", "counters", "minus_counters", "spellslinger", "creature_spells", "artifacts", "enchantments",
                    "graveyard", "reanimator", "lifegain", "landfall", "blink", "voltron", "attack", "draw_matters", "wheels", "discard",
-                   "big_mana", "big_power", "topdeck", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens", "permanent_recast"]
+                   "big_mana", "big_power", "topdeck", "bottom", "opp_search", "storm", "mill", "infect", "superfriends", "group_slug", "vehicles", "dice", "face_down", "untap_cmd", "life_loss", "villainous", "legends", "stax", "goad", "goad_politics", "artifact_tokens", "permanent_recast"]
 
 
 def plan_text(card: Card) -> str:
@@ -734,15 +769,45 @@ def plan_text(card: Card) -> str:
     return t
 
 
+def enabler_text(t: str) -> str:
+    """The part of a commander's plan text that says what YOU do: not what opponents do to trigger it ("whenever an
+    opponent scries, surveils, or searches" isn't a self-mill plan: River Song), not its own keywords (Tawnos' haste
+    isn't an attack plan)."""
+    t = re.sub(r"whenever (an|each) opponent (\w+, )*(\w+,? (or|and) )?[^,.]*,", "whenever,", t)
+    t = re.sub(r"(^|\n)((flying|haste|vigilance|trample|menace|reach|deathtouch|lifelink|first strike|double strike|ward \{[^}]*\}|"
+               r"hexproof|indestructible|defender|flash|partner)(, )?)+(?=\n|$)", r"\1", t)
+    return t
+
+
 def commander_profile(commander: Card, partner: Card | None = None) -> dict:
     """What the commander wants: themes with weights and whether it is an enabler or payoff."""
     prof: dict[str, dict] = {}
     for c in filter(None, (commander, partner)):
         tag_card(c)
-        for t, v in theme_tags(c, plan_text(c)).items():
+        pt = plan_text(c)
+        own = theme_tags(c, enabler_text(pt))
+        for t, v in theme_tags(c, pt).items():
+            en = v["enabler"] and (own.get(t) or {}).get("enabler")
+            if not en and not v["payoff"]:
+                continue
             p = prof.setdefault(t, {"enabler": 0.0, "payoff": 0.0})
-            p["enabler"] = max(p["enabler"], 1.0 if v["enabler"] else 0.0)
+            p["enabler"] = max(p["enabler"], 1.0 if en else 0.0)
             p["payoff"] = max(p["payoff"], 1.5 if v["payoff"] else 0.0)
+    # damage or a bonus equal to the commander's OWN power (River Song's Spoilers) grows with counters on it, not with
+    # big creatures elsewhere in the deck
+    if "big_power" in prof:
+        own_power = [bool(re.search(r"(^|\. |then |, )~ [^.]*equal to its power|equal to ~'s power", sent))
+                     for c in filter(None, (commander, partner)) for sent in re.split(r"(?<=[.\n])\s*", plan_text(c))
+                     if THEMES_RE["big_power"][1].search(sent)]
+        if own_power and all(own_power):
+            prof.pop("big_power")
+    # it copies or uses abilities of artifacts (Tawnos, Urza's Apprentice; Rings of Brighthearth on a stick): an
+    # artifact with a real activated or triggered ability is the plan, a plain rock or a vanilla artifact isn't
+    for c in filter(None, (commander, partner)):
+        if re.search(r"abilit(y|ies)[^.]*(from|of) (an|target|each)? ?artifacts?( source)?|artifact sources?", plan_text(c)):
+            a = prof.setdefault("artifacts", {"enabler": 0.0, "payoff": 0.0})
+            a["payoff"] = max(a["payoff"], 1.5)
+            a["abilities"] = True
     # a token payoff that counts creatures entering (Purphoros, Impact Tremors-style) gets nothing from Treasures or Clues
     if "tokens" in prof and prof["tokens"]["payoff"]:
         pts = " ".join(plan_text(c) for c in filter(None, (commander, partner)))
@@ -1019,6 +1084,9 @@ def bomb_score(card: Card) -> float:
     return round(min(4.0, s), 2)
 
 
+# an ability worth copying: a trigger, or an activation that isn't just mana ({T}: Add {C} can't be copied)
+ARTIFACT_ABILITY_RE = re.compile(r"(^|\n)(when|whenever|at the beginning)\b|(^|\n)[^:\n]*(\{[^}]*\}|sacrifice|tap)[^:\n]*: (?!add\b)", re.I)
+
 THEME_FAMILY = {"artifacts": "artifacts", "artifact_tokens": "artifacts", "treasure": "artifacts",
                 "graveyard": "graveyard", "reanimator": "graveyard"}
 
@@ -1053,6 +1121,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             if ct.get("type_only"):
                 # a cast trigger (Chulane, Niv-Mizzet) pays per spell: a cheap one is a card that replaces itself
                 k = 0.7 if (t in ("creature_spells", "spellslinger") or w.get("cast_only")) and card.cmc <= 2 else 0.4
+                if t == "artifacts" and w.get("abilities") and ARTIFACT_ABILITY_RE.search(_text(card)):
+                    k = 1.0  # Tawnos copies it: an artifact whose ability does something (Clock of Omens, Spellbombs, Myr Battlesphere)
             s += (w["payoff"] + 0.4 * w["enabler"]) * k
         if ct["payoff"] and (t != "untap_cmd" or w["enabler"]):  # another {T} card doesn't help untap Rowan; it does with Saryth
             s += w["enabler"] + 0.6 * w["payoff"]
@@ -1135,10 +1205,10 @@ TYPAL_SUPPORT_RE = re.compile(r"choose a creature type|creature type of your cho
 
 
 THEME_LABEL = {
-    "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "minus_counters": "contadores -1/-1", "spellslinger": "instants/sorceries",
+    "tokens": "tokens", "aristocrats": "sacrificio", "counters": "contadores +1/+1", "minus_counters": "contadores -1/-1", "spellslinger": "spellslinger (instants y sorceries)",
     "creature_spells": "castear criaturas", "legends": "legendarias", "graveyard": "cementerio", "reanimator": "reanimación", "artifacts": "artefactos",
     "enchantments": "encantamientos", "lifegain": "ganar vida", "landfall": "landfall", "blink": "ETB/blink",
-    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels y robo para todos (group hug)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
+    "voltron": "voltron", "treasure": "treasures", "dice": "dados", "face_down": "boca abajo", "untap_cmd": "untapear a tu comandante (repite su habilidad de {T})", "life_loss": "perder vida (tu comandante la cobra)", "wheels": "wheels y robo para todos (group hug)", "villainous": "villainous choice", "attack": "ataque", "draw_matters": "robar cartas", "discard": "descarte", "big_mana": "maná grande", "topdeck": "acomodar el tope del mazo (tu comandante lo usa)", "storm": "storm (muchos hechizos en un turno)", "mill": "mill a los rivales", "infect": "veneno / infect", "superfriends": "planeswalkers (superfriends)", "group_slug": "daño a todos los rivales (group slug)", "vehicles": "vehículos", "bottom": "acomodar el fondo del mazo (tu comandante roba de abajo)", "opp_search": "hacer que los rivales busquen, scryeen o surveileen (tu comandante lo cobra)", "big_power": "mucho poder (tu comandante lo usa)", "big_mana_payoff": "tu comandante genera maná de sobra para pagarla",
     "stax": "stax", "goad": "goad (que los rivales se ataquen entre ellos)", "goad_politics": "política (monarca, votos)",
     "permanent_recast": "permanentes que vale la pena volver a castear desde el cementerio",
     "artifact_tokens": "clues y tokens de artefacto (sacrificarlos para algo)", "pump_goaded": "pumpea a una criatura goadeada (más daño entre ellos, no a vos)",
@@ -1149,7 +1219,7 @@ THEME_LABEL = {
     "anti_plan": "va contra el plan: mata o traba las criaturas rivales que tu comandante usa",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
+    "cheat": "la pone en juego tu comandante", "edhrec": "propia de tu comandante en EDHREC", "tournament": "la juegan sus mazos de torneo", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
 }
 
 
