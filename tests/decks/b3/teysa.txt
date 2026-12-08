@@ -1,0 +1,72 @@
+1 Teysa Karlov
+1 Sol Ring
+1 Arcane Signet
+1 Talisman of Hierarchy
+1 Orzhov Signet
+1 Fellwar Stone
+1 Mind Stone
+1 Ashnod's Altar
+1 Phyrexian Altar
+1 Pitiless Plunderer
+1 Smothering Tithe
+1 Viscera Seer
+1 Carrion Feeder
+1 Altar of Dementia
+1 Yawgmoth, Thran Physician
+1 Priest of Forgotten Gods
+1 Blood Artist
+1 Cruel Celebrant
+1 Falkenrath Noble
+1 Bastion of Remembrance
+1 Vindictive Vampire
+1 Elenda, the Dusk Rose
+1 Mirkwood Bats
+1 Grave Pact
+1 Bitterblossom
+1 Ophiomancer
+1 Doomed Dissenter
+1 Reassembling Skeleton
+1 Gravecrawler
+1 Endrek Sahr, Master Breeder
+1 Ogre Slumlord
+1 Nadier's Nightblade
+1 Fleshbag Marauder
+1 Plaguecrafter
+1 Ravenous Chupacabra
+1 Fiend Hunter
+1 Karmic Guide
+1 Reveillark
+1 Requiem Angel
+1 Cordial Vampire
+1 Teysa, Orzhov Scion
+1 Raise the Alarm
+1 Secure the Wastes
+1 Divine Visitation
+1 Stitcher's Supplier
+1 Swords to Plowshares
+1 Path to Exile
+1 Anguished Unmaking
+1 Despark
+1 Mortify
+1 Infernal Grasp
+1 Go for the Throat
+1 Generous Gift
+1 Toxic Deluge
+1 Skullclamp
+1 Grim Haruspex
+1 Mentor of the Meek
+1 Black Market Connections
+1 Deadly Dispute
+1 Demonic Tutor
+1 Diabolic Intent
+1 Animate Dead
+1 Unearth
+1 Phyrexian Reclamation
+1 Command Tower
+1 Path of Ancestry
+1 Myriad Landscape
+1 Isolated Chapel
+1 Silent Clearing
+1 Vault of the Archangel
+15 Plains
+15 Swamp

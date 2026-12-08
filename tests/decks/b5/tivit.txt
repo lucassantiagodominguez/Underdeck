@@ -1,0 +1,91 @@
+1 Tivit, Seller of Secrets
+1 Sol Ring
+1 Lotus Petal
+1 Dark Ritual
+1 Cabal Ritual
+1 Arcane Signet
+1 Fellwar Stone
+1 Talisman of Dominance
+1 Talisman of Hierarchy
+1 Azorius Signet
+1 Orzhov Signet
+1 Basalt Monolith
+1 Culling the Weak
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Mystical Tutor
+1 Diabolic Intent
+1 Merchant Scroll
+1 Spellseeker
+1 Trinket Mage
+1 Ranger-Captain of Eos
+1 Thassa's Oracle
+1 Demonic Consultation
+1 Deadeye Navigator
+1 Isochron Scepter
+1 Dramatic Reversal
+1 Aetherflux Reservoir
+1 Walking Ballista
+1 Force of Will
+1 Force of Negation
+1 Pact of Negation
+1 Flusterstorm
+1 Spell Pierce
+1 Counterspell
+1 An Offer You Can't Refuse
+1 Stern Scolding
+1 Miscalculation
+1 Silence
+1 Despark
+1 Volatile Stormdrake
+1 Swords to Plowshares
+1 Path to Exile
+1 Snuff Out
+1 Anguished Unmaking
+1 Chain of Vapor
+1 Toxic Deluge
+1 Rhystic Study
+1 Mystic Remora
+1 Necropotence
+1 Smothering Tithe
+1 Windfall
+1 Night's Whisper
+1 Brainstorm
+1 Preordain
+1 Opt
+1 Dark Confidant
+1 Orcish Bowmasters
+1 Opposition Agent
+1 Drannith Magistrate
+1 Dauthi Voidwalker
+1 Snapcaster Mage
+1 Ephemerate
+1 Restoration Angel
+1 Phantasmal Image
+1 Spectral Sailor
+1 Sensei's Divining Top
+1 Notion Thief
+1 Command Tower
+1 Exotic Orchard
+1 City of Brass
+1 Spire of Industry
+1 Ancient Tomb
+1 Hallowed Fountain
+1 Glacial Fortress
+1 Isolated Chapel
+1 Drowned Catacomb
+1 Underground River
+1 Sunken Hollow
+1 Concealed Courtyard
+1 Vault of the Archangel
+1 Morphic Pool
+1 Sea of Clouds
+1 Choked Estuary
+1 Shipwreck Marsh
+1 Windswept Heath
+1 Arid Mesa
+1 Creeping Tar Pit
+1 Fetid Pools
+5 Island
+3 Plains
+4 Swamp

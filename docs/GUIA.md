@@ -78,13 +78,25 @@ Busca en **toda** tu colección todos los combos conocidos de Commander Spellboo
 
 Si el combo pide algo genérico además de las cartas con nombre (por ejemplo "una criatura con persist"), eso cuenta como una pieza más.
 
-Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si mete más de uno, prefiere líneas que **no compartan piezas**, para que un solo removal no corte todo.
+Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si mete más de uno, prefiere líneas que **no compartan piezas**, para que un solo removal no corte todo: una línea que comparte una pieza con otra ya elegida va después de cualquier línea distinta.
 
 ---
 
 ### Bracket 4: optimizado
 
 En B4 los staples probados ganan su lugar: además del texto de la carta, pesa más el ranking general de EDHREC (lo jugada que es en todo Commander, nunca la del comandante): sube a los staples y baja un poco el relleno casi no jugado, sobre todo si no tiene sinergia real con tu comandante. Encajar con un tema solo por tipo (cualquier artefacto en un mazo de artefactos) suma poco; los combos de B3/B4 tienen que estar hechos con cartas decentes. Tampoco llena el mazo con un solo tema: pasadas unas 20 cartas de un tema, sumar más vale menos que un staple (Swiftfoot Boots, un Talisman), y entre cartas del tema prefiere las que se juegan. La calidad se controla con 19 listas armadas a mano (13 de referencia y 6 de una prueba a ciegas): si un cambio hace que la app arme peor esos mazos, no se publica. Protección: equipos y hechizos que salvan una carta, todo el tablero, lo que vuelve al morir y lo que hace que tus hechizos resuelvan; también la que protege a un tipo de criatura si tu comandante es de ese tipo (General's Enforcer con Mr. House). Una carta floja no entra solo por encajar con un tema genérico; sí entran las piezas chicas que son el plan (los atacantes de Winota, los Piratas de Brass, lo que el comandante pone gratis). En B3 los underdogs siguen mandando. Underdeck tampoco mete cartas que rompen tu propio mazo: Back to Basics o Blood Moon con una base de tres colores, Grafdigger's Cage junto a tu propio Reanimate, destrucción masiva de tierras si tu mazo no gana desde la mesa, o cartas cuyo texto acá no hace nada. Los rituales (Dark Ritual, Lotus Petal) no cuentan como ramp fuera de cEDH. EDHREC del comandante se usa solo como control (`tools/edhrec_audit.py`) para encontrar cartas que las reglas no entienden.
+
+### Bracket 3 y cEDH: medidos con listas a mano
+
+Como con B4, se armaron a mano listas con tu colección y la app se compara contra ellas: en B3 Krenko (goblins), Teysa Karlov (aristócratas), Tatyova (landfall), Sai (artefactos) y Syr Konrad; en cEDH Kess, Tivit, Godo, K'rrik y tu Thrasios/Tymna. Tus cuatro mazos Casual sirven de segunda vara para B3. Si un cambio hace que la app arme peor esas listas, la web no se publica. Lo que cambió (diciembre 2026):
+
+- **El relleno casi no jugado también baja en B3 y cEDH**: una carta genérica (sin sinergia con tu comandante) que casi nadie juega no es un underdog, es relleno. Entre las piezas del plan (los Goblins de Krenko, los Piratas de Brass) primero van las que se juegan: un Goblin que solo es Goblin vale menos que Lightning Greaves. En B3 no se suben los staples: los underdogs con sinergia de verdad siguen entrando. En cEDH los staples sí suben, como en B4.
+- **Temas que se pisan cuentan una vez**: un generador de Treasures es "artefactos", "tokens de artefacto" y "treasures" a la vez; un auto-molido es "cementerio" y "reanimar". Ahora suma el tema más fuerte completo y el resto un poco.
+- **Comandantes que se entendían mal**: Teysa Karlov (duplica los disparos de muerte) ahora es aristócratas; Sai (cuando lanzás un hechizo de artefacto) solo cuenta artefactos que se lanzan, no generadores de Treasures, y los artefactos baratos valen más; un comandante que hace tokens de criatura una y otra vez (Krenko) quiere outlets de sacrificio gratis (Goblin Bombardment, Ashnod's Altar).
+- **cEDH**: maná rápido es maná ya, por menos de lo que cuesta (Sol Ring, dorks, Talismans, Lotus Petal, Dark Ritual). Wayfarer's Bauble, Goldhound, Strike It Rich o Prying Blade ya no cuentan como un Mox. La interacción barata que suma es la que frena cualquier combo: Shock, Disfigure o Fungal Infection (solo matan criaturas chicas) ya no reciben ese plus. Lo barato que no hace nada (Ornithopter, Spellbook) tampoco. Las piezas de stax que no son el plan valen menos pasadas 4, igual que en B4.
+- **Líneas distintas de verdad**: si mete más de un combo, una línea que comparte una pieza con otra va después de cualquier línea distinta. Consultation + Oracle, Consultation + Laboratory Maniac y Consultation + Jace son una sola línea con tres finales.
+
+Resultado con tu colección (cartas de la lista a mano que la app también elige / relleno casi no jugado que agrega): B3 de 99 / 57 a 131 / 17, cEDH de 138 / 54 a 165 / 18, tus mazos Casual de 46 / 70 a 51 / 26. B4 no cambió.
 
 ### Mazos de torneo del comandante
 

@@ -174,7 +174,8 @@ THEMES = {
                     r"its controller sacrifices it|sacrifices the rest|\bundying\b|\bpersist\b|"
                     r"when (~|this creature) dies, (return|create)|you may cast (~|this card) from your graveyard|return (~|this card) from your graveyard to the battlefield|"
                     r"at the beginning of [^.]*create [^.]*creature tokens?|whenever [^.]*, create [^.]*1/1 [^.]*creature tokens?",
-                    r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn"),
+                    r"whenever [^.]*?(a|another|one or more) (nontoken |nonartifact |non-?\w+ )?creatures?( you control| an opponent controls)? (dies|die|is put into a graveyard)|whenever you sacrifice|morbid|if (a|another) creature died this turn|"
+                    r"creature dying causes a triggered ability"),  # Teysa Karlov: every death trigger twice
     "counters": (r"\+1/\+1 counters? on|enters with (\w+ )?\+1/\+1 counter|proliferate|adapt|bolster|support|outlast|evolve",
                  r"for each \+1/\+1 counter|with a \+1/\+1 counter on it|whenever (one or more )?(\+1/\+1 )?counters? (is|are) put|proliferate|double the number of|that many plus one|twice that many"),
     "minus_counters": (r"put (a|an|one|two|three|four|x|that many|\w+) -1/-1 counters? on|-1/-1 counters? on (each|target|up to)|\bwither\b|\binfect\b|\bpersist\b|proliferate",
@@ -748,6 +749,14 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
         if re.search(r"(creature|token)s? (you control )?enters?|creature tokens?|creatures you control", pts) and not re.search(
                 r"tokens? you control(?! enter)|if you would create (one or more|a) tokens?|treasure|food|clue", pts):
             prof["tokens"]["creature_only"] = True
+    # an artifact CAST trigger (Sai, Master Thopterist): Treasures and Clues aren't cast, so only artifact cards feed it,
+    # and a cheap one is a spell that brings a body with it (B3 lists, Lucas 8/12)
+    if (prof.get("artifacts") or {}).get("payoff"):
+        pts = " ".join(plan_text(c) for c in filter(None, (commander, partner)))
+        if re.search(r"whenever you cast an artifact spell", pts) and not re.search(
+                r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|"
+                r"artifacts you control (get|have)|affinity for artifacts|improvise|metalcraft", pts):
+            prof["artifacts"]["cast_only"] = True
     # "inverted voltron" (The Rani): the aura/equipment it hands out goads the creature it buffs, which is an
     # opponent's: that's goad, not a reason to load your own creatures with auras
     for c in filter(None, (commander, partner)):
@@ -860,7 +869,11 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c]),
             "cmd_types": {t for c in filter(None, (commander, partner)) for t in creature_types(c)},
-            "sink": any(mana_sink(c) is not None for c in filter(None, (commander, partner)))}
+            "sink": any(mana_sink(c) is not None for c in filter(None, (commander, partner))),
+            # it makes creature tokens again and again (Krenko, Sai, Bitterblossom-style): spare bodies are fodder, so
+            # a free sac outlet that turns them into damage or cards (Goblin Bombardment) is a payoff (B3 lists, 8/12)
+            "fodder": any(re.search(r"((^|\n)[^:\n]*\{t\}[^:\n]*:|whenever|at the beginning)[^.\n]*create [^.]*creature tokens?", _text(c))
+                          for c in filter(None, (commander, partner)))}
 
 
 AURA_TOKEN_RE = r"create [^.]*\baura enchantment token[^.]*attached to (another )?(target )?(creature|permanent)[^.]*\.?"
@@ -1006,11 +1019,16 @@ def bomb_score(card: Card) -> float:
     return round(min(4.0, s), 2)
 
 
+THEME_FAMILY = {"artifacts": "artifacts", "artifact_tokens": "artifacts", "treasure": "artifacts",
+                "graveyard": "graveyard", "reanimator": "graveyard"}
+
+
 def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     """How well a card plugs into the commander's plan. Returns (score, reasons)."""
     tag_card(card)
     score = 0.0
     reasons = []
+    fam_scores: dict[str, list[float]] = {}
     attack_not = profile.get("attack_not") or set()
     for t, w in profile["themes"].items():
         ct = card.tags["themes"].get(t)
@@ -1021,6 +1039,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if t == "tokens" and w.get("creature_only") and not ct["payoff"] and not re.search(
                 r"creature tokens?|\d+/\d+ [^.]*tokens?|populate|amass|token that's a copy of [^.]*creature", _text(card)):
             continue  # a Treasure isn't a creature entering for Purphoros
+        if t == "artifacts" and w.get("cast_only") and not ct["payoff"] and "Artifact" not in card.type_line:
+            continue  # a Treasure maker isn't an artifact spell for Sai
         if t == "big_power" and profile.get("big_power_types") and not ct["payoff"] \
                 and not (card.tags["types"] & profile["big_power_types"] or "Changeling" in card.keywords):
             continue  # Minn only cares about the power of its Illusions
@@ -1032,7 +1052,7 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             k = 1.0
             if ct.get("type_only"):
                 # a cast trigger (Chulane, Niv-Mizzet) pays per spell: a cheap one is a card that replaces itself
-                k = 0.7 if t in ("creature_spells", "spellslinger") and card.cmc <= 2 else 0.4
+                k = 0.7 if (t in ("creature_spells", "spellslinger") or w.get("cast_only")) and card.cmc <= 2 else 0.4
             s += (w["payoff"] + 0.4 * w["enabler"]) * k
         if ct["payoff"] and (t != "untap_cmd" or w["enabler"]):  # another {T} card doesn't help untap Rowan; it does with Saryth
             s += w["enabler"] + 0.6 * w["payoff"]
@@ -1043,8 +1063,14 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
         if t == "big_power" and ct["enabler"] and w["payoff"]:
             s += big_for_cost(card)  # a 7-power 3-drop is worth far more here than a 5-power 5-drop
         if s:
-            score += s
+            fam = THEME_FAMILY.get(t, t)
+            fam_scores.setdefault(fam, []).append(s)
             reasons.append(t)
+    # themes that read the same text (a Treasure maker is "artifacts", "artifact_tokens" and "treasure"; a self-mill
+    # card is "graveyard" and "reanimator") pay once in full, the overlap a little (Sai's Treasure makers over its
+    # cheap artifacts, Syr Konrad's Ghoulsteed: B3 lists, Lucas 8/12)
+    for v in fam_scores.values():
+        score += max(v) + 0.3 * (sum(v) - max(v))
     g = profile["themes"].get("goad") or {}
     if g and profile.get("goaded_payoff") and re.search(r"\bgoad|is goaded", _text(card)) and "goad" in reasons:
         score += 0.5  # the commander pays off GOADED creatures: forced attacks (Kardur, War's Toll) don't count for it
@@ -1059,7 +1085,8 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
     if profile.get("goad_damage") and re.search(r"gain control of (all creatures|(up to \w+ )?target creatures?)[^.]*until end of turn|untap (all|target) creatures? and gain control of (them|it) until end of turn", _text(card)):
         score += 1.0  # the opponents' creatures your goad pieces pumped are a finisher once you borrow them (Mob Rule)
         reasons.append("steal_goaded")
-    free = [t for t in free_outlets(card) if (profile["themes"].get(t) or {}).get("payoff")]
+    free = [t for t in free_outlets(card) if (profile["themes"].get(t) or {}).get("payoff")
+            or (t == "aristocrats" and profile.get("fodder"))]
     if free:
         score += 1.5  # a free outlet turns every spare creature / card / life point into the commander's payoff, at instant speed
         reasons.append("free_outlet")
@@ -1151,6 +1178,49 @@ def is_fast_mana(card: Card) -> bool:
     return card.cmc == 2 and "Artifact" in card.type_line and bool(re.search(r"add \{[wubrgc]\}\{[wubrgc]\}|add (two|three) mana", card.text))
 
 
+MANA_COST_RE = re.compile(r"\{(\d+|[wubrgcs])\}")
+AURA_RAMP_RE = re.compile(r"enchanted (land|forest|island|swamp|mountain|plains) is tapped for mana, its controller adds")
+
+
+def net_fast_mana(card: Card) -> bool:
+    """cEDH acceleration (catalog B5 1): mana the turn it lands, for less than it costs. Sol Ring, dorks, Talismans,
+    Lotus Petal, Dark Ritual, Simian Spirit Guide, Utopia Sprawl. Not Wayfarer's Bauble ({2} to use it), Goldhound or
+    Strike It Rich (one mana once, for one mana), Prying Blade (needs combat damage) or High Tide (only with Islands)."""
+    t = _text(card)
+    if card.is_land:
+        return False
+    if AURA_RAMP_RE.search(t) or re.search(r"exile ~ from your hand: add", t):
+        return True
+    for cost, made in PAID_MANA_RE.findall(t):
+        if MANA_COST_RE.search(cost):
+            continue  # a filter or an activation you pay for
+        if "sacrifice" in cost and card.cmc >= 1:
+            continue  # one mana once, for one mana (Goldhound, Treasure makers)
+        return True
+    if re.search(r"Instant|Sorcery", card.type_line):
+        m = re.search(r"\badd ((?:\{[wubrgc]\})+)", t)
+        if m and len(re.findall(r"\{", m.group(1))) > card.cmc:
+            return True  # a ritual that nets mana: Dark Ritual, Cabal Ritual, Culling the Weak
+    return False
+
+
+# creature-only removal that kills only small ones (Shock, Disfigure, Fungal Infection, Ghastly Demise): in cEDH the
+# cheap interaction that matters stops a combo piece of any size, or a noncreature engine
+SMALL_REMOVAL_RE = re.compile(r"deals? [1-3] damage to (target creature|any target|target creature or planeswalker|up to)|"
+                              r"target creature [^.]*gets? -[1-3]/-[1-3]|gets? -x/-x|toughness is less than or equal to|"
+                              r"with (power|toughness|mana value) [1-3] or less|deals? damage equal to [^.]*to target creature")
+
+
+def narrow_cheap_removal(card: Card) -> bool:
+    t = _text(card)
+    if "removal" not in card.tags["roles"] or "counter" in card.tags["roles"]:
+        return False
+    if re.search(r"deals? [12] damage to any target", t) and not re.search(r"artifact|enchantment", t):
+        return True  # Shock: Lightning Bolt (3) still kills most combo creatures and finishes a player
+    return bool(SMALL_REMOVAL_RE.search(t)) and not re.search(
+        r"artifact|enchantment|planeswalker|nonland permanent|any target", t.replace("target creature or planeswalker", ""))
+
+
 def cedh_power(card: Card) -> float:
     """Efficiency for cEDH: speed and card quality matter more than synergy."""
     tag_card(card)
@@ -1160,7 +1230,11 @@ def cedh_power(card: Card) -> float:
     if card.is_land:
         return s + (2.0 if "ramp" in roles else 0)
     cmc = effective_cmc(card)
-    s += max(0.0, 2 - cmc) * 0.9
+    fast = "ramp" in roles and net_fast_mana(card)
+    if roles - {"land"} and not (roles - {"land"} <= {"ramp"} and not fast):
+        # cheap matters for a card that does something now: Ornithopter or Spellbook alone don't, and a Bauble that
+        # wants {2} more to make a land isn't a 1-drop
+        s += max(0.0, 2 - cmc) * 0.9
     # a haymaker (wins or breaks the game on resolution) is worth its cost, up to a point
     s -= min(1.5, max(0.0, cmc - 3) * 0.5) if is_haymaker(card) else max(0.0, cmc - 3) * 1.1
     if FREE_RE.search(t) and not CONDITIONAL_FREE_RE.search(t):
@@ -1168,12 +1242,12 @@ def cedh_power(card: Card) -> float:
     if "tutor" in roles:
         s += 1.5 if cmc <= 2 else 0.6
     if "ramp" in roles and cmc <= 1:
-        s += 2.0
+        s += 2.0 if fast else 0.5  # a Bauble or a Treasure maker isn't a Mox
     elif "ramp" in roles and cmc == 2:
-        s += 1.0
+        s += 1.0 if fast else 0.3
     if FAST_MANA_RE.search(t) and "Sorcery" not in card.type_line:
         s += 0.8
-    if ("counter" in roles or "removal" in roles) and cmc <= 2 and instant_speed(card):
+    if ("counter" in roles or "removal" in roles) and cmc <= 2 and instant_speed(card) and not narrow_cheap_removal(card):
         s += 1.2
     if "stax" in roles:
         s += 1.8  # stax / hate pieces are core in cEDH

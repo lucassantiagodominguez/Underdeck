@@ -1,0 +1,95 @@
+1 Kess, Dissident Mage
+1 Sol Ring
+1 Lotus Petal
+1 Dark Ritual
+1 Cabal Ritual
+1 Simian Spirit Guide
+1 Arcane Signet
+1 Fellwar Stone
+1 Talisman of Dominance
+1 Talisman of Indulgence
+1 Talisman of Creativity
+1 Basalt Monolith
+1 Culling the Weak
+1 Demonic Tutor
+1 Vampiric Tutor
+1 Mystical Tutor
+1 Gamble
+1 Diabolic Intent
+1 Wishclaw Talisman
+1 Merchant Scroll
+1 Imperial Recruiter
+1 Spellseeker
+1 Thassa's Oracle
+1 Demonic Consultation
+1 Underworld Breach
+1 Kiki-Jiki, Mirror Breaker
+1 Pestermite
+1 Splinter Twin
+1 Zealous Conscripts
+1 Isochron Scepter
+1 Dramatic Reversal
+1 Force of Will
+1 Force of Negation
+1 Pact of Negation
+1 Flusterstorm
+1 Spell Pierce
+1 Counterspell
+1 An Offer You Can't Refuse
+1 Stern Scolding
+1 Miscalculation
+1 Daze
+1 Pyroblast
+1 Red Elemental Blast
+1 Deflecting Swat
+1 Snuff Out
+1 Lightning Bolt
+1 Abrade
+1 Chain of Vapor
+1 Fire Covenant
+1 Rhystic Study
+1 Mystic Remora
+1 Necropotence
+1 Ad Nauseam
+1 Windfall
+1 Night's Whisper
+1 Sign in Blood
+1 Brainstorm
+1 Preordain
+1 Opt
+1 Faithless Looting
+1 Dark Confidant
+1 Orcish Bowmasters
+1 Opposition Agent
+1 Birgi, God of Storytelling
+1 Snapcaster Mage
+1 Volatile Stormdrake
+1 Phantasmal Image
+1 Sensei's Divining Top
+1 Command Tower
+1 Ancient Tomb
+1 City of Brass
+1 Exotic Orchard
+1 Spire of Industry
+1 Steam Vents
+1 Sulfur Falls
+1 Dragonskull Summit
+1 Shivan Reef
+1 Sunken Hollow
+1 Crumbling Necropolis
+1 Underground River
+1 Sulfurous Springs
+1 Drowned Catacomb
+1 Morphic Pool
+1 Luxury Suite
+1 Arid Mesa
+1 Wooded Foothills
+1 Smoldering Marsh
+1 Choked Estuary
+1 Haunted Ridge
+1 Shipwreck Marsh
+1 Stormcarved Coast
+1 Creeping Tar Pit
+4 Island
+3 Swamp
+1 Mountain

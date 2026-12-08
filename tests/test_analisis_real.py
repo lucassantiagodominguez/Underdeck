@@ -342,6 +342,59 @@ VARA.update({  # seventh round
     ("missy", 3, "By Force", "Tamiyo's Journal"): "dudoso",
     ("missy", 4, "By Force", "Diabolic Intent"): "bueno",  # an off-plan sorcery for a sacrifice tutor in an aristocrats deck
 })
+VARA.update({  # eighth round (8/12): B3 and cEDH measured against hand-built lists moved the B3/B5 proposals
+    ("admiral_brass", 3, "Coastal Piracy", "Glint-Horn Buccaneer"): "dudoso",
+    ("arabella", 3, "Doomed Artisan", "Adeline, Resplendent Cathar"): "dudoso",
+    ("arabella", 5, "Citywide Bust", "Gamble"): "dudoso",
+    ("atla_palani", 3, "Ashes of the Abhorrent", "Silence"): "dudoso",
+    ("atla_palani", 3, "Compost", "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun"): "dudoso",
+    ("atla_palani", 3, "Pyroclasm", "Winds of Abandon"): "dudoso",
+    ("atla_palani", 3, "Rolling Earthquake", "Blasphemous Act"): "bueno",
+    ("atla_palani", 3, "Sweltering Suns", "Spiteful Banditry"): "dudoso",
+    ("atla_palani", 3, "Wax // Wane", "Swords to Plowshares"): "bueno",
+    ("atla_palani", 5, "Ancient Animus", "Lightning Bolt"): "dudoso",
+    ("atla_palani", 5, "Pyroclasm", "Winds of Abandon"): "dudoso",
+    ("atla_palani", 5, "Rolling Earthquake", "Path of Mettle // Metzali, Tower of Triumph"): "dudoso",
+    ("atla_palani", 5, "Sweltering Suns", "Blazing Volley"): "dudoso",
+    ("azami", 3, "Helm of Awakening", "Hedron Archive"): "dudoso",
+    ("azami", 3, "Supreme Inquisitor", "Mischievous Mystic"): "dudoso",
+    ("azami", 3, "Syncopate", "An Offer You Can't Refuse"): "bueno",
+    ("chulane", 3, "Force Spike", "An Offer You Can't Refuse"): "bueno",
+    ("chulane", 3, "Spell Snare", "Siren Stormtamer"): "dudoso",
+    ("chulane", 5, "Capsize", "Cyclonic Rift"): "bueno",
+    ("chulane", 5, "Winds of Abandon", "Path to Exile"): "bueno",
+    ("kess", 5, "Academy Elite", "Windfall"): "bueno",
+    ("kess", 5, "Barter in Blood", "Toxic Deluge"): "bueno",
+    ("kess", 5, "Cyclops Electromancer", "Bitter Triumph"): "bueno",
+    ("missy", 3, "By Force", "Diabolic Intent"): "bueno",
+    ("missy", 3, "Lose Focus", "Counterspell"): "bueno",
+    ("missy", 5, "Reaper from the Abyss", "Bone Shards"): "dudoso",
+    ("muldrotha", 3, "Alexi's Cloak", "Swiftfoot Boots"): "bueno",
+    ("muldrotha", 3, "Diplomatic Immunity", "Lightning Greaves"): "bueno",
+    ("muldrotha", 3, "Eaten by Piranhas", "Plaguecrafter"): "dudoso",
+    ("muldrotha", 3, "Life // Death", "Nyx Weaver"): "dudoso",
+    ("muldrotha", 5, "Alexi's Cloak", "Vampiric Tutor"): "dudoso",
+    ("rowan", 3, "Apex of Power", "The One Ring"): "dudoso",
+    ("rowan", 5, "Bitter Reunion", "Demonic Tutor"): "dudoso",
+    ("rowan", 5, "Molten Collapse", "Vendetta"): "dudoso",
+    ("thrasios", 3, "Collector Ouphe", "Ranger-Captain of Eos"): "dudoso",
+    ("thrasios", 3, "Drana and Linvala", "Silence"): "dudoso",
+    ("thrasios", 5, "Drana and Linvala", "Narset, Parter of Veils"): "dudoso",
+    ("thrasios", 5, "Golgari Signet", "Dark Ritual"): "dudoso",  # a rock for a one-shot
+    ("thrasios", 5, "Simic Signet", "Wild Growth"): "bueno",
+    ("thrasios", 5, "Wandering Archaic // Explore the Vastlands", "Silence"): "dudoso",
+    ("winota", 3, "Blacksmith's Skill", "Mother of Runes"): "bueno",
+    ("winota", 5, "Blacksmith's Skill", "Path to Exile"): "dudoso",
+    ("winota", 5, "Star Compass", "Deflecting Swat"): "dudoso",
+    ("xavier_sal", 3, "Costly Plunder", "Sai, Master Thopterist"): "dudoso",
+    ("xavier_sal", 3, "Eviscerator's Insight", "Deadly Dispute"): "bueno",
+    ("xavier_sal", 5, "Liliana Vess", "Vampiric Tutor"): "bueno",
+    ("xyris", 3, "Fire Diamond", "Captain Lannery Storm"): "dudoso",
+    ("xyris", 3, "Primal Amulet // Primal Wellspring", "Phyrexian Altar"): "dudoso",
+    ("xyris", 3, "Ravenform", "Prismari Command"): "dudoso",
+    ("xyris", 4, "Moss Diamond", "Phyrexian Altar"): "dudoso",
+    ("xyris", 4, "Primal Amulet // Primal Wellspring", "Sakura-Tribe Elder"): "bueno",
+})
 # Bracket 3 cuts: the cut is required, the replacement offered with it has to make sense too
 VARA_CORTES = {
     ("kess", "Archmage Emeritus", "Daretti, Scrap Savant"): "malo",
@@ -399,7 +452,7 @@ VARA_CORTES = {
     ("thrasios", "The One Ring", "Skullclamp"): "dudoso",
     ("xyris", "Keen Sense", "Mask of Memory"): "dudoso",
 }
-MIN_BUENOS = 57  # measured 60 (29 in each deck's own bracket + 31 in the other two), minus a small margin
+MIN_BUENOS = 58  # measured 61 (8/12, after B3/cEDH were measured; was 60), minus a small margin
 MAX_SWAPS = 6   # Lucas: "traerme cosas que no había considerado, no rehacer mi mazo"
 MAX_GAP_SWAPS = 2
 

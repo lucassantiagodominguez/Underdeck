@@ -1,0 +1,77 @@
+1 Godo, Bandit Warlord
+1 Sol Ring
+1 Lotus Petal
+1 Simian Spirit Guide
+1 Arcane Signet
+1 Fellwar Stone
+1 Fire Diamond
+1 Mind Stone
+1 Thought Vessel
+1 Prismatic Lens
+1 Everflowing Chalice
+1 Basalt Monolith
+1 Gilded Lotus
+1 Strike It Rich
+1 Wayfarer's Bauble
+1 Liquimetal Torque
+1 Helm of the Host
+1 Sword of the Paruns
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Kiki-Jiki, Mirror Breaker
+1 Zealous Conscripts
+1 Splinter Twin
+1 Shimmer Myr
+1 Dualcaster Mage
+1 Isochron Scepter
+1 Underworld Breach
+1 Walking Ballista
+1 Combat Celebrant
+1 Gamble
+1 Imperial Recruiter
+1 Treasure Map
+1 Goblin Welder
+1 Trash for Treasure
+1 Magda, Brazen Outlaw
+1 Ragavan, Nimble Pilferer
+1 Professional Face-Breaker
+1 Wheel of Misfortune
+1 Magus of the Wheel
+1 Faithless Looting
+1 Skullclamp
+1 Seasoned Pyromancer
+1 Sensei's Divining Top
+1 Birgi, God of Storytelling
+1 Abrade
+1 Lightning Bolt
+1 Chain Lightning
+1 Pyroblast
+1 Red Elemental Blast
+1 Deflecting Swat
+1 Bolt Bend
+1 Chaos Warp
+1 Mogg Fanatic
+1 Cursed Totem
+1 Phyrexian Revoker
+1 Sorcerous Spyglass
+1 Grafdigger's Cage
+1 Tormod's Crypt
+1 Blood Moon
+1 Magus of the Moon
+1 Seize the Day
+1 Port Razer
+1 Sneak Attack
+1 Scrap Trawler
+1 Unwinding Clock
+1 Clock of Omens
+1 Thousand-Year Elixir
+1 Ancient Tomb
+1 Command Tower
+1 Inventors' Fair
+1 Great Furnace
+1 Buried Ruin
+1 Arid Mesa
+1 Wooded Foothills
+1 Windswept Heath
+1 Rogue's Passage
+24 Mountain
