@@ -39,6 +39,9 @@ SPECIAL = {  # reasons that deserve a full sentence
     "color_hoser": "Solo sirve contra un color: en una mesa casual muchas veces no tiene objetivo.",
     "tournament": "",
     "edhrec": "",
+    "tourney_key": "Es carta clave del mazo: la juega la mayoría de las listas de torneo de tu comandante.",
+    "tourney_absent": "Casi ninguna lista de torneo de tu comandante la juega, y acá no tiene sinergia: es relleno genérico.",
+    "combo_spare": "",
 }
 
 
@@ -119,7 +122,11 @@ def why_in(p: Pick, res: DeckResult) -> list[str]:
     out = []
     fb = p.forced_by
     combo = next((k for k in res.combos if p.card.name in k.cards), None)
-    if fb == "combo" or combo:
+    spare = next((k for k in res.spares if p.card.name in k.cards), None) if fb == "repuesto de combo" else None
+    if spare:
+        out.append("Es pieza de repuesto del combo: " + " + ".join(spare.cards) + " hace lo mismo que una línea que ya está "
+                   "en el mazo, así que si te sacan o no encontrás una pieza, esta la reemplaza.")
+    elif fb == "combo" or combo:
         out.append("Es pieza del combo " + " + ".join(combo.cards if combo else [p.card.name]) + ".")
     elif fb in ROLE_LABEL.values():
         role = next(r for r, lbl in ROLE_LABEL.items() if lbl == fb)

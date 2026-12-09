@@ -51,7 +51,7 @@ Pestañas del resultado:
 - **Mazo**: arriba, los roles (cuántas cartas de cada uno contra el objetivo del bracket) y la curva de maná. Abajo, las 100 cartas con imagen, agrupadas por tipo. **Pasá el mouse por una carta** (o tocala en el celu) para ver **por qué está**: si entró a cubrir un rol, por sinergia, por calidad o por un combo; qué hace; cómo encaja con el plan del comandante; y de dónde sale su puntaje (calidad propia + sinergia + ajustes). En las tierras explica qué colores da gratis, si entra tapeada y si hace algo más.
 - **¿Por qué no está…?** (en la pestaña Mazo): escribí cualquier carta y te dice por qué quedó afuera: no la tenés, no es de tus colores, la prohíbe el bracket, no tiene un rol claro, no encaja con el plan, o su puntaje no alcanza contra la más floja de su rol que sí entró (y por qué esa suma más). Filtros por rol, ⭐ underdogs y Game Changers. *Copiar lista* (para Archidekt/Moxfield) y *Descargar reporte*.
 - **Combos**: los combos que metió, con la imagen de cada pieza, en qué zona tiene que estar, qué logra, qué necesitás antes, maná necesario y el paso a paso. Abajo, **«Otras líneas que podés armar con tu colección»**, agrupadas en *Comandante + 1 carta*, *2 cartas*, *3 cartas*, cada una diciendo qué tendrías que sumar al mazo.
-- **Mejoras**: cartas que **no** tenés y que más subirían el mazo, con su precio (Scryfall, en dólares) y un filtro «Precio por carta» (hasta US$ 1, 5, 20 o 50) que muestra lo que mejor sube el mazo en ese presupuesto y cuánto suma en total.
+- **Mejoras**: arriba, **«Cartas clave que no tenés, y con qué las cubrís»**: lo que más juegan las listas de tu comandante (EDHTop16 en cEDH, sus cartas propias de EDHREC en el resto) y no está en tu colección, con la carta tuya que hace ese trabajo. Si es pieza de un combo, la que cumple el mismo papel en la misma línea (Leyline of Transformation → Arcane Adaptation); si no, la mejor carta tuya con el mismo trabajo, del mismo tipo (un instantáneo por un instantáneo, un dork por un dork) y que cueste a lo sumo 1 más. Si no tenés nada parecido, lo dice. Debajo, cartas que **no** tenés y que más subirían el mazo, con su precio (Scryfall, en dólares) y un filtro «Precio por carta» (hasta US$ 1, 5, 20 o 50) que muestra lo que mejor sube el mazo en ese presupuesto y cuánto suma en total.
 
 ### Fijar, excluir y cartas de tus otros mazos
 
@@ -79,6 +79,12 @@ Busca en **toda** tu colección todos los combos conocidos de Commander Spellboo
 Si el combo pide algo genérico además de las cartas con nombre (por ejemplo "una criatura con persist"), eso cuenta como una pieza más.
 
 Cantidad de combos que mete: 1 en Bracket 3, 2 en Bracket 4, 3 en Bracket 5. Si mete más de uno, prefiere líneas que **no compartan piezas**, para que un solo removal no corte todo: una línea que comparte una pieza con otra ya elegida va después de cualquier línea distinta.
+
+**cEDH, desde el 9/12/2026 (Time Pirates, Malcolm + Tana):**
+
+- **Piezas de repuesto**: las listas de torneo llevan varias cartas que cumplen el mismo papel en su línea principal (cuatro formas de hacer Pirata a Reckless Fireweaver). Underdeck hace lo mismo: si en tu colección hay otra versión de un combo del mazo con una sola pieza cambiada (Maskwood Nexus o Arcane Adaptation en lugar de Volatile Claws), mete hasta 2 repuestos por línea y 4 en total. En «Por qué está» dice «Es pieza de repuesto del combo…».
+- **Líneas que necesitan mesa armada van después**: un segundo o tercer combo que pide algo en juego antes (cinco criaturas sin mareo para Aggravated Assault + Cryptolith Rite) va detrás de cualquier línea que funciona sola, salvo que use a tu comandante.
+- **Cartas clave de torneo**: si tu comandante tiene muchas listas en EDHTop16, lo que juega el 60% o más de ellas suma +1.5 extra (Final Fortune, Simian Spirit Guide), y una carta genérica que casi ninguna juega (menos del 10%) y no tiene sinergia con tu comandante resta 1 (Propaganda, Meekstone, Suspend). Un underdog con sinergia de verdad nunca resta por esto.
 
 ---
 

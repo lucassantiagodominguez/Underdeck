@@ -87,7 +87,7 @@ ROLE_PATTERNS = {
         R(r"chooses? (up to )?(one|two|a) creatures? (they|that player) controls?, then sacrifices the rest"),  # Archfiend of Depravity
     ],
     # not a card NAMED something (Urborg Panther) or a copy of what's in play (Mask of the Mimic): those find one card
-    "tutor": [R(r"search your library for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)(?!cards? named)(?!cards? with the same name)[^.]*cards?"),
+    "tutor": [R(r"search your library (and/or graveyard |and graveyard )?for (a|an|up to (one|two)|any number of) (?!basic land|land card|plains|island|swamp|mountain|forest|basic)(?!cards? named)(?!cards? with the same name)[^.]*cards?"),
               R(r"until you reveal a card with the chosen name\. put that card into your hand")],  # Demonic Consultation, Tainted Pact
     "stax": [
         R(r"can't attack you( or planeswalkers you control)? unless"),  # Ghostly Prison, Propaganda
@@ -1219,7 +1219,7 @@ THEME_LABEL = {
     "anti_plan": "va contra el plan: mata o traba las criaturas rivales que tu comandante usa",
     "ramp": "ramp", "draw": "robo", "interaction": "interacción", "wipe": "board wipe", "wincon": "wincon",
     "protection": "protección", "tutor": "tutor", "recursion": "recursión", "stax": "stax",
-    "cheat": "la pone en juego tu comandante", "edhrec": "propia de tu comandante en EDHREC", "tournament": "la juegan sus mazos de torneo", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
+    "cheat": "la pone en juego tu comandante", "edhrec": "propia de tu comandante en EDHREC", "tournament": "la juegan sus mazos de torneo", "tourney_key": "carta clave de sus mazos de torneo", "tourney_absent": "casi ninguna lista de torneo la juega (relleno genérico)", "typal_support": "apoyo tribal", "recur_target": "tu comandante la revive", "haymaker": "haymaker", "cheat_dud": "mal golpe para tu comandante", "narrow": "su texto es para otro tipo o mecánica (acá no hace nada)", "trigger_attacker": "criatura barata que ataca y dispara a tu comandante", "full_wheel": "wheel completo: todos los rivales roban 7", "mld_board": "rompe las tierras y tu mazo gana con lo que ya tiene en mesa", "needs_snow": "necesita maná de nieve", "sink_engine": "endereza o multiplica tu maná: más activaciones de tu comandante", "free_outlet": "outlet gratis (sacrificar, descartar o pagar vida sin maná) para lo que cobra tu comandante", "mana_sink": "mana sink: con todo el maná de tu comandante roba o hace daño (con maná infinito, gana)",
 }
 
 

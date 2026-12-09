@@ -157,6 +157,18 @@ def _find_offline(cards: list[str], commanders: list[str]) -> dict[str, list[Com
             "almost": [_offline_combo(r, have) for r in sorted(almost, key=key)[:400]]}
 
 
+def lines_missing(card: str, have: set[str], commanders: list[str]) -> list[Combo] | None:
+    """Offline: every combo with this card whose other pieces you all have (None without the offline index)."""
+    if OFFLINE is None:
+        return None
+    out = []
+    for r in OFFLINE.get(card, ()):
+        if all(c in have for c in r[0] if c != card) and len(r[0]) >= 2 \
+                and all(c in commanders or c == card for c in r[2]) | (not r[2]):
+            out.append(_offline_combo(r, have))
+    return out
+
+
 def find_combos(cards: list[str], commanders: list[str]) -> dict[str, list[Combo]]:
     """Returns {"included": [...], "almost": [...]} for the given card list (≤600 cards)."""
     if OFFLINE is not None:

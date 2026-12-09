@@ -10,10 +10,10 @@ from . import bracket as br
 from .carddb import Card, CardDB
 from . import manabase as mb
 from .collection import Collection, is_basic
-from .combos import Combo, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
+from .combos import Combo, lines_missing, chain_lines, find_combos, is_loaded as combos_offline, with_sinks
 from .gameplan import game_plan
 from .motives import interpret
-from .roles import HAYMAKER_RE, instant_speed, _text, is_mld, winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
+from .roles import net_fast_mana, HAYMAKER_RE, instant_speed, _text, is_mld, winning_sink, popular_quality, apply_themes, bomb_score, cheat_fits, narrow_ok, narrow_parts, is_haymaker, cedh_power, commander_profile, effective_cmc, label, synergy, tag_card
 
 ROLE_ORDER = ["ramp", "interaction", "draw", "wipe", "wincon", "protection", "tutor"]
 ROLE_LABEL = {
@@ -177,6 +177,55 @@ def distinct_lines(ranked: list[Combo], taken: list[Combo], n: int) -> list[Comb
         if len(out) >= n:
             break
     return out
+
+
+def combo_spares(c: Combo, ok: list[Combo], cmd_names) -> list[tuple[Combo, str]]:
+    """Other lines that are this one with one non-commander piece swapped: (line, the new piece), best first."""
+    mine = set(c.cards)
+    out, seen = [], set()
+    for d in ok:
+        if d is c or len(d.cards) != len(c.cards):
+            continue
+        new = set(d.cards) - mine
+        if len(new) != 1 or len(mine - set(d.cards)) != 1 or (mine - set(d.cards)) & set(cmd_names):
+            continue
+        x = next(iter(new))
+        if x in seen or x in cmd_names:
+            continue
+        seen.add(x)
+        out.append((d, x))
+    return out
+
+
+STAND_IN_RATE = {"torneo": 0.5, "EDHREC": 0.4}
+STAND_IN_JOBS = ("tutor", "counter", "removal", "wipe", "ramp", "draw", "protection", "recursion", "stax", "wincon")
+ROLE_NAME_ES = {"ramp": "ramp", "draw": "robo", "counter": "counter", "removal": "removal", "tutor": "tutor",
+                "protection": "protección", "wipe": "board wipe", "wincon": "wincon", "recursion": "recursión", "stax": "stax"}
+
+
+def stand_in_job(card: Card) -> set[str]:
+    return roles_of(card) - {"land", "interaction"} | (card.tags["roles"] & {"counter", "removal"})
+
+
+def tutor_kind(card: Card) -> str:
+    """What a tutor finds: a creature (Chord, Neoform), an instant/sorcery (Mystical), an artifact, or anything."""
+    m = re.search(r"search your library (?:and/or graveyard )?for ([^.]*?)cards?", card.text)
+    t = m.group(1) if m else ""
+    for k in ("creature", "instant", "sorcery", "artifact", "enchantment", "land"):
+        if k in t:
+            return k if k != "sorcery" else "instant"
+    return "any"
+
+
+def same_kind(a: Card, b: Card) -> bool:
+    """A dork for a dork, a rock for a rock, an instant for an instant (a sorcery-speed answer isn't Swan Song)."""
+    def kind(c: Card) -> str:
+        t = c.type_line
+        for k in ("Creature", "Instant", "Artifact", "Enchantment", "Sorcery", "Planeswalker"):
+            if k in t:
+                return "Instant" if k == "Instant" or (k != "Creature" and "Flash" in c.keywords) else k
+        return t
+    return kind(a) == kind(b)
 
 
 def free_colors(card: Card) -> set[str]:
@@ -346,7 +395,7 @@ MAX_MLD = 2
 
 def plan_of(p: "Pick") -> set[str]:
     """The commander-plan reasons of a pick (themes, tribal, full wheel…), without roles."""
-    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy", "anti_hug", "color_hoser"}
+    return set(p.reasons) - PICK_ROLES - {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy", "anti_hug", "color_hoser", "tourney_key", "tourney_absent"}
 
 
 def same_job(a: "Pick", b: "Pick") -> bool:
@@ -733,6 +782,9 @@ class DeckResult:
     identity: frozenset = frozenset()
     max_top: int = 99
     plan: dict = field(default_factory=dict)
+    spares: list[Combo] = field(default_factory=list)  # lines that swap one piece of a combo in the deck (cEDH redundancy)
+    # key cards of the commander's lists that you don't own, and what in your collection does that job (Lucas 9/12)
+    stand_ins: list[dict] = field(default_factory=list)
 
     def decklist(self) -> str:
         lines = [f"1 {c.name}" for c in self.commanders]
@@ -749,7 +801,7 @@ B4_DOWN = 0.8  # B4: how much a generic card's low popularity pulls it down (onl
 THEME_CAP, THEME_SAT = 20, 1.0  # B4: cards of one theme before more of it count less, and how much
 B4_FEEDS_FLOOR, B4_CORE_FLOOR, B4_QPOP = 0.4, 0.7, 1.0  # B4 synergy scaling floors and the pull of popularity on it
 STAX_CAP = 4  # B4: stax pieces in a deck whose commander doesn't pay off stax, before more of them count less
-NOT_THEMES = {"tournament", "edhrec", "haymaker", "big_mana_payoff", "wincon"}  # pick reasons that aren't a deck theme
+NOT_THEMES = {"tournament", "tourney_key", "tourney_absent", "edhrec", "haymaker", "big_mana_payoff", "wincon"}  # pick reasons that aren't a deck theme
 B4_POPULARITY = 0.6  # on top of roles.POPULARITY_WEIGHT, only in Bracket 4
 # B3 and cEDH measured against hand-built lists (Lucas 8/12, like B4 on 6/12): a generic card almost nobody plays is
 # filler there too, and among a typal/theme's pieces the ones people play come first. B3 keeps its underdogs (no lift
@@ -760,6 +812,20 @@ CORE_FLOOR = {3: 0.6, 4: B4_CORE_FLOOR}  # plan pieces (typal, goad, Winota's at
 THEME_FLOOR = {3: 0.5, 4: 0.4}  # a card in a generic theme only, scaled by quality, at least this
 FEEDS_FLOOR = {3: 0.7, 4: B4_FEEDS_FLOOR}  # ... or one that feeds what the commander cashes in
 TOURNEY_WEIGHT = 2.0  # Lucas (2026-12-04): tournament lists of the commander guide the theme, moderately
+# cEDH with a well-sampled commander (Malcolm + Tana, 100 lists; Lucas 9/12 "Time Pirates"): what most of its lists play
+# is a key card of the deck (Final Fortune, Simian Spirit Guide), and a generic card none of them play (Propaganda,
+# Meekstone, Suspend) isn't what the deck does. Underdogs with synergy here are never pushed down.
+TOURNEY_KEY, TOURNEY_KEY_BONUS = 0.6, 1.5
+TOURNEY_ABSENT, TOURNEY_ABSENT_PENALTY, TOURNEY_SURE = 0.1, 1.0, 0.8
+# cEDH decks run several interchangeable pieces of their main line (four ways to make Fireweaver a Pirate): spare
+# pieces of a combo already in the deck, per line and in total
+COMBO_SPARES = {5: (2, 4)}
+
+
+def tourney_confidence(profile: dict) -> float:
+    """How much to trust the commander's tournament lists: the weights are rate × confidence."""
+    w, r = profile.get("tourney") or {}, profile.get("tourney_rates") or {}
+    return max((w[n] / r[n] for n in w if r.get(n)), default=0.0)
 
 
 EDHREC_WEIGHT = 3.0  # Lucas (8/12): "primero buscar online y después completar con las rules"
@@ -895,6 +961,14 @@ class Engine:
             # cEDH lists carry meta hate (Pyroblast) that matters less below Bracket 5
             bonus += TOURNEY_WEIGHT * (1.0 if self.bracket >= 5 else 0.75) * t * (0.5 if staple(card) else 1.0)
             reasons = reasons + ["tournament"]
+            if self.bracket >= 5 and t >= TOURNEY_KEY:
+                bonus += TOURNEY_KEY_BONUS
+                reasons = reasons + ["tourney_key"]
+        elif self.bracket >= 5 and not card.is_land and syn < 1.0 and profile.get("tourney") \
+                and (profile.get("tourney_rates") or {}).get(card.name, 0.0) < TOURNEY_ABSENT \
+                and profile.setdefault("tourney_conf", tourney_confidence(profile)) >= TOURNEY_SURE:
+            bonus -= TOURNEY_ABSENT_PENALTY
+            reasons = reasons + ["tourney_absent"]
         e = (profile.get("edhrec") or {}).get(card.name)
         if e and not (self.bracket >= 5 and profile.get("tourney")):
             # what this commander's decks play much more than other decks of its colors: the cards that ARE its plan,
@@ -1115,13 +1189,18 @@ class Engine:
         #    then rank them by how cheap, compact and reliable they are, not by how good each piece is alone
         combos: list[Combo] = []
         combo_alts: list[Combo] = []
+        spares: list[Combo] = []
+        almost: list[Combo] = []
+        ok: list[Combo] = []
         try:
             cand = [p.card.name for p in spells] + [p.card.name for p in lands]
             if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
                 cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
             # mana sinks that win with infinite mana (Faerie Mastermind, Walking Ballista): the best ones in the pool
             sinks = [p.card for p in spells if winning_sink(p.card) is not None][:5]
-            found = with_sinks(find_combos(cand, [c.name for c in cmds])["included"], cmds, sinks)
+            res_c = find_combos(cand, [c.name for c in cmds])
+            almost = res_c.get("almost", [])
+            found = with_sinks(res_c["included"], cmds, sinks)
             found = chain_lines(found, [p.card for p in spells], cmds)
             likely = [p.card for p in spells[:70]]  # roughly the deck we're about to build
             ok = [c for c in found if br.combo_allowed(c, bracket) and c.infinite
@@ -1143,7 +1222,10 @@ class Engine:
                     # a 2nd line that shares pieces dies to the same removal: prefer a different one. One that only
                     # swaps the finisher of a line we have (Consultation + Laboratory Maniac next to Consultation +
                     # Oracle) is no second line at all: any really different line goes first (B5 lists, Lucas 8/12)
-                    v = (shared > 0,) + combo_order(c, cmd_names, value[c.id] - 1.5 * shared)
+                    # cEDH: a backup line that needs a board first (five untapped creatures for Aggravated Assault +
+                    # Cryptolith Rite) isn't a cEDH line; one that just works goes first (Time Pirates, Lucas 9/12)
+                    board = bracket >= 5 and bool(combos) and hard_prereqs(c) > 0
+                    v = (board, shared > 0) + combo_order(c, cmd_names, value[c.id] - 1.5 * shared)
                     if best_v is None or v < best_v:
                         best, best_v = c, v
                 if best is None:
@@ -1152,7 +1234,26 @@ class Engine:
                     if n in picks_all and n not in chosen:
                         add(picks_all[n], "combo")
                 combos.append(best)
-            combo_alts = pick_alternatives([c for c in ok if c not in combos], combos, cmd_names)
+            # spare pieces: the same line with one piece swapped (Maskwood Nexus or Arcane Adaptation for Volatile
+            # Claws next to Malcolm + Fireweaver). cEDH lists run several, so one removal or a missing piece doesn't
+            # stop the deck (Time Pirates, Lucas 9/12)
+            per_line, total = COMBO_SPARES.get(bracket, (0, 0))
+            # the plan's own lines: the ones on the commander (or the first one, if none uses it)
+            main = [c for c in combos if any(n in cmd_names for n in c.cards)] or combos[:1]
+            for c in main:
+                if len(spares) >= total:
+                    break
+                n_line = 0
+                for d, extra in sorted(combo_spares(c, ok, cmd_names), key=lambda dx: -picks_all[dx[1]].score if dx[1] in picks_all else 0):
+                    if n_line >= per_line or len(spares) >= total:
+                        break
+                    p = picks_all.get(extra)
+                    if p is None or extra in chosen or not can_add(p, combo=True):
+                        continue
+                    add(p, "repuesto de combo")
+                    spares.append(d)
+                    n_line += 1
+            combo_alts = pick_alternatives([c for c in ok if c not in combos and c not in spares], combos + spares, cmd_names)
             if bracket < 5:
                 # combos that don't come out of the plan aren't built in (Lucas 7/12: "que me diga, mirá, en estos colores
                 # puede ir, pero que no me lo tire por default"): the best few are offered as other lines, marked
@@ -1308,7 +1409,7 @@ class Engine:
         #     Defile with 8 Swamps, Gray Merchant in green elves): swap them for the best card that works here
         deck_now = [p.card for p in chosen.values()] + cmds
         for p in sorted(chosen.values(), key=lambda q: q.score):
-            if p.card.is_land or p.forced_by in ("combo", "fijada") or not unmet_need(p.card, deck_now, basics):
+            if p.card.is_land or p.forced_by in ("combo", "fijada", "repuesto de combo") or not unmet_need(p.card, deck_now, basics):
                 continue
             for q in spells:
                 if q.card.name in chosen or not can_add(q) or unmet_need(q.card, deck_now, basics):
@@ -1334,6 +1435,7 @@ class Engine:
             role_counts={r: count(r) + (sum(c.wins for c in combos) if r == "wincon" else 0) for r in ROLE_ORDER}, targets=targets,
             curve=Counter(min(7, int(p.card.cmc)) for p in picks if not p.card.is_land),
             combo_alts=combo_alts, scored=picks_all, profile=profile, identity=frozenset(identity), max_top=max_top,
+            spares=[d for d in spares if all(n in chosen or n in cmd_names for n in d.cards)],
         )
         res.role_counts["land"] = sum(p.card.is_land for p in picks) + sum(basics.values())
         res.plan = game_plan(picks, combos, profile, bracket, res.role_counts["land"], cmds)
@@ -1343,9 +1445,70 @@ class Engine:
         for r in ROLE_ORDER:
             if res.role_counts[r] < targets[r]:
                 res.notes.append(f"{ROLE_LABEL[r]}: {res.role_counts[r]}/{targets[r]}. No encontré suficientes cartas buenas de este rol en tu colección para estos colores.")
+        res.stand_ins = self.stand_ins(res, picks_all, almost, ok, cmd_names, identity, bracket)
         if with_upgrades:
             res.upgrades = self.upgrades(res, profile, identity, bracket)
         return res
+
+    def stand_ins(self, res: DeckResult, picks_all: dict, almost: list[Combo], ok: list[Combo], cmd_names, identity,
+                  bracket: int, limit: int = 15) -> list[dict]:
+        """Key cards of this commander's lists (EDHTop16 in cEDH, EDHREC's own cards otherwise) that you don't own, and the
+        card of your collection that does that job (Lucas 9/12: "que me sugiera piezas de relleno para lo que no tengo").
+
+        A combo piece is covered by the card that plays the same part in the same line (Leyline of Transformation →
+        Arcane Adaptation next to Malcolm + Fireweaver); anything else by the best card you own with the same job, the
+        same kind of card and about the same cost. Nothing close → said so, no filler for the sake of it."""
+        prof = res.profile or {}
+        if bracket >= 5 and prof.get("tourney_rates"):
+            src, rates = "torneo", prof["tourney_rates"]
+        else:
+            src, rates = "EDHREC", {n: (prof.get("edhrec_rates") or {}).get(n, 0.0) for n in (prof.get("edhrec") or {})}
+        in_deck = {p.card.name for p in res.picks}
+        used: set[str] = set()
+        out = []
+        for name, rate in sorted(rates.items(), key=lambda kv: -kv[1]):
+            if len(out) >= limit or rate < STAND_IN_RATE[src]:
+                break
+            card = self.db.get(name)
+            if card is None or card.is_land or card.name in cmd_names or (self.col and self.col.owns(card.name)) \
+                    or not self._allowed(card, identity, bracket):
+                continue
+            sub, why = None, ""
+            # 1) the same part in a combo: a line with this card, and a line of yours that's the same with one swap
+            have = set(picks_all) | set(cmd_names)
+            lines = lines_missing(card.name, have, list(cmd_names))
+            for a in (lines if lines is not None else almost):
+                if card.name not in a.cards:
+                    continue
+                rest = set(a.cards) - {card.name}
+                for c in ok:
+                    extra = set(c.cards) - rest
+                    if rest <= set(c.cards) and len(extra) == 1 and len(c.cards) == len(a.cards):
+                        x = next(iter(extra))
+                        if x in picks_all and x not in used:
+                            sub, why = picks_all[x], "hace lo mismo en el combo " + " + ".join(c.cards)
+                            break
+                if sub:
+                    break
+            # 2) the same job (its main one: Finale of Devastation is a tutor first), same kind of card, at most one
+            #    mana more, fast mana for fast mana; not a card the lists play in its own slot (Sol Ring for Chrome Mox)
+            fast = net_fast_mana(card)
+            for job in [j for j in STAND_IN_JOBS if j in stand_in_job(card)][:1]:  # its main job only
+                if job == "ramp" and bracket >= 5 and not fast:
+                    continue  # slow ramp isn't why a cEDH list plays it (Biotech Specialist pings)
+                cands = [p for p in picks_all.values() if p.card.name not in used and not p.card.is_land
+                         and (job != "tutor" or tutor_kind(card) == tutor_kind(p.card))
+                         and job in stand_in_job(p.card) and same_kind(card, p.card) and rates.get(p.card.name, 0.0) < STAND_IN_RATE[src]
+                         and effective_cmc(p.card) <= effective_cmc(card) + 1 and (not fast or net_fast_mana(p.card))]
+                best = max(cands, key=lambda p: (p.card.name in in_deck, p.score), default=None)
+                if best is not None:
+                    sub, why = best, "mismo trabajo (" + ROLE_NAME_ES.get(job, job) + ")"
+                    break
+            if sub is not None:
+                used.add(sub.card.name)
+            out.append({"missing": card, "rate": rate, "source": src, "stand_in": sub.card if sub else None,
+                        "in_deck": bool(sub and sub.card.name in in_deck), "why": why})
+        return out
 
     def _main_basic(self, identity, picks) -> str:
         pips = Counter()

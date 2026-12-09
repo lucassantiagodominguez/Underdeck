@@ -563,6 +563,9 @@ def serialize_build(res) -> dict:
         "combo_alts": [combo_json(c, _DB.get("db")) for c in res.combo_alts],
         "violations": res.violations, "notes": res.notes, "plan": res.plan, "mana": res.mana,
         "upgrades": [pick_json(p) for p in res.upgrades],
+        "stand_ins": [{"missing": card_json(d["missing"]), "rate": d["rate"], "source": d["source"],
+                       "stand_in": card_json(d["stand_in"]) if d["stand_in"] else None, "in_deck": d["in_deck"], "why": d["why"]}
+                      for d in res.stand_ins],
         "decklist": res.decklist(), "report": build_report(res), "size": res.size,
     }
 

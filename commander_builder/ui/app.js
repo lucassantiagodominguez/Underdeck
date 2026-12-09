@@ -421,16 +421,29 @@ function renderCombos(included, almost, target, extra = [], extraTitle = "") {
 const BUDGETS = [[0, "sin límite"], [1, "hasta US$ 1"], [5, "hasta US$ 5"], [20, "hasta US$ 20"], [50, "hasta US$ 50"]];
 let BUDGET = +(localStorage.getItem("ud_budget") || 0);
 const priceTxt = (p) => p == null ? "sin precio" : `US$ ${p < 10 ? p.toFixed(2) : p.toFixed(0)}`;
+function standInsHtml() {  // key cards of the commander's lists you don't own, and what of yours covers them (Lucas 9/12)
+  const si = S.deck.stand_ins || [];
+  if (!si.length) return "";
+  const row = (d) => {
+    const pct = `${Math.round(100 * d.rate)}% de las listas de ${esc(d.source)}`;
+    const sub = d.stand_in ? `<b>${esc(d.stand_in.name)}</b> <span class="muted small">(${d.in_deck ? "ya está en el mazo" : "la tenés, no entró"}) · ${esc(d.why)}</span>`
+      : `<span class="muted">no tenés nada que haga lo mismo</span>`;
+    return `<li><a href="${esc(d.missing.url)}" target="_blank" rel="noopener">${esc(d.missing.name)}</a> <span class="muted small">${pct}</span> → ${sub}</li>`;
+  };
+  return `<h3>Cartas clave que no tenés, y con qué las cubrís</h3>
+    <p class="muted small">Lo que más juegan las listas de tu comandante y no está en tu colección. Al lado, la carta tuya que hace ese trabajo (en un combo, la que cumple el mismo papel en la misma línea).</p>
+    <ul class="standins">${si.map(row).join("")}</ul><h3>Mejoras para comprar</h3>`;
+}
 function renderUpgrades() {
   const all = S.deck.upgrades;
   const u = all.filter((c) => !BUDGET || (c.price != null && c.price <= BUDGET)).slice(0, 18);
   const total = u.reduce((s, c) => s + (c.price || 0), 0);
-  $("#upgradesView").innerHTML = all.length ? `<p class="muted">Cartas que <b>no tenés</b> y que, según el mismo puntaje (función + sinergia, no popularidad), mejorarían más este mazo. Precios de Scryfall (TCGplayer, la versión más barata no siempre).</p>
+  $("#upgradesView").innerHTML = standInsHtml() + (all.length ? `<p class="muted">Cartas que <b>no tenés</b> y que, según el mismo puntaje (función + sinergia, no popularidad), mejorarían más este mazo. Precios de Scryfall (TCGplayer, la versión más barata no siempre).</p>
     <div class="toolbar"><label class="small muted" for="budgetSel">Precio por carta:</label>
       <select id="budgetSel">${BUDGETS.map(([v, l]) => `<option value="${v}" ${v === BUDGET ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span class="muted small">${u.length} cartas · ≈ ${priceTxt(total)} en total</span></div>
     ${u.length ? `<div class="grid">${u.map((c) => tile(c, `<div class="price">${priceTxt(c.price)}</div>`)).join("")}</div>` : `<div class="empty">Nada que mejore el mazo en ese precio.</div>`}`
-    : `<div class="empty">Nada para sugerir.</div>`;
+    : `<div class="empty">Nada para sugerir.</div>`);
   const sel = $("#budgetSel");
   if (sel) sel.onchange = () => { BUDGET = +sel.value; localStorage.setItem("ud_budget", BUDGET); renderUpgrades(); };
 }

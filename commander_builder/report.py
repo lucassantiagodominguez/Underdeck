@@ -65,6 +65,15 @@ def build_report(res: DeckResult) -> str:
     if res.basics:
         L.append("\n### Básicas")
         L += [f"- {n} {b}" for b, n in sorted(res.basics.items()) if n]
+    if res.stand_ins:
+        L.append("\n## Cartas clave que no tenés, y con qué las cubrís")
+        for d in res.stand_ins:
+            pct = f"{round(100 * d['rate'])}% de las listas de {d['source']}"
+            if d["stand_in"] is None:
+                L.append(f"- {d['missing'].name} ({pct}): no tenés nada que haga lo mismo.")
+            else:
+                where = "ya está en el mazo" if d["in_deck"] else "la tenés en la colección"
+                L.append(f"- {d['missing'].name} ({pct}) → {d['stand_in'].name} ({where}): {d['why']}.")
     if res.upgrades:
         L.append("\n## Mejoras que no tenés")
         for p in res.upgrades:
