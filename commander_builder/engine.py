@@ -472,7 +472,11 @@ def pw_repeats(card: Card, roles: set) -> bool:
 
 
 def one_shot_for_engine(weak: "Pick", cand: "Pick") -> bool:
-    """A planeswalker does its thing every turn (Oko): a card that does that thing once isn't an upgrade."""
+    """A planeswalker does its thing every turn (Oko): a card that does that thing once isn't an upgrade. Same for mana:
+    a permanent that makes mana every turn (a Signet, Malcolm's Treasures) isn't upgraded by a ritual (Dark Ritual)."""
+    if "ramp" in pick_roles(weak) and one_shot_ramp(cand.card) and not one_shot_ramp(weak.card) \
+            and not re.search(r"Instant|Sorcery", weak.card.type_line):
+        return True
     return "Planeswalker" in weak.card.type_line and "Planeswalker" not in cand.card.type_line \
         and pw_repeats(weak.card, pick_roles(weak) & pick_roles(cand)) \
         and not (not re.search(r"Instant|Sorcery", cand.card.type_line) and REPEAT_RE.search(cand.card.text))

@@ -382,6 +382,12 @@ VARA.update({  # eighth round (8/12): B3 and cEDH measured against hand-built li
     ("thrasios", 5, "Drana and Linvala", "Narset, Parter of Veils"): "dudoso",
     ("thrasios", 5, "Golgari Signet", "Dark Ritual"): "dudoso",  # a rock for a one-shot
     ("thrasios", 5, "Simic Signet", "Wild Growth"): "bueno",
+    # 9/12: Malcolm now reads as ramp (a Pirate that makes its own Treasures), so the weakest mana piece changed
+    ("thrasios", 5, "Golgari Signet", "Utopia Sprawl"): "bueno",  # same family as Simic Signet → Wild Growth
+    ("thrasios", 5, "Simic Signet", "Utopia Sprawl"): "bueno",
+    ("thrasios", 5, "Golgari Signet", "Wild Growth"): "bueno",
+    ("thrasios", 5, "Malcolm, Keen-Eyed Navigator", "Wild Growth"): "dudoso",  # he may play it on purpose
+    ("thrasios", 5, "Malcolm, Keen-Eyed Navigator", "Dark Ritual"): "malo",  # repeatable mana for a one-shot
     ("thrasios", 5, "Wandering Archaic // Explore the Vastlands", "Silence"): "dudoso",
     ("winota", 3, "Blacksmith's Skill", "Mother of Runes"): "bueno",
     ("winota", 5, "Blacksmith's Skill", "Path to Exile"): "dudoso",

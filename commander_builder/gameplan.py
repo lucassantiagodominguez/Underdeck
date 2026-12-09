@@ -2,10 +2,20 @@
 cómo gana, más o menos en qué turno, qué lo busca, qué lo protege y qué cartas no aportan nada a eso."""
 from __future__ import annotations
 
+import re
+
+from .bracket import is_extra_turn
 from .roles import cheat_fits, effective_cmc, is_fast_mana, is_haymaker, label
 
 PLAN_REASONS_SKIP = {"interaction", "underdog", "narrow", "cheat_dud", "needs_snow", "tournament", "tourney_key", "tourney_absent", "edhrec", "haymaker", "anti_plan", "self_hate", "mld_offplan", "own_board", "creature_prot", "own_gy", "anti_hug", "color_hoser"}
 ROLES = {"ramp", "draw", "interaction", "wipe", "tutor", "stax", "protection", "recursion", "wincon", "removal", "counter"}
+
+
+def cantrip(card) -> bool:
+    """A one-mana spell that sets up your draws and replaces itself (Preordain, Opt, Ponder): card selection, a job."""
+    return (card.cmc <= 1 and bool(re.search(r"Instant|Sorcery", card.type_line))
+            and bool(re.search(r"\bdraw a card\b", card.oracle_text, re.I))
+            and bool(re.search(r"\bscry \d|look at the top|surveil \d", card.oracle_text, re.I)))
 
 
 def _combo_mana(c, by) -> int:
@@ -83,7 +93,8 @@ def game_plan(picks, combos, profile: dict, bracket: int, lands: int, commanders
     loose = [p.card.name for p in sorted(nonland, key=lambda p: p.score)
              if p.synergy <= 0 and not p.card.tags["roles"] - {"land"} and p.card.name not in in_combo
              and not cheat_fits(p.card, profile.get("cheat"))
-             and not (set(p.reasons) - PLAN_REASONS_SKIP - ROLES)]
+             and not (set(p.reasons) - PLAN_REASONS_SKIP - ROLES)
+             and not is_extra_turn(p.card) and not cantrip(p.card)]
     if loose and bracket >= 4 and len(loose) <= 8:
         lines.append(f"No les encontré rol ni relación con el plan a: " + ", ".join(loose) + ". Si las jugás por algo, marcalo con «Explicar por qué la juego».")
     elif loose and bracket >= 4:

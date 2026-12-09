@@ -27,6 +27,13 @@ ROLE_PATTERNS = {
         R(r"add one mana of any color"),
         R(r"(^|\n|\. )(sacrifice an? (creature|artifact)|)[: ]*add \{[wubrgc]\}\{[wubrgc]\}"),  # Ashnod's Altar, Dark Ritual
         R(r"exile (this card|~) from your hand: add"),  # Simian / Elvish Spirit Guide
+        # mana that isn't "{T}: Add" word for word (Lucas 9/12, "sin rol" in his Thrasios): Bloom Tender and Faeburrow
+        # Elder ("{T}: For each color …, add"), Wall of Roots (a counter as the cost), Arbor Elf (untaps a land),
+        # Carpet of Flowers ("add X mana")
+        R(r"(^|\n)([\w' ]+ — )?\{t\}: for each [^,\n]*, add"),  # "Vivid — {T}: …"
+        R(r"(^|\n)put an? [^:\n]*counter on (this creature|~)[^:\n]*: add \{"),
+        R(r"(^|\n)\{t\}: untap target (land|forest|island|swamp|mountain|plains)\b"),
+        R(r"\badd x mana (of|in)\b"),
         R(r"(^|\n)tap (an?|one|two|three|four|five|x) untapped [^:\n]*you control: add"),  # Heritage Druid, Springleaf Drum-likes
         # mana doublers and land auras (Wild Growth, Mana Reflection, Nyxbloom Ancient, Mana Flare, Doubling Cube)
         R(r"is tapped for mana, its controller adds|taps? (a|an) [^.]*for mana, (that player )?adds? (an additional|one (additional )?mana)|"
@@ -560,7 +567,10 @@ def narrow_parts(text: str, own_types=()) -> tuple[set[str], str]:
     needs, keep = set(), []
     for line in re.split(r"\n|(?<=\.) ", text):
         cond = referenced_types(line) | {k for k, pat in NICHE_RE.items() if re.search(pat, line)}
-        if cond and own_types and cond <= set(own_types) and re.search(r"^whenever (a|an) [\w-]+ you control", line):
+        # it counts or triggers on itself: Malcolm is a Pirate ("whenever one or more Pirates you control deal damage"),
+        # Priest of Titania an Elf ("add {G} for each Elf on the battlefield")
+        if cond and own_types and cond <= set(own_types) and re.search(
+                r"^whenever (a|an|one or more) [\w-]+ you control|for each [\w-]+ (you control|on the battlefield)", line):
             cond = set()
         rm = restricted_mana(line)
         if rm and keep and re.search(r"\badd\b", keep[-1]):
