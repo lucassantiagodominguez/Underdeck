@@ -167,7 +167,7 @@ class AppState:
             "archidekt_folder": self.extra.get("archidekt_folder", ""),
             "lan_url": getattr(self, "lan_url", ""),
             "proxy": self.extra.get("proxy", ""),
-            "proxy_policy": self.extra.get("proxy_policy", "duals"),
+            "proxy_policy": self.proxy_policy(),
             "data_date": _data_date(),
         }
 
@@ -222,10 +222,11 @@ class AppState:
 
     def proxies(self, url: str, decks_text: list[str] | None = None, min_staple: int = 0, policy: str | None = None) -> str:
         """Copies owned vs. copies your decks use, for printing proxies (only what your table accepts as a proxy)."""
-        from .proxies import DEFAULT_POLICY, POLICIES, proxy_report
+        from .proxies import POLICIES, proxy_report
         if policy in POLICIES:
+            self.settings_set("proxy_policy_v2", True)
             self.settings_set("proxy_policy", policy)
-        policy = self.extra.get("proxy_policy", DEFAULT_POLICY)
+        policy = self.proxy_policy()
         def job(log):
             decks = self._read_decks(url, decks_text, log)
             out = proxy_report(self.db, self.col.qty if self.col else Counter(), decks, int(min_staple or 0), policy)
@@ -235,6 +236,15 @@ class AppState:
                 r["price"] = c.price_usd
             return out
         return self.start_job(job)
+
+    def proxy_policy(self) -> str:
+        """What your table accepts as a proxy. Until 9/12/2026 the default was "duals" (and the tab saved it on every run);
+        that saved value means the old default, so it moves to the new rule (duals + any card you own a copy of)."""
+        from .proxies import DEFAULT_POLICY, POLICIES
+        p = self.extra.get("proxy_policy", DEFAULT_POLICY)
+        if p == "duals" and not self.extra.get("proxy_policy_v2"):
+            p = DEFAULT_POLICY
+        return p if p in POLICIES else DEFAULT_POLICY
 
     def _read_decks(self, url: str, decks_text: list[str] | None, log, fresh: bool = False) -> list[dict]:
         """Every deck in an Archidekt folder (kept for 30 minutes, so asking about several cards is quick) + pasted lists."""
@@ -388,23 +398,33 @@ class AppState:
               must: list[str] | None = None, never: list[str] | None = None, free_only: bool = False) -> str:
         def job(log):
             cmd_names = {c.name for n in (commander, partner) if n and (c := self.db.get(n))}
+            from .proxies import proxy_ok, with_proxies
+            policy = self.proxy_policy()
             used, where = self.deck_usage(log, cmd_names)
             col = self.col
             if free_only and used and col:
                 # only the copies no other deck of yours is using (Lucas 7/12: "esta carta ya está en tu Thrasios")
                 col = Collection(self.db)
                 col.qty = Counter({n: q - used[n] for n, q in self.col.qty.items() if q - used[n] > 0})
+            col, dual_proxies = with_proxies(col, policy)  # the original duals are always welcome as proxies
             eng = Engine(self.db, col, log=log)
             res = eng.build(commander, bracket, partner, themes=themes, must=must or [], never=never or [])
             self.last_build = (eng, res)
             out = serialize_build(res)
             owned = self.col.qty if self.col else Counter()
-            busy = 0
+            busy = proxies = 0
             for c in out["cards"]:
-                if c["name"] in where and owned.get(c["name"], 0) - used[c["name"]] < 1:
+                if c["name"] in dual_proxies:
+                    c["proxy"] = "dual"
+                    proxies += 1
+                elif c["name"] in where and owned.get(c["name"], 0) - used[c["name"]] < 1:
                     c["in_decks"] = where[c["name"]]
                     busy += 1
-            out["usage"] = {"read": bool(self.extra.get("archidekt_folder")), "busy": busy, "free_only": bool(free_only and used)}
+                    if proxy_ok(c["name"], policy, owned.get(c["name"], 0)):
+                        c["proxy"] = "shared"  # your real copy stays in the other deck (or moves here): print one
+                        proxies += 1
+            out["usage"] = {"read": bool(self.extra.get("archidekt_folder")), "busy": busy, "proxies": proxies,
+                            "free_only": bool(free_only and used)}
             out["pins"] = {"must": must or [], "never": never or []}
             log("Probando arranques (1000 partidas solo)…")
             out["goldfish"] = run_goldfish([p.card for p in res.picks] + [self.db.get(b) for b, n in res.basics.items() for _ in range(n)],
@@ -458,7 +478,9 @@ class AppState:
                 d = archidekt.fetch_deck(m.group(1))
                 text = "\n".join(f"{q} {n}" + (" [Commander]" if n in d["commanders"] else "") for n, q in d["cards"].items())
             deck, named = parse_deck(text)
-            eng = Engine(self.db, self.col, log=log)
+            from .proxies import with_proxies
+            col, dual_proxies = with_proxies(self.col, self.proxy_policy())
+            eng = Engine(self.db, col, log=log)
             names_in_deck = {(self.db.get(n).name if self.db.get(n) else n) for n in deck}
             commander_, partner_ = commander, partner
             if commander_ and self.db.get(commander_) and self.db.get(commander_).name not in names_in_deck:
@@ -492,6 +514,9 @@ class AppState:
             out["commander_names"] = [c.name for c in a["commanders"]]
             out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
                                      if k in ("swaps", "weakest", "cuts", "roles", "violations")} for b, x in plans.items()}
+            for sw in out["swaps"] + [x for pl in out["plans"].values() for x in pl["swaps"]]:
+                if sw["in"]["name"] in dual_proxies:
+                    sw["in"]["proxy"] = "dual"
             return out
         return self.start_job(job)
 

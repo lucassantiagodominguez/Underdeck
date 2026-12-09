@@ -1540,6 +1540,8 @@ class Engine:
                 v += 1.0 * min(len(prod), 3) - 0.7  # a basic gives ~0.3 here
                 if fetch:
                     v += 1.8 if "basic" not in t else 0.0
+                if len(set(re.findall(r"\b(Plains|Island|Swamp|Mountain|Forest)\b", c.type_line)) & {BASIC_FOR[x] for x in colors}) >= 2:
+                    v += 1.0  # two basic types: fetches find it (an original dual beats a filter land or a Tainted Field)
             else:
                 v += -1.0 if not utility else 0.0  # mono-color: basics are as good as most duals
             tapped = re.search(r"enters (the battlefield )?tapped", t) and not re.search(r"if you don't, (it|~) enters (the battlefield )?tapped", t)

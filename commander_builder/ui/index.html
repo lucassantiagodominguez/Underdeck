@@ -151,13 +151,13 @@
     <section id="tab-proxies" class="tab">
       <div class="box" style="margin-bottom:14px">
         <h4>Copias de tus cartas buenas</h4>
-        <p class="muted small" style="margin-top:0">Cruza tu colección con todos tus mazos de Archidekt: cuántas copias tenés de cada staple (o carta que usan 2+ mazos tuyos), cuántas usan tus mazos juntos y cuántas te faltan para tenerlos todos armados a la vez. Lo que falta sale como lista para imprimir proxies.</p>
+        <p class="muted small" style="margin-top:0">Cruza tu colección con todos tus mazos de Archidekt: cuántas copias tenés de cada staple (o carta que usan 2+ mazos tuyos), cuántas usan tus mazos juntos y cuántas te faltan para tenerlos todos armados a la vez. Lo que falta sale como lista para imprimir proxies: las duals originales y cualquier carta de la que tengas al menos una copia real; si no tenés ninguna, va a la lista para comprar.</p>
         <div class="row"><input id="pxFolder" placeholder="Link de tu carpeta de Archidekt (archidekt.com/folders/…)"></div>
         <div class="row" style="align-items:center; flex-wrap:wrap">
           <label class="small muted" for="pxMin">Copias mínimas de cada staple:</label>
           <select id="pxMin"><option value="0">solo lo que usan mis mazos</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
           <label class="small muted" for="pxPolicy">Proxies en tu mesa:</label>
-          <select id="pxPolicy"><option value="duals">solo duals originales</option><option value="all">cualquier carta</option></select>
+          <select id="pxPolicy"><option value="owned" selected>duals originales + cartas que tenés</option><option value="duals">solo duals originales</option><option value="all">cualquier carta</option></select>
           <span class="spacer"></span>
           <button id="pxBtn" class="btn primary">Analizar colección y mazos</button>
         </div>

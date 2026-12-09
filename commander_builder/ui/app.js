@@ -242,7 +242,8 @@ function openCard(c) {
       ${c.score != null ? `<p class="muted small">Puntaje ${c.score.toFixed(1)} · sinergia con el comandante ${c.synergy?.toFixed(1) ?? 0}${c.why ? ` · entró por: <b>${esc(c.why)}</b>` : ""}</p>` : ""}
       ${c.explain ? `<h4>Por qué está en el mazo</h4><ul class="why">${c.explain.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
       <div class="oracle">${esc(c.text || "")}</div>
-      ${c.in_decks ? `<p class="small">🔁 Tu única copia ya está en: <b>${esc(c.in_decks.join(", "))}</b>.</p>` : ""}
+      ${c.proxy === "dual" ? `<p class="small">🖨 No la tenés, pero tu mesa acepta proxy de las duals originales.</p>` : ""}
+      ${c.in_decks ? `<p class="small">${c.proxy ? "🖨" : "🔁"} Tu única copia ya está en: <b>${esc(c.in_decks.join(", "))}</b>.${c.proxy ? " Como tenés una real, podés usar un proxy en uno de los dos mazos." : ""}</p>` : ""}
       <p><a href="${c.url}" target="_blank" style="color:var(--accent2)">Ver en Scryfall ↗</a></p>
       <div class="row">${pinBtns(c)}<button class="btn" id="mClose">Cerrar</button></div></div>`;
   m.classList.remove("hidden");
@@ -333,7 +334,8 @@ function renderDeck() {
         <h1>${esc(d.commanders.map((c) => c.name).join(" + "))}</h1>
         <div class="chips"><span class="chip accent">Bracket ${d.bracket}</span><span class="chip">${d.size} cartas</span><span class="chip">${d.lands} tierras</span>
           <span class="chip">${d.combos.length} combo(s)</span><span class="chip">⭐ ${under} underdogs</span>
-          ${d.usage && d.usage.read ? `<span class="chip ${d.usage.busy ? "warn" : ""}" title="Cartas cuya única copia ya está en otro mazo de tu carpeta de Archidekt">${d.usage.free_only ? "solo cartas libres" : `🔁 ${d.usage.busy} en otros mazos`}</span>` : ""}</div>
+          ${d.usage && d.usage.read ? `<span class="chip ${d.usage.busy > (d.usage.proxies || 0) ? "warn" : ""}" title="Cartas cuya única copia ya está en otro mazo de tu carpeta de Archidekt (como tenés una real, se pueden proxiar)">${d.usage.free_only ? "solo cartas libres" : `🔁 ${d.usage.busy} en otros mazos`}</span>` : ""}
+          ${d.usage && d.usage.proxies ? `<span class="chip" title="Duals originales que no tenés y cartas cuya copia real está en otro mazo: tu mesa las acepta como proxy">🖨 ${d.usage.proxies} proxies</span>` : ""}</div>
         <div class="chips">${d.themes.map((t) => `<span class="chip">${esc(t)}</span>`).join("") || '<span class="muted small">Sin tema claro detectado</span>'}</div>
         ${d.violations.length ? `<div class="alert bad"><b>No cumple el bracket:</b><ul>${d.violations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${planBox(d.plan)}
@@ -350,7 +352,7 @@ function renderDeck() {
       <div id="whyNotOut"></div></div>
     <p class="muted small">${TOUCH ? "Tocá" : "Pasá el mouse por"} una carta para ver por qué la puso.</p>
     ${GROUP_ORDER.filter((g) => groups[g]).map((g) => `<div class="group"><h3><b>${g}</b> · ${groups[g].length}</h3>
-      <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c, c.in_decks ? `<div class="in-decks" title="Tu única copia está en: ${esc(c.in_decks.join(", "))}">🔁 ${esc(c.in_decks[0])}${c.in_decks.length > 1 ? ` +${c.in_decks.length - 1}` : ""}</div>` : "")).join("")}</div></div>`).join("")}
+      <div class="grid">${groups[g].sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name)).map((c) => tile(c, c.in_decks ? `<div class="in-decks" title="Tu única copia está en: ${esc(c.in_decks.join(", "))}${c.proxy ? " (podés proxiarla)" : ""}">${c.proxy ? "🖨" : "🔁"} ${esc(c.in_decks[0])}${c.in_decks.length > 1 ? ` +${c.in_decks.length - 1}` : ""}</div>` : c.proxy === "dual" ? '<div class="in-decks" title="No la tenés: dual original, tu mesa acepta proxy">🖨 proxy</div>' : "")).join("")}</div></div>`).join("")}
     ${S.filter === "all" && d.basics.length ? `<div class="group"><h3><b>Básicas</b></h3><div class="basics">${d.basics.map((b) => `<span class="chip">${b.n} × ${esc(b.name)}</span>`).join("")}</div></div>` : ""}`;
   $$("[data-filter]", v).forEach((c) => c.onclick = () => { S.filter = c.dataset.filter; renderDeck(); });
   $("#copyList").onclick = () => copy(d.decklist);
@@ -616,7 +618,7 @@ function renderAnalysis() {
       return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
         <div><b>Sacá ${esc(s.out.name)}</b><ul class="why">${s.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
-        <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+        <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}${s.in.proxy === "dual" ? ' <span class="chip" title="No la tenés: dual original, tu mesa acepta proxy">🖨 proxy</span>' : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <button class="btn sm primary" data-apply="${s.i}">Aplicar este cambio</button> <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
     }).join("")}` : ""}
     ${P.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${P.weakest.map((c) => {
@@ -812,7 +814,7 @@ function renderFit() {
 }
 
 /* ===================== proxies ===================== */
-const PX = { data: null, filter: "missing", q: "" };
+const PX = { data: null, filter: "missing", q: "", deck: "" };
 $("#pxMore").onclick = () => { $("#pxDecks").classList.toggle("hidden"); };
 $("#pxBtn").onclick = async () => {
   const btn = $("#pxBtn"); btn.disabled = true;
@@ -831,13 +833,16 @@ function renderProxies() {
   const d = PX.data; if (!d) return;
   d.rows.forEach((r) => { if (!CARDS.has(r.name)) CARDS.set(r.name, { name: r.name, image: r.image }); });
   const q = PX.q.toLowerCase();
-  const rows = d.rows.filter((r) => (PX.filter === "all" || r.missing > 0) && (!q || r.name.toLowerCase().includes(q)));
+  if (PX.deck && !d.decks.includes(PX.deck)) PX.deck = "";
+  const rows = d.rows.filter((r) => (PX.filter === "all" || r.missing > 0) && (!q || r.name.toLowerCase().includes(q)) && (!PX.deck || r.decks.includes(PX.deck)));
+  const deckPx = PX.deck ? (d.by_deck[PX.deck] || []) : [];
   const nMissing = d.rows.filter((r) => r.missing > 0).length;
   const buyCost = d.rows.filter((r) => r.missing && !r.proxy_ok).reduce((s, r) => s + (r.price || 0) * r.missing, 0);
   $("#proxiesView").innerHTML = `
     <div class="px-summary">
       <div><b>${d.total_missing}</b> proxies para imprimir y <b>${d.total_buy}</b> copias reales para conseguir (${nMissing} cartas distintas), mirando ${d.decks.length} mazos.
-        <div class="muted small">Proxies en tu mesa: ${esc(d.policy_label.toLowerCase())}. Lo demás tiene que ser real${d.total_buy ? ` (≈ US$ ${buyCost.toFixed(0)} según Scryfall)` : ""}.</div></div>
+        <div class="muted small">Proxies en tu mesa: ${esc(d.policy_label.toLowerCase())}. Lo demás tiene que ser real${d.total_buy ? ` (≈ US$ ${buyCost.toFixed(0)} según Scryfall)` : ""}.</div>
+        ${PX.deck ? `<div class="small" style="margin-top:6px"><b>${esc(PX.deck)}</b>: ${deckPx.length ? `${deckPx.length} cartas para proxiar (duals que no tenés y cartas cuya copia real comparte con otros mazos). <button class="btn sm" id="pxDeckCopy">Copiar las de este mazo</button>` : "no necesita proxies."}</div>` : ""}</div>
       <div class="actions">
         <button class="btn sm" id="pxCopy" ${d.total_missing ? "" : "disabled"}>Copiar lista para imprimir</button>
         <button class="btn sm" id="pxDl" ${d.total_missing ? "" : "disabled"}>Descargar .txt</button>
@@ -847,6 +852,7 @@ function renderProxies() {
     <div class="toolbar">
       <span class="chip btnlike ${PX.filter === "missing" ? "on" : ""}" data-pxf="missing">Me faltan</span>
       <span class="chip btnlike ${PX.filter === "all" ? "on" : ""}" data-pxf="all">Todas (${d.rows.length})</span>
+      <select id="pxDeck" title="Ver solo las cartas de un mazo"><option value="">Todos los mazos</option>${d.decks.map((n) => `<option ${n === PX.deck ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
       <input id="pxSearch" placeholder="Buscar carta" value="${esc(PX.q)}" style="max-width:220px">
     </div>
     <div class="px-table-wrap"><table class="px-table">
@@ -856,7 +862,7 @@ function renderProxies() {
           ${r.game_changer ? '<span class="px-tag gc" title="Game Changer">GC</span>' : r.staple ? '<span class="px-tag" title="Staple: muy jugada en Commander">staple</span>' : ""}
           ${r.decks.length ? `<div class="px-decks">${r.decks.map(esc).join(" · ")}</div>` : ""}</td>
         <td>${r.owned}</td><td>${r.in_decks}</td>
-        <td class="${r.missing ? "px-miss" : "px-ok"}">${r.missing ? `${r.missing} ${r.proxy_ok ? "🖨" : '<span class="muted small" title="Tu mesa no acepta proxy de esta carta">comprar' + (r.price ? ` · US$ ${r.price.toFixed(2)}` : "") + "</span>"}` : "✓"}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nada para mostrar.</td></tr>'}</tbody>
+        <td class="${r.missing ? "px-miss" : "px-ok"}">${r.missing ? `${r.missing} ${r.proxy_ok ? "🖨" : '<span class="muted small" title="No tenés ninguna copia real y no es una dual original: tu mesa no acepta proxy">comprar' + (r.price ? ` · US$ ${r.price.toFixed(2)}` : "") + "</span>"}` : "✓"}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nada para mostrar.</td></tr>'}</tbody>
     </table></div>`;
   $$("[data-pxf]").forEach((c) => c.onclick = () => { PX.filter = c.dataset.pxf; renderProxies(); });
   const s = $("#pxSearch");
@@ -864,6 +870,8 @@ function renderProxies() {
   $("#pxCopy").onclick = () => copy(d.print_list, "Lista copiada: pegala en tu sitio de proxies (MPCFill, etc.)");
   $("#pxDl").onclick = () => download("proxies.txt", d.print_list + "\n");
   $("#pxBuy").onclick = () => copy(d.buy_list, "Lista de cartas para conseguir copiada");
+  $("#pxDeck").onchange = () => { PX.deck = $("#pxDeck").value; renderProxies(); };
+  if ($("#pxDeckCopy")) $("#pxDeckCopy").onclick = () => copy(deckPx.map((n) => `1 ${n}`).join("\n"), `Proxies de ${PX.deck} copiados`);
 }
 
 /* ===================== Archidekt decks ===================== */
