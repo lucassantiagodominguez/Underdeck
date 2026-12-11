@@ -513,10 +513,15 @@ class AppState:
             out["deck_list"] = [{"name": n, "n": q, "commander": n in cmd_set} for n, q in names.items()]
             out["commander_names"] = [c.name for c in a["commanders"]]
             out["plans"] = {str(b): {k: v for k, v in serialize_analysis(x).items()
-                                     if k in ("swaps", "weakest", "cuts", "roles", "violations")} for b, x in plans.items()}
+                                     if k in ("swaps", "weakest", "cuts", "roles", "violations", "verdict", "categories")}
+                            for b, x in plans.items()}
             for sw in out["swaps"] + [x for pl in out["plans"].values() for x in pl["swaps"]]:
                 if sw["in"]["name"] in dual_proxies:
                     sw["in"]["proxy"] = "dual"
+            for cat in out["categories"] + [c for pl in out["plans"].values() for c in pl["categories"]]:
+                for o in cat["options"] + [x for r in cat["rows"] for x in r["options"]]:
+                    if o["name"] in dual_proxies:
+                        o["proxy"] = "dual"
             return out
         return self.start_job(job)
 
@@ -609,9 +614,15 @@ def serialize_analysis(a: dict) -> dict:
         "combos": [combo_json(c, db) for c in a["combos"]],
         "almost": [combo_json(c, db) for c in a["almost"]],
         "collection_combos": [combo_json(c, db) for c in a.get("collection_combos", [])],
-        "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better} for w, c, why, better in a["swaps"]],
+        "swaps": [{"out": pick_json(w), "in": pick_json(c), "why": why, "better": better,
+                   "gap": bool(why) and why[0].startswith("Al mazo le falta")} for w, c, why, better in a["swaps"]],
         "cuts": [{"out": pick_json(p), "why": why, "in": pick_json(r) if r else None} for p, why, r in a.get("cuts", [])],
         "weakest": [dict(pick_json(p), why_weak=why) for p, why in a["weakest"]],
+        "verdict": a.get("verdict", {"ok": False, "text": "", "short": []}),
+        "categories": [{"role": c["role"], "label": c["label"], "have": c["have"], "target": c["target"],
+                        "status": c["status"], "note": c["note"],
+                        "rows": [{"out": pick_json(o), "options": [pick_json(x) for x in opts]} for o, opts in c["rows"]],
+                        "options": [pick_json(x) for x in c["options"]]} for c in a.get("categories", [])],
         "protected": [{"name": n, "why": w, "mine": n in a["keep"], "reason": a["keep"].get(n, ""),
                        "reply": a["notes"].get(n, {}).get("reply", []), "kind": a["notes"].get(n, {}).get("kind", "")}
                       for n, w in sorted(a["protected"].items())],

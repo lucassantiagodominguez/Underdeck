@@ -401,6 +401,36 @@ VARA.update({  # eighth round (8/12): B3 and cEDH measured against hand-built li
     ("xyris", 4, "Moss Diamond", "Phyrexian Altar"): "dudoso",
     ("xyris", 4, "Primal Amulet // Primal Wellspring", "Sakura-Tribe Elder"): "bueno",
 })
+VARA.update({  # ninth round (11/12): weak categories (Lucas: "que ofrezca reemplazos en las categorías flojas… solo
+    # para reemplazar cartas flojas, y con card draw bueno, no cosas chotas"). What's missing now comes before an
+    # optional upgrade of the same weak card (Star Compass → card draw in a Winota with 2 of 10, not → Lannery Storm)
+    ("admiral_brass", 4, "Evacuation", "Swiftfoot Boots"): "dudoso",
+    ("admiral_brass", 5, "Evacuation", "Swiftfoot Boots"): "dudoso",
+    ("atla_palani", 3, "Sweltering Suns", "Vanquisher's Banner"): "dudoso",
+    ("atla_palani", 3, "Rolling Earthquake", "The Queen of Dale"): "bueno",
+    ("atla_palani", 4, "Sweltering Suns", "Ohran Frostfang"): "dudoso",     # Atla doesn't attack much
+    ("atla_palani", 4, "Rolling Earthquake", "Idol of Oblivion"): "bueno",  # Atla makes an Egg token every turn
+    ("atla_palani", 5, "Sweltering Suns", "The One Ring"): "bueno",
+    ("winota", 3, "Star Compass", "Paladin Elizabeth Taggerdy"): "bueno",
+    ("winota", 3, "Blacksmith's Skill", "Skullclamp"): "bueno",
+    ("winota", 4, "Blacksmith's Skill", "The Queen of Dale"): "bueno",
+    ("winota", 4, "Star Compass", "Skullclamp"): "bueno",
+    ("azami", 3, "Helm of Awakening", "Laboratory Maniac"): "bueno",       # Azami draws a card per Wizard
+    ("azami", 4, "Long-Term Plans", "Laboratory Maniac"): "bueno",
+    ("rowan", 3, "The Lord of Pain", "Toxic Deluge"): "bueno",
+    ("rowan", 5, "Pestilence", "Vampiric Tutor"): "bueno",
+    ("rowan", 5, "The Lord of Pain", "Gamble"): "dudoso",
+    ("winota", 4, "Blacksmith's Skill", "Path to Exile"): "bueno",         # 2 of 10 interaction
+    ("winota", 4, "Star Compass", "Giant Killer // Chop Down"): "bueno",   # a Human that removes
+    # a cantrip or a rummage offered as card draw would be "cosas chotas"
+    ("atla_palani", 4, "Sweltering Suns", "Mind Stone"): "malo",
+    ("atla_palani", 4, "Rolling Earthquake", "Birgi, God of Storytelling // Harnfel, Horn of Bounty"): "malo",
+    ("atla_palani", 4, "Sweltering Suns", "Faithless Looting"): "malo",
+    # a card we don't know a job for isn't cut for a quota (Bedlam is Arabella's plan, Opposition is Xyris')
+    ("arabella", 3, "Bedlam", "Gamble"): "malo",
+    ("xyris", 4, "Opposition", "Mystical Tutor"): "malo",
+    ("winota", 4, "Raise the Alarm", "The Queen of Dale"): "malo",
+})
 # Bracket 3 cuts: the cut is required, the replacement offered with it has to make sense too
 VARA_CORTES = {
     ("kess", "Archmage Emeritus", "Daretti, Scrap Savant"): "malo",
@@ -458,9 +488,9 @@ VARA_CORTES = {
     ("thrasios", "The One Ring", "Skullclamp"): "dudoso",
     ("xyris", "Keen Sense", "Mask of Memory"): "dudoso",
 }
-MIN_BUENOS = 58  # measured 61 (8/12, after B3/cEDH were measured; was 60), minus a small margin
-MAX_SWAPS = 6   # Lucas: "traerme cosas que no había considerado, no rehacer mi mazo"
-MAX_GAP_SWAPS = 2
+MIN_BUENOS = 58  # measured 61 (11/12, weak categories; 8/12 also 61, on newer card data 58), minus a small margin
+MAX_SWAPS = 6   # optional upgrades. Lucas: "traerme cosas que no había considerado, no rehacer mi mazo"
+MAX_GAP_SWAPS = 4  # changes that fill a weak category (engine.MAX_GAP_ROWS)
 
 
 @pytest.fixture(scope="module")
@@ -527,8 +557,8 @@ def test_every_swap_says_why_the_new_card(analyses):
 
 def test_few_swaps_and_few_quota_swaps(analyses):
     for (key, b), a in analyses.items():
-        assert len(a["swaps"]) <= MAX_SWAPS, (key, b, len(a["swaps"]))
         gap = [(w, c) for w, c, why, _ in a["swaps"] if why and why[0].startswith("Al mazo le falta")]
+        assert len(a["swaps"]) - len(gap) <= MAX_SWAPS, (key, b, len(a["swaps"]))
         assert len(gap) <= MAX_GAP_SWAPS, (key, b, [(w.card.name, c.card.name) for w, c in gap])
         for w, c in gap:
             assert w.synergy <= 0, (key, b, w.card.name, "on-plan card cut for a quota")
@@ -713,3 +743,68 @@ def test_creature_removal_vs_artifact_removal(db):
         assert hits_creatures(db.get(n)), n
     for n in ("Reclamation Sage", "Vandalblast", "Aura Shards", "Flaxen Intruder // Welcome Home", "Counterspell"):
         assert not hits_creatures(db.get(n)), n
+
+
+# ---- weak categories (Lucas 11/12) --------------------------------------------------------------------------------
+def test_weak_categories_only_good_cards_for_weak_ones(analyses):
+    """A category the deck is short on is filled with good cards ("no cosas chotas"), each in the place of a weak card
+    that does a job we know and that the deck doesn't need: never the plan, a staple or a card we don't understand."""
+    from commander_builder.engine import CATEGORY_POWER, pick_roles, proven, real_draw
+    for (key, b), a in analyses.items():
+        nonland = [p for p in a["picks"] if not p.card.is_land]
+        avg = sum(p.score for p in nonland) / len(nonland)
+        for cat in a["categories"]:
+            for out, opts in cat["rows"]:
+                ctx = (key, b, cat["role"], out.card.name)
+                assert cat["status"] == "floja", ctx
+                assert pick_roles(out) - {"wincon"} and out.synergy <= 0 and not proven(out.card), ctx
+                assert out.card.name not in a["protected"] and out.score <= avg - 0.75, ctx
+                assert opts and len(opts) <= 3, ctx
+                for o in opts:
+                    assert cat["role"] in pick_roles(o), (ctx, o.card.name)
+                    assert o.score >= avg and o.card.tags["power"] >= CATEGORY_POWER, (ctx, o.card.name)
+                    assert proven(o.card) or o.synergy >= 1.0, (ctx, o.card.name)
+                    assert cat["role"] != "draw" or real_draw(o.card), (ctx, o.card.name)
+
+
+def test_a_fine_deck_says_so_and_offers_nothing_it_lacks(analyses):
+    """Lucas: "si el mazo está bien, que lo diga y no ofrezca nada, a lo sumo algo más eficiente pero como sugerencia"."""
+    for (key, b), a in analyses.items():
+        v, short = a["verdict"], [c for c in a["categories"] if c["status"] == "floja"]
+        gap = [x for x in a["swaps"] if x[2][0].startswith("Al mazo le falta")]
+        assert v["text"], (key, b)
+        if v["ok"]:
+            assert not short and not gap and not a["cuts"], (key, b)
+            assert "está bien" in v["text"], (key, b)
+        if short:
+            assert not v["ok"] and all(c["label"].lower() in v["text"] for c in short), (key, b)
+        for c in short:  # something to say about every weak category: the changes, or why there are none
+            assert c["rows"] or c["note"], (key, b, c["role"])
+        # the gap swaps are exactly the categories' rows, first option each
+        assert sorted((w.card.name, c.card.name) for w, c, *_ in gap) == \
+            sorted((o.card.name, opts[0].card.name) for cat in a["categories"] for o, opts in cat["rows"]), (key, b)
+
+
+def test_muldrotha_is_fine_in_its_bracket(analyses):
+    a = analyses["muldrotha", 4]
+    assert a["verdict"]["ok"] and "No hace falta cambiar nada" in a["verdict"]["text"]
+
+
+def test_winota_short_on_draw_gets_real_draw(analyses):
+    a = analyses["winota", 4]
+    draw = next(c for c in a["categories"] if c["role"] == "draw")
+    assert draw["status"] == "floja" and (draw["rows"] or draw["note"])
+    offered = {o.card.name for _, opts in draw["rows"] for o in opts} | {o.card.name for o in draw["options"]}
+    assert offered & {"The Queen of Dale", "Skullclamp"}, offered
+    assert not offered & {"Mind Stone", "Sensei's Divining Top", "Faithless Looting"}, offered
+
+
+@pytest.mark.parametrize("name,real", [
+    ("Rhystic Study", True), ("Skullclamp", True), ("Night's Whisper", True), ("The Queen of Dale", True),
+    ("Dig Through Time", True), ("Fact or Fiction", True), ("Sylvan Library", True), ("Esper Sentinel", True),
+    ("Mind Stone", False), ("Sensei's Divining Top", False), ("Opt", False), ("Impulse", False),
+    ("Birgi, God of Storytelling // Harnfel, Horn of Bounty", False), ("Glint-Horn Buccaneer", False),
+])
+def test_real_card_draw(db, name, real):
+    from commander_builder.engine import real_draw
+    assert real_draw(db.get(name)) is real

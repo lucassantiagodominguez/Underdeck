@@ -118,9 +118,23 @@ def analysis_report(a: dict) -> str:
     if a.get("cuts"):
         L.append("\n## Para que entre en Bracket 3 hay que sacar")
         L += [f"- **{p.card.name}**: {why}" + (f" → poné **{r.card.name}**" if r else " → poné una básica") for p, why, r in a["cuts"]]
-    if a["swaps"]:
-        L.append("\n## Cambios sugeridos desde tu colección")
-        for weak, cand, why, better in a["swaps"]:
+    if a.get("verdict"):
+        L.append("\n## Veredicto")
+        L.append(a["verdict"]["text"])
+    short = [c for c in a.get("categories", []) if c["status"] == "floja"]
+    if short:
+        L.append("\n## Categorías flojas")
+        for c in short:
+            L.append(f"- **{c['label']}**: {c['have']} de {c['target']}." + (f" {c['note']}" if c["note"] else ""))
+            for out, opts in c["rows"]:
+                L.append(f"  - Sacá **{out.card.name}** → poné **{opts[0].card.name}**"
+                         + (f" (o {', '.join(o.card.name for o in opts[1:])})" if len(opts) > 1 else ""))
+            if not c["rows"] and c["options"]:
+                L.append("  - Las mejores de tu colección: " + ", ".join(o.card.name for o in c["options"]))
+    optional = [x for x in a["swaps"] if not (x[2] and x[2][0].startswith("Al mazo le falta"))]
+    if optional:
+        L.append("\n## Mejoras opcionales de eficiencia (no hacen falta)")
+        for weak, cand, why, better in optional:
             star = " ⭐" if cand.underdog else ""
             L.append(f"- Sacá **{weak.card.name}** → poné **{cand.card.name}**{star}")
             L.append(f"  - Por qué sacarla: {' '.join(why)}")

@@ -141,7 +141,12 @@ Tus elecciones van a **«Tus cambios»**, donde podés elegir otra opción o des
 
 **Lo que ya hace el comandante cuenta.** Si el comandante ya da ramp, robo, interacción o tutor (aunque sea con un costo o una condición, como el robo de Xyris o el maná de Selvala), el objetivo de ese rol baja (2 menos; 1 en protección y wipes). Al armar y al analizar aparece un aviso, por ejemplo «Xyris ya da robo: el mazo necesita 2 menos».
 
-Cada propuesta (B3, B4, B5) compara el mazo con lo que ese bracket pide (tutores, interacción, robo, ramp, protección, wipes). Si falta algo, sugiere lo mejor de tu colección para ese rol, empezando por el rol más vacío (0 de 4 tutores antes que 5 de 10 de robo). Para hacerle lugar saca lo más flojo que no sea del plan del comandante: nunca corta piezas del plan (los edicts de Missy, los wheels de Xyris) para meter un tutor.
+Cada propuesta (B3, B4, B5) empieza con un **veredicto** y las **categorías** del mazo (robo, ramp, interacción, tutores, protección, wipes, wincons) contra lo que ese bracket y el plan piden: ✓ bien, ≈ justo, ⚠ flojo.
+
+- **Si el mazo está bien**, lo dice («Tu mazo está bien para Bracket 4… No hace falta cambiar nada») y no propone cambios. Las mejoras de eficiencia (lo mismo, pero mejor o más barato) quedan aparte, plegadas, como **opcionales**.
+- **Si una categoría está floja**, la muestra con las mejores cartas de tu colección para ese trabajo, empezando por la más vacía (0 de 4 tutores antes que 8 de 10 de robo). Solo propone cambios **en el lugar de cartas flojas**: bajo el promedio del mazo, que no son del plan y que hacen un trabajo que te sobra. Nunca corta piezas del plan, finishers, staples, ni cartas que la app no entiende (esas se preguntan). Uno por categoría, dos si falta mucho (2 de 10 de robo), cuatro como mucho en total. En cada cambio podés elegir entre hasta 3 opciones.
+- **Solo cartas buenas para el trabajo**: al menos del nivel promedio de tu mazo, eficientes, y probadas o con sinergia real con tu comandante. En robo, solo **ventaja de cartas de verdad** (motores como Rhystic Study o Skullclamp, o robar 2 o más): nada de cantrips (Mind Stone, Opt), loots (Faithless Looting) ni filtrado (Sensei's Top). Las wincons que ofrece salen del plan del comandante.
+- Si falta algo pero no hay ninguna carta floja para sacar, te muestra igual las mejores opciones y te dice que para sumarlas tendrías que sacar algo que sí cumple un rol. Si no hay nada de calidad en tu colección, también lo dice.
 
 ### Cómo decide qué sugerir sacar
 

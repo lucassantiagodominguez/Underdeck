@@ -320,3 +320,8 @@ details summary { cursor: pointer; font-size: 12px; color: var(--warn); margin-t
 .repl-list { display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; }
 .repl { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
 .repl img { width: 120px; border-radius: 6px; }
+/* weak categories (analysis) */
+.chip.bad { border-color: var(--bad, #e06c75); color: #ffc4c4; } .chip.good { border-color: var(--good); color: var(--good); }
+.box.cat { margin: 12px 0; } .box.cat h4 { margin-top: 0; }
+.cat-opts { display: flex; flex-wrap: wrap; gap: 8px; } .cat-opts img { width: 120px; border-radius: 6px; }
+.alert.verdict { font-size: 14px; }

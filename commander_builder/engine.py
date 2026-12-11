@@ -751,6 +751,61 @@ def unmet_need(card: Card, deck: list, basics: Counter | None = None) -> str:
     return ""
 
 
+CATEGORY_ROLES = ["draw", "ramp", "interaction", "tutor", "protection", "wipe", "wincon"]
+CATEGORY_MAX_CMC = {"ramp": 4, "draw": 5, "interaction": 4, "tutor": 4, "protection": 3, "wipe": 6, "wincon": 7}
+CATEGORY_MAX_CMC_CEDH = {"ramp": 3, "draw": 4, "interaction": 3, "tutor": 3, "protection": 2, "wipe": 4, "wincon": 5}
+CATEGORY_POWER = 5.5   # a category is filled with good cards: at least this efficiency (Lucas: "no cosas chotas")
+CATEGORY_OPTIONS = 3   # options shown for each weak card that can leave
+CATEGORY_ROWS = 2      # weak cards replaced per category: one, two only when it's far short (2/10 draw)
+CATEGORY_TWO_ROWS = 5
+TAP_DRAW_RE = re.compile(r"\{t\}[^:]*: [^.]*\bdraws? ", re.I)
+
+
+def real_draw(card: Card) -> bool:
+    """Card advantage, not just a card: draws two or more at once, or keeps drawing (a trigger or a tap ability).
+    Mind Stone's one card, Sensei's Top and Birgi's rummage don't count."""
+    if DIG_RE.search(card.text):
+        return True  # Dig Through Time, Fact or Fiction
+    text = re.sub(r"\(([^)]*)\)", lambda m: m.group(0).replace(".", ","), card.text)  # reminder text belongs to its sentence
+    for sent in re.split(r"(?<=\.)\s+(?!\()|\n", re.sub(r"\.\s*\(", " (", text)):
+        if MORE_THAN_ONE_RE.search(sent):
+            return True
+        if re.search(r"\bdraws? ", sent, re.I) and (REPEAT_RE.search(sent) or TAP_DRAW_RE.search(sent)) \
+                and not re.search(r"sacrifice|on top of its owner's library", sent, re.I):
+            return True
+    return False
+
+
+LOOT_RE = re.compile(r"draw (\w+) cards?, then discard (\w+) cards?", re.I)
+MORE_THAN_ONE_RE = re.compile(r"draws? (two|three|four|five|six|seven|x|that many|\w+ additional) cards|draw cards equal|"
+                              r"(look at|reveal) the top (two|three|four|five|six|seven|\w+) cards[^.]*into your hand", re.I)
+DIG_RE = re.compile(r"(look at|reveal) the top \w+ cards of your library[^.]*\.(\s*[^.]*\.)?\s*(you may )?put (two|three|four|one pile|all|those cards|them)[^.]*into your hand", re.I)
+CATEGORY_WINCON_SYNERGY = 2.0  # a missing finisher is only offered when it's clearly a piece of this commander's plan
+MAX_GAP_ROWS = 4       # ... and in all: ideas for what's missing, not the deck rebuilt
+
+
+def deck_verdict(categories: list[dict], cuts: list, weaknesses: list[str], illegal: list[str], bracket: int,
+                 only_optional: bool) -> dict:
+    """The one-line answer: is the deck fine for this bracket, and if not, what it lacks."""
+    short = [c for c in categories if c["status"] == "floja"]
+    lands = [w for w in weaknesses if w.startswith(("Pocas tierras", "Muchas tierras"))]
+    if not short and not cuts and not lands and not illegal:
+        text = (f"Tu mazo está bien para Bracket {bracket}: tiene lo que pide el bracket en cada categoría. "
+                "No hace falta cambiar nada.")
+        if only_optional:
+            text += " Abajo te dejo algunas mejoras opcionales de eficiencia, por si querés."
+        return {"ok": True, "text": text, "short": []}
+    parts = [f"{c['label'].lower()} ({c['have']} de {c['target']})" for c in short]
+    text = f"Para Bracket {bracket} " + ("le falta " + ", ".join(parts) + "." if parts else "está bien en las categorías.")
+    if lands:
+        text += " " + lands[0] + "."
+    if cuts:
+        text += f" Además hay {len(cuts)} carta(s) que no entran en Bracket 3."
+    if illegal:
+        text += " Hay cartas fuera de identidad o ilegales."
+    return {"ok": False, "text": text, "short": [c["role"] for c in short]}
+
+
 @dataclass
 class Pick:
     card: Card
@@ -2048,100 +2103,176 @@ class Engine:
                         n_curve += 1
                         break
 
-            # 2) what the bracket asks for and the deck lacks (Lucas: "para pasar Missy de B3 a B4/B5, ¿no debería
-            #    sugerirme tutores, interacción?"): bring in the best of each missing role, cutting the weakest filler
-            counts = dict(role_counts)
-            outs = {w.card.name for w, *_ in swaps}
-            # a plain sorcery-speed upgrade (Dreadbore → Plaguecrafter) gives its card up to a job the deck has none of:
-            # a Missy with no tutors needs a tutor more than a slightly better kill spell
-            upgrades = {w.card.name for w, c, *_ in swaps if pick_roles(w) & pick_roles(c) - {"wincon"}}
-            # the emptiest role first, relative to what the bracket asks (0/4 tutors before 5/10 draw)
-            # only a real shortage (the same line the weaknesses draw: short by 2 or more), and at most MAX_GAP_SWAPS of
-            # these: they change the deck's shape, and Lucas wants ideas, not his deck rebuilt (Muldrotha 9/10 draw)
-            deficits = sorted(((targets[r] - counts.get(r, 0), r) for r in GAP_ROLES if targets.get(r, 0) - counts.get(r, 0) >= 2),
-                              key=lambda x: -x[0] / targets[x[1]])
-            tutors_now = counts.get("tutor", 0)
-            n_gap = 0
-            for deficit, role in deficits:
-                fill = min(deficit, 3)
-                for cand in cands:
-                    if fill <= 0 or n_gap >= MAX_GAP_SWAPS:
-                        break
-                    if cand.card.name in used or cand.card.name in in_deck or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
-                        continue
-                    if self_conflict(cand.card, [q.card for q in picks], identity, nonbasics) or ("anti_plan" in cand.reasons and role != "wipe") or "own_gy" in cand.reasons or "anti_hug" in cand.reasons \
-                            or unmet_need(cand.card, [q.card for q in picks] + cmds, basics_in):
-                        continue
-                    if min(cand.card.cmc, effective_cmc(cand.card, cand.card.tags["roles"]) if cand.card.cmc <= 5 else cand.card.cmc) >= (5 if bracket >= 5 else 6) \
-                            and not cheat_fits(cand.card, profile.get("cheat")):
-                        continue  # a quota is filled with efficient cards, not an 8-mana tutor (Hoarding Broodlord)
-                    if cand.card.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
-                        continue
-                    if "tutor" in cand.card.tags["roles"] and tutors_now >= br.RULES[bracket]["max_tutors"]:
-                        continue
-                    # cut: the weakest card that isn't protected, isn't a proven staple, isn't an on-plan finisher,
-                    # and doesn't do a job the deck is short on
-                    scarce = {r for r in GAP_ROLES if counts.get(r, 0) <= targets.get(r, 0)}
-                    # a job the deck clearly chose (Lucas' Thrasios: five hatebears) isn't cut to fill another quota
-                    # (well beyond what the bracket asks: 3 hatebears where it asks for none, not 17 interaction where it asks 10)
-                    chosen_jobs = {r for r in ("stax", "tutor", "interaction", "draw", "ramp")
-                                   if (n_r := sum(r in pick_roles(q) and q.card.name not in outs for q in nonland)
-                                           + sum(r in pick_roles(c) for _, c, *_ in swaps)) >= 3
-                                   and n_r >= 2 * targets.get(r, 0)}
-                    out = next((p for p in sorted(nonland, key=lambda p: p.score)
-                                if p.card.name not in protected and (p.card.name not in outs or (p.card.name in upgrades and counts.get(role, 0) == 0
-                                                             and "wipe" not in pick_roles(p) and not instant_speed(p.card))) and not proven(p.card)
-                                # a quota never costs the deck a finisher (Kokusho, Throne of the God-Pharaoh), a haymaker
-                                # (Back to Basics, Mob Rule), what this commander's tournament lists play (Invigorate in
-                                # Selvala), or a card we don't understand (Opposition, Vicious Shadows): those get asked about
-                                and not is_haymaker(p.card) and "haymaker" not in p.reasons and "tournament" not in p.reasons and "edhrec" not in p.reasons
-                                and "wincon" not in pick_roles(p) and pick_roles(p) - {"wincon"}
-                                and not pick_roles(p) & (scarce | chosen_jobs) and p.score <= avg_score - 0.75  # clearly below the deck's level
-                                # never the plan (Missy's edicts, the Grim Captain's Locker in Brass, Reflector Mage in
-                                # Chulane) for a quota, never a stronger card, never for something 3+ mana dearer
-                                and p.synergy <= 0 and not stronger(p, cand) and not gifts(p, cand, profile)
-                                # instant-speed interaction (Glen Elendra Archmage) is the last thing a deck gives up
-                                and not ("interaction" in pick_roles(p) and instant_speed(p.card))
-                                and "big_mana_payoff" not in p.reasons  # what the commander's mana is for (Apex of Power in Rowan)
-                                # a planeswalker is an engine that keeps giving: a quota never costs one (Oko for a Lotus Petal)
-                                and "Planeswalker" not in p.card.type_line and not p.card.game_changer
-                                and effective_cmc(cand.card, cand.card.tags["roles"]) <= effective_cmc(p.card, p.card.tags["roles"]) + 2
-                                and p.score <= cand.score - 1.5), None)
-                    if out is None:
-                        break
-                    gap = f"Al mazo le falta {label(role)}: tiene {counts.get(role, 0)} y para Bracket {bracket} conviene {targets[role]}."
-                    if out.card.name in upgrades:
-                        swaps = [x for x in swaps if x[0].card.name != out.card.name]
-                        upgrades.discard(out.card.name)
-                    swaps.append((out, cand, [gap] + self.why_weak(out, profile, avg_score),
-                                  [f"Aporta {label(role).lower()}, que es lo que le falta al mazo."] + self.why_better(out, cand)))
-                    n_gap += 1
-                    used.add(cand.card.name)
-                    outs.add(out.card.name)
-                    for r in pick_roles(cand):
-                        counts[r] = counts.get(r, 0) + 1
-                    for r in pick_roles(out):
-                        counts[r] = counts.get(r, 0) - 1
-                    gc_now += cand.card.game_changer - out.card.game_changer
-                    tutors_now += ("tutor" in cand.card.tags["roles"]) - ("tutor" in out.card.tags["roles"])
-                    fill -= 1
+            # 2) the categories the deck is short on (Lucas 11/12: "que ofrezca reemplazos en las categorías flojas…
+            #    solo para reemplazar cartas flojas, y con card draw bueno, no cosas chotas")
+            categories, gap_swaps, dropped = self._category_offers(
+                nonland, cands, role_counts, targets, protected, {w.card.name for w, *_ in swaps}, used, profile,
+                identity, nonbasics, basics_in, cmds, avg_score, gc_now, counted, bracket, upgrade_swaps=swaps)
+            swaps = [x for x in swaps if x[0].card.name not in dropped]
+        else:
+            categories, gap_swaps, _ = self._category_offers(
+                nonland, [], role_counts, targets, protected, set(), set(), profile, identity, nonbasics, basics_in,
+                cmds, avg_score, 0, counted, bracket)
 
         if len(swaps) > MAX_SWAPS:
-            # Lucas: "traerme cosas que no había considerado, no rehacer mi mazo": the clearest few, quota swaps last
-            gap_ = [x for x in swaps if x[2] and x[2][0].startswith("Al mazo le falta")]
-            rest = sorted((x for x in swaps if x not in gap_), key=lambda x: -(x[1].score - x[0].score))
-            swaps = (rest + gap_)[:MAX_SWAPS]
+            # Lucas: "traerme cosas que no había considerado, no rehacer mi mazo": the clearest few
+            swaps = sorted(swaps, key=lambda x: -(x[1].score - x[0].score))[:MAX_SWAPS]
+        # what's missing comes first; the rest are optional upgrades (Lucas: "si el mazo está bien, que lo diga y no
+        # ofrezca nada, a lo sumo algo más eficiente pero como sugerencia")
+        swaps = gap_swaps + swaps
+        verdict = deck_verdict(categories, cuts, weaknesses, illegal, bracket, bool(swaps) and not gap_swaps)
         return {
             "commanders": cmds, "picks": picks, "unknown": unknown, "illegal": illegal,
             "size": sum(resolved.values()), "lands": lands, "avg_cmc": avg, "curve": curve,
             "role_counts": role_counts, "targets": targets, "profile": profile,
             "combos": combos, "almost": almost, "collection_combos": collection_combos, "bracket_estimate": est, "bracket_reasons": est_reasons, "violations": violations,
             "strengths": strengths, "weaknesses": weaknesses, "swaps": swaps, "cuts": cuts, "mana": mana_rows,
+            "categories": categories, "verdict": verdict,
             "weakest": weak_list, "protected": protected, "keep": keep, "notes": notes, "bracket": bracket,
             # B3: the plan is what's left once the cuts break the combos it doesn't allow (else it'd praise a combo it cuts)
             "plan": game_plan(picks, [c for c in combos if bracket != 3 or not any(n in cut_names for n in c.cards)],
                               profile, bracket, lands, cmds),
         }
+
+    def _category_offers(self, nonland: list[Pick], cands: list[Pick], role_counts: dict, targets: dict, protected: dict,
+                         outs: set, used: set, profile: dict, identity, nonbasics: int, basics_in, cmds,
+                         avg_score: float, gc_now: int, counted: tuple, bracket: int,
+                         upgrade_swaps: list | None = None) -> tuple[list[dict], list[tuple], set]:
+        """Each job the bracket and the plan ask for (robo, ramp, interacción…), how the deck stands on it and, for
+        the ones it's short on, the best cards of the collection for that job, each one only in the place of a weak
+        card (Lucas 11/12). Returns the categories and the swaps that fill them."""
+        counts = dict(role_counts)
+        deck = [q.card for q in nonland] + list(cmds)
+        cheat = profile.get("cheat")
+        cap = CATEGORY_MAX_CMC_CEDH if bracket >= 5 else CATEGORY_MAX_CMC
+        tutors_now = counts.get("tutor", 0)
+        # a card an optional upgrade already replaces can still make room for a job the deck has half or less of what
+        # it needs (By Force → a tutor in a Missy with no tutors, rather than → a slightly better removal spell;
+        # Star Compass → card draw in a Winota with 2 of 10, rather than → another mana creature)
+        upgrades = {w.card.name: c.card.name for w, c, *_ in (upgrade_swaps or [])}
+        outs, used = set(outs), set(used)
+        swaps: list[tuple] = []
+        dropped: set = set()
+
+        def ecmc(c: Card) -> float:
+            return effective_cmc(c, c.tags["roles"])
+
+        def good(cand: Pick, role: str) -> bool:
+            """Good for the job, not just "it draws a card": at least the deck's own level, efficient, and either a
+            proven card or one that really works with this commander (an underdog with synergy)."""
+            c = cand.card
+            if cand.card.name in used or role not in pick_roles(cand) or set(cand.reasons) & DUD_REASONS:
+                return False
+            if set(cand.reasons) & {"anti_plan", "own_gy", "own_board", "creature_prot", "anti_hug", "color_hoser"}:
+                return False
+            if role == "wincon" and cand.synergy < CATEGORY_WINCON_SYNERGY:
+                return False  # a finisher has to come out of the deck's plan (Lucas 7/12), not a generic one
+            if cand.score < avg_score or c.tags["power"] < CATEGORY_POWER or not (proven(c) or cand.synergy >= 1.0):
+                return False  # "card draw bueno, no cosas chotas"
+            if ecmc(c) > cap[role] and not cheat_fits(c, cheat):
+                return False
+            if role == "draw" and not real_draw(c):
+                return False  # a cantrip (Mind Stone's one card) or a rummage (Birgi) isn't what a deck short on cards needs
+            if role == "draw" and (m := LOOT_RE.search(c.text)) and NUM.get(m.group(1), 0) <= NUM.get(m.group(2), 0) \
+                    and not REPEAT_RE.search(c.text):
+                return False  # nor a loot (Faithless Looting): it trades cards, it doesn't add them
+            if feeds_opponents(c) and "wheels" not in profile.get("themes", {}):
+                return False
+            if c.game_changer and gc_now >= br.RULES[bracket]["max_game_changers"]:
+                return False
+            if "tutor" in c.tags["roles"] and tutors_now >= br.RULES[bracket]["max_tutors"]:
+                return False
+            others = [d for d in deck]
+            return not self_conflict(c, others, identity, nonbasics) and not unmet_need(c, others, basics_in)
+
+        def chosen_jobs() -> set:
+            # a job the deck clearly chose (Lucas' Thrasios: five hatebears) isn't cut to fill another one
+            return {r for r in ("stax", "tutor", "interaction", "draw", "ramp")
+                    if (n := sum(r in pick_roles(q) for q in nonland if q.card.name not in outs)) >= 3
+                    and n >= 2 * targets.get(r, 0)}
+
+        def weak(p: Pick, scarce: set, jobs: set, empty: bool = False) -> bool:
+            """A card that can leave to make room: below the deck's level, off-plan, and not doing a job the deck
+            needs. Never the commander's plan, a finisher, a staple, a planeswalker or what you protect."""
+            c, roles = p.card, pick_roles(p) - {"wincon"}
+            if c.name in protected or (c.name in outs and not (c.name in upgrades and empty)) or proven(c) or c.game_changer or "Planeswalker" in c.type_line:
+                return False
+            if is_haymaker(c) or "wincon" in pick_roles(p) or set(p.reasons) & {"haymaker", "tournament", "edhrec", "big_mana_payoff"}:
+                return False
+            if p.synergy > 0 or roles & (scarce | jobs) or ("interaction" in roles and instant_speed(c)):
+                return False
+            # a card we don't know a job for (Bedlam in Arabella, Opposition in Xyris) gets asked about, never cut
+            return bool(roles) and p.score <= avg_score - 0.75
+
+        def pairs(out: Pick, cand: Pick) -> bool:
+            if cand.score < out.score + 1.5 or stronger(out, cand) or gifts(out, cand, profile):
+                return False
+            if ecmc(cand.card) > ecmc(out.card) + 2:
+                return False  # the curve is part of the plan (Sandstone Oracle for a 2-mana spell, even in Atla)
+            if pick_roles(out) & {"interaction", "wipe"} and hits_creatures(out.card) and not hits_creatures(cand.card) \
+                    and pick_roles(cand) & {"interaction", "wipe"}:
+                return False
+            return keeps_count(out, cand, counted)
+
+        cats = {}
+        for r in CATEGORY_ROLES:
+            t, n = targets.get(r, 0), counts.get(r, 0)
+            if t <= 0:
+                continue
+            status = "floja" if t - n >= 2 else "justa" if n < t else "bien"
+            cats[r] = {"role": r, "label": ROLE_LABEL[r], "have": n, "target": t, "status": status,
+                       "rows": [], "options": [], "note": ""}
+        # the emptiest job first, relative to what the bracket asks (0/4 tutors before 5/10 draw); on a tie, the
+        # order of GAP_ROLES (a Missy with no tutors and no draw gets the tutor first: Lucas 3/12)
+        prio = GAP_ROLES + [r for r in CATEGORY_ROLES if r not in GAP_ROLES]
+        order = sorted((r for r, c in cats.items() if c["status"] == "floja"),
+                       key=lambda r: (-(cats[r]["target"] - cats[r]["have"]) / cats[r]["target"], prio.index(r)))
+        n_rows = 0
+        for r in order:
+            cat = cats[r]
+            deficit = cat["target"] - counts.get(r, 0)
+            if deficit < 2:
+                fills = [c.card.name for _, c, *_ in swaps if r in pick_roles(c)]
+                cat["note"] = ("Se completa con " + ", ".join(fills) + ", que te sugiero en otra categoría.") if fills else ""
+                continue
+            options = [c for c in cands if good(c, r)][:8]
+            cat["options"] = options[:CATEGORY_OPTIONS]
+            if not options:
+                cat["note"] = f"No encontré en tu colección {ROLE_LABEL[r].lower()} de calidad que entre en este mazo."
+                continue
+            want = 1 if deficit < CATEGORY_TWO_ROWS else CATEGORY_ROWS
+            scarce = {x for x in CATEGORY_ROLES if counts.get(x, 0) <= targets.get(x, 0)}
+            jobs = chosen_jobs()
+            for out in sorted(nonland, key=lambda p: p.score):
+                if len(cat["rows"]) >= want or n_rows >= MAX_GAP_ROWS:
+                    break
+                if not weak(out, scarce, jobs, empty=counts.get(r, 0) <= cat["target"] // 2):
+                    continue
+                fit = [c for c in options if c.card.name not in used and pairs(out, c)]
+                if not fit:
+                    continue
+                cand = fit[0]
+                if out.card.name in upgrades:
+                    dropped.add(out.card.name)
+                    used.discard(upgrades.pop(out.card.name))
+                cat["rows"].append((out, fit[:CATEGORY_OPTIONS]))
+                why = [f"Al mazo le falta {label(r)}: tiene {counts.get(r, 0)} y para Bracket {bracket} conviene {cat['target']}."]
+                swaps.append((out, cand, why + self.why_weak(out, profile, avg_score),
+                              [f"Aporta {label(r).lower()}, que es lo que le falta al mazo."] + self.why_better(out, cand)))
+                used.add(cand.card.name)
+                outs.add(out.card.name)
+                n_rows += 1
+                for x in pick_roles(cand):
+                    counts[x] = counts.get(x, 0) + 1
+                for x in pick_roles(out):
+                    counts[x] = counts.get(x, 0) - 1
+                gc_now += cand.card.game_changer - out.card.game_changer
+                tutors_now += ("tutor" in cand.card.tags["roles"]) - ("tutor" in out.card.tags["roles"])
+            if not cat["rows"]:
+                cat["note"] = ("Las cartas flojas que podían salir ya van para otra categoría que está más vacía: "
+                               if n_rows else "No hay cartas flojas para hacerle lugar sin tocar el plan ni otro rol que necesitás: ") \
+                    + "si querés sumar, estas son las mejores de tu colección."
+        return list(cats.values()), swaps, dropped
 
     def _bracket3_cuts(self, picks: list[Pick], cmds, combos: list[Combo], cands: list[Pick], floor: float = 0.0) -> list[tuple]:
         """Cards to take out so the deck fits Bracket 3, each with why and a replacement from the collection."""

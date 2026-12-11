@@ -562,12 +562,47 @@ function bindFullList(a) {
     e.changes = e.changes.filter((c) => c.out !== s.out.name).concat([{ out: s.out.name, in: Object.assign({}, s.in, { why_in: s.better }), auto: false }]);
     setEdit(a, e); rerender(); toast(`Anotado en «Tus cambios»: ${s.out.name} → ${s.in.name}`);
   });
+  $$("[data-cat-opt]", v).forEach((b) => b.onclick = () => {
+    const [ci, ri, oi] = b.dataset.catOpt.split(":").map(Number);
+    S.catPick = Object.assign({}, S.catPick, { [`${S.plan}:${ci}:${ri}`]: oi }); rerender();
+  });
+  $$("[data-cat-apply]", v).forEach((b) => b.onclick = () => {
+    const P = (a.plans || {})[S.plan] || a; const [ci, ri] = b.dataset.catApply.split(":").map(Number);
+    const row = P.categories[ci].rows[ri]; const opt = row.options[(S.catPick || {})[`${S.plan}:${ci}:${ri}`] || 0];
+    e.changes = e.changes.filter((c) => c.out !== row.out.name).concat([{ out: row.out.name, in: Object.assign({}, opt, { why_in: [`Aporta ${P.categories[ci].label.toLowerCase()}, que es lo que le falta al mazo.`] }), auto: false }]);
+    setEdit(a, e); rerender(); toast(`Anotado en «Tus cambios»: ${row.out.name} → ${opt.name}`);
+  });
   const cp = $("#flCopy"); if (cp) cp.onclick = () => copy(editedList(a, e), "Lista con tus cambios copiada: pegala en Archidekt o Moxfield");
   const re = $("#flReanalyze"); if (re) re.onclick = () => {
     $("#deckText").value = editedList(a, e);
     setEdit(a, { marks: e.marks, changes: [] });
     $("#analyzeBtn").click();
   };
+}
+/* weak categories (Lucas 11/12): what the deck lacks for the bracket, and good cards for it, only for weak cards */
+function categoriesBox(P, E) {
+  const cats = (P.categories || []);
+  const short = cats.filter((c) => c.status === "floja");
+  if (!cats.length) return "";
+  const pill = (c) => `<span class="chip ${c.status === "floja" ? "bad" : c.status === "justa" ? "" : "good"}" title="${c.status === "floja" ? "Le falta" : c.status === "justa" ? "Justo" : "Bien"}">${c.status === "floja" ? "⚠" : c.status === "justa" ? "≈" : "✓"} ${esc(c.label)} ${c.have}/${c.target}</span>`;
+  const card = (x, extra) => { CARDS.set(x.name, x); return `<div data-card="${esc(x.name)}" ${extra || ""}><img src="${x.image}" loading="lazy"></div>`; };
+  return `<h3>Categorías</h3><div class="chips cat-pills">${cats.map(pill).join("")}</div>
+    ${short.map((c) => {
+      const ci = cats.indexOf(c);
+      const rows = c.rows.filter((r) => E.marks[r.out.name] !== "keep");
+      return `<div class="box cat"><h4>${esc(c.label)}: tenés ${c.have}, para este bracket conviene ${c.target}</h4>
+        ${c.note ? `<p class="muted small">${esc(c.note)}</p>` : ""}
+        ${rows.map((r) => {
+          const ri = c.rows.indexOf(r); const pick = (S.catPick || {})[`${S.plan}:${ci}:${ri}`] || 0; const o = r.options[pick] || r.options[0];
+          return `<div class="swap">${card(r.out, 'class="out"')}<div class="arrow">→</div>${card(o)}
+            <div><b>Sacá ${esc(r.out.name)}</b><ul class="why"><li>Es de las más flojas del mazo y no hace nada que le falte.</li></ul>
+            <b>Poné ${esc(o.name)}</b> ${o.underdog ? "⭐" : ""}${o.proxy === "dual" ? ' <span class="chip">🖨 proxy</span>' : ""}
+            ${r.options.length > 1 ? `<div class="chips">${r.options.map((x, oi) => `<span class="chip btnlike ${oi === pick ? "on" : ""}" data-cat-opt="${ci}:${ri}:${oi}">${esc(x.name)}</span>`).join("")}</div>` : ""}
+            <button class="btn sm primary" data-cat-apply="${ci}:${ri}">Aplicar este cambio</button> <button class="btn sm" data-keep="${esc(r.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
+        }).join("")}
+        ${!c.rows.length && c.options.length ? `<div class="cat-opts">${c.options.map((x) => card(x)).join("")}</div>` : ""}
+      </div>`;
+    }).join("")}`;
 }
 function renderAnalysis() {
   const a = S.analysis; const v = $("#analysisView");
@@ -578,6 +613,7 @@ function renderAnalysis() {
   if (!S.plan || !(a.plans || {})[S.plan]) S.plan = String(a.target || S.bracket);
   const P0 = (a.plans || {})[S.plan] || a;  // the proposal for the bracket you want to take the deck to
   const P = Object.assign({}, P0, { swaps: P0.swaps.map((s, i) => Object.assign({ i }, s)).filter((s) => E.marks[s.out.name] !== "keep") });
+  const optSwaps = P.swaps.filter((s) => !s.gap);
   const planHelp = { 3: "Casual potenciado: hasta 3 Game Changers, sin infinitos de 2 cartas ni destrucción de tierras.",
     4: "Optimizado: cualquier carta legal, mejores cartas para tu plan.", 5: "cEDH: velocidad, maná rápido, tutores, interacción barata y combos compactos." };
   v.innerHTML = `
@@ -613,14 +649,16 @@ function renderAnalysis() {
         <div><b>Sacá ${esc(c.out.name)}</b><ul class="why"><li>${esc(c.why)}</li></ul>
         ${c.in ? `<b>Poné ${esc(c.in.name)}</b> ${c.in.underdog ? "⭐" : ""}<ul class="why good"><li>De tu colección, hace un trabajo parecido y entra en Bracket 3.</li></ul>` : `<ul class="why good"><li>Reemplazala por una tierra básica.</li></ul>`}</div></div>`;
     }).join("")}` : ""}
-    ${P.swaps.length ? `<h3>Cambios sugeridos con cartas de tu colección</h3><p class="muted small">Si alguna está ahí por algo, tocá «Explicar por qué la juego», escribí tu motivo y no la vuelvo a sugerir para este comandante. Tu explicación queda guardada.</p>${P.swaps.map((s) => {
+    ${P.verdict && P.verdict.text ? `<div class="alert ${P.verdict.ok ? "good" : "warn"} verdict">${P.verdict.ok ? "✅ " : ""}${esc(P.verdict.text)}</div>` : ""}
+    ${categoriesBox(P, E)}
+    ${optSwaps.length ? `<details class="box optional" style="margin:14px 0" ${P.verdict && P.verdict.ok ? "" : "open"}><summary style="color:var(--text)">Mejoras opcionales de eficiencia (${optSwaps.length}): no hacen falta, son por si querés</summary><p class="muted small">Si alguna está ahí por algo, tocá «Explicar por qué la juego», escribí tu motivo y no la vuelvo a sugerir para este comandante. Tu explicación queda guardada.</p>${optSwaps.map((s) => {
       CARDS.set(s.out.name, s.out); CARDS.set(s.in.name, s.in);
       return `<div class="swap"><div class="out" data-card="${esc(s.out.name)}"><img src="${s.out.image}" loading="lazy"></div><div class="arrow">→</div>
         <div data-card="${esc(s.in.name)}"><img src="${s.in.image}" loading="lazy"></div>
         <div><b>Sacá ${esc(s.out.name)}</b><ul class="why">${s.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <b>Poné ${esc(s.in.name)}</b> ${s.in.underdog ? "⭐" : ""}${s.in.proxy === "dual" ? ' <span class="chip" title="No la tenés: dual original, tu mesa acepta proxy">🖨 proxy</span>' : ""}<ul class="why good">${(s.better.length ? s.better : ["Puntaje más alto en general."]).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
         <button class="btn sm primary" data-apply="${s.i}">Aplicar este cambio</button> <button class="btn sm" data-keep="${esc(s.out.name)}">Explicar por qué la juego</button><div class="keep-form" hidden></div></div></div>`;
-    }).join("")}` : ""}
+    }).join("")}</details>` : ""}
     ${P.weakest.length ? `<h3>Las cartas más flojas, según la app</h3><div class="weak-list">${P.weakest.map((c) => {
       CARDS.set(c.name, c);
       return `<div class="weak"><div data-card="${esc(c.name)}"><img src="${c.image}" loading="lazy"></div><div><b>${esc(c.name)}</b>
