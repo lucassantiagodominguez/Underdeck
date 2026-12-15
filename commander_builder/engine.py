@@ -152,9 +152,11 @@ def combo_order(c: Combo, cmd_names, value: float) -> tuple:
                else f"{loop} cartas") + (" + payoff" if pay else "")
     # Sharuum + Metamorph + a drain is a commander + 1 line: right after the ones that need nothing else (Lucas)
     n = loop + (0.5 if on_cmd else 1.0) * pay  # elsewhere the payoff is one more card to find
-    # within the same number of pieces, the better line wins (combo_value already rewards using the commander):
-    # Thoracle + Consultation beats Tasigur + Mind Over Matter + "four enchantments" (Lucas)
-    return (not c.wins, n, -value, not on_cmd)
+    # with the same number of pieces, the commander's own line goes first: it's the deck's plan and it's always there
+    # (Kenrith + Altar of Dementia + Peregrine Drake over Consultation + Oracle; Lucas 7/12: the win comes out of the
+    # plan, not the same Thoracle in every deck). Then the better line. Generic extra pieces count as pieces, so
+    # Thoracle + Consultation still beats Tasigur + Mind Over Matter + "four enchantments" (Lucas)
+    return (not c.wins, n, not on_cmd, -value)
 
 
 def pick_alternatives(ranked: list[Combo], taken: list[Combo], cmd_names, short: int = 6, long: int = 4) -> list[Combo]:
@@ -887,6 +889,12 @@ def tourney_confidence(profile: dict) -> float:
     return max((w[n] / r[n] for n in w if r.get(n)), default=0.0)
 
 
+# data first (blind battery, Lucas 15/12): a commander's EDHREC page lists ~250 cards its players build with. A card
+# that isn't there has only the rules' word for its synergy: it keeps part of it, less if almost nobody plays it at all
+EDHREC_PAGE_MIN = 100  # cards listed on the commander's page: below this there's no page to vouch for anything
+UNVETTED_RANK = 3000   # general EDHREC rank past which an off-page card is obscure
+UNVETTED_KEEP = 0.5
+UNVETTED_KEEP_OBSCURE = 0.25
 EDHREC_WEIGHT = 3.0  # Lucas (8/12): "primero buscar online y después completar con las rules"
 
 
@@ -904,6 +912,76 @@ def edhrec_weights(cmds, bracket: int, log=None) -> tuple[dict, dict]:
     except Exception:
         return {}, {}
     return {n: round(s * d["confidence"], 3) for n, s in d["synergy"].items() if s >= 0.2}, d["rates"]
+
+
+# EDHREC's theme tags -> Underdeck themes. A tag that names a creature type ("myr", "vampires") is typal instead
+EDHREC_TAG_THEME = {
+    "mill": "mill", "self-mill": "graveyard", "dredge": "graveyard", "graveyard": "graveyard", "reanimator": "reanimator",
+    "aristocrats": "aristocrats", "sacrifice": "aristocrats", "tokens": "tokens", "go-wide": "tokens", "populate": "tokens",
+    "treasure": "treasure", "artifacts": "artifacts", "affinity": "artifacts", "improvise": "artifacts",
+    "thopters": "artifact_tokens", "servos": "artifact_tokens", "clues": "artifact_tokens", "food": "artifact_tokens",
+    "enchantress": "enchantments", "auras": "voltron", "equipment": "voltron", "voltron": "voltron",
+    "plus-1-plus-1-counters": "counters", "counters-matter": "counters", "proliferate": "counters",
+    "minus-1-minus-1-counters": "minus_counters", "spellslinger": "spellslinger", "prowess": "spellslinger",
+    "spell-copy": "spellslinger", "storm": "storm", "landfall": "landfall", "lands-matter": "landfall", "blink": "blink",
+    "etb": "blink", "lifegain": "lifegain", "lifedrain": "life_loss", "wheels": "wheels", "discard": "discard",
+    "self-discard": "discard", "madness": "discard", "big-mana": "big_mana", "power-matters": "big_power",
+    "topdeck": "topdeck", "infect": "infect", "planeswalkers": "superfriends", "group-slug": "group_slug",
+    "vehicles": "vehicles", "die-roll": "dice", "morph": "face_down", "villainous-choice": "villainous",
+    "legends": "legends", "historic": "legends", "stax": "stax", "prison": "stax", "forced-combat": "goad",
+    "attack-triggers": "attack", "extra-combats": "attack",
+}
+TAG_PLAN_SHARE = 0.12  # a tag this share of the commander's tagged decks use is its plan (or the top tag)
+
+
+def edhrec_tags(cmds, bracket: int) -> dict:
+    """{tag: share} of this commander's decks on EDHREC (empty offline). Read from the same cached page."""
+    import os
+    if os.environ.get("UNDERDECK_NO_TOURNEY") or os.environ.get("UNDERDECK_NO_EDHREC"):
+        return {}
+    from .edhrec_meta import commander_cards
+    try:
+        return commander_cards([c.name for c in cmds], bracket).get("tags") or {}
+    except Exception:
+        return {}
+
+
+def apply_edhrec_tags(profile: dict, tags: dict) -> tuple[dict, list[str]]:
+    """Data first (Lucas 15/12): what most of the commander's players build around is its plan, even where the rules
+    can't read it from the text (Phenax: mill; Urtet: Myr). A creature type the rules read from the text that its
+    players never build around isn't a typal deck (Volo cares about creature types it does NOT share)."""
+    from .carddb import CREATURE_TYPES
+    from .roles import _singular
+    if len(tags) < 5:
+        return profile, []
+    top = max(tags.values())
+    plan = [t for t, s in tags.items() if s >= TAG_PLAN_SHARE or s == top]
+    themes, typal, weight, found = dict(profile["themes"]), set(profile.get("typal") or ()), dict(profile.get("typal_weight") or {}), []
+    for t in plan:
+        th = EDHREC_TAG_THEME.get(t)
+        ty = _singular(t.replace("-", " ").split()[-1]).capitalize()
+        if th:
+            old = themes.get(th) or {"enabler": 0.0, "payoff": 0.0}
+            if old.get("payoff", 0) < 1.0:
+                found.append(th)
+            # as strong as a plan learned from the key cards, weaker than the commander's own text: the key cards
+            # already get EDHREC's push, the tag only lets the rules find more of the same (blind battery)
+            themes[th] = dict(old, enabler=max(old.get("enabler", 0), 0.5), payoff=max(old.get("payoff", 0), 1.0))
+        elif ty in CREATURE_TYPES and "-" not in t:
+            if ty not in typal:
+                found.append(f"typal:{ty}")
+            typal.add(ty)
+            weight[ty] = max(weight.get(ty, 0), 2.0)
+    tag_types = {_singular(t).capitalize() for t in tags if "-" not in t}
+    for ty in list(typal):
+        if ty not in tag_types:
+            typal.discard(ty)
+            weight[ty] = min(weight.get(ty, 0), 0.5)
+    if not found and typal == set(profile.get("typal") or ()):
+        return profile, []
+    prof = dict(profile, themes=themes, typal=typal, typal_weight=weight, edhrec_tags=plan)
+    names = [label(t) if not t.startswith("typal:") else t[6:] for t in found]
+    return prof, (["Plan según los mazos de tu comandante en EDHREC: " + ", ".join(names) + "."] if names else [])
 
 
 def tourney_weights(cmds, log=None) -> tuple[dict, dict]:
@@ -972,6 +1050,15 @@ class Engine:
                 # With synergy it's pulled half as much: a real underdog still gets in on what it does here
                 down = POP_DOWN[self.bracket]
                 base_power += (down if syn < 1.0 else down / 2) * (pop - base_power)
+        # data first (Lucas 15/12): when this commander's EDHREC page exists and a card isn't on it, the synergy the
+        # rules read is a claim its players don't back: Skullclamp, Idol of Oblivion or Mask of Memory in dozens of decks
+        # that don't play them, a vanilla fatty for Kaalia, a random equipment for Sram. A real underdog keeps part of it
+        rates = profile.get("edhrec_rates") or {}
+        # only when building: in your own deck an off-page card is your choice, not a claim (Lucas 5/12: respect the plan)
+        unvetted = profile.get("vet_offpage") and len(rates) >= EDHREC_PAGE_MIN and card.name not in rates and not card.is_land
+        keep = (UNVETTED_KEEP_OBSCURE if (card.edhrec_rank or 10**6) > UNVETTED_RANK else UNVETTED_KEEP) if unvetted else 1.0
+        if syn > 0:
+            syn *= keep
         cheat = profile.get("cheat")
         bonus = 0.0
         big = profile["themes"].get("big_mana") or {}
@@ -998,7 +1085,7 @@ class Engine:
                 paid += max(0.0, cmc - 5) * 0.5  # power_score's own "expensive" penalty
             else:
                 paid = max(0.0, cmc - 5) * 0.5
-            bonus = round(paid + b, 2)
+            bonus = round(paid + b * keep, 2)
             syn += 1.0
             if cheat.get("fixed_pt"):
                 reasons = reasons + ["recur_target"]
@@ -1172,10 +1259,12 @@ class Engine:
         profile["tourney"], profile["tourney_rates"] = tourney_weights(cmds, self.log)
         profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
         self._profile_edhrec = profile["edhrec"]
+        profile["vet_offpage"] = True  # building: see score(). Analysis doesn't, your off-page cards are your choice
         if themes is None:
+            profile, tagged = apply_edhrec_tags(profile, edhrec_tags(cmds, bracket))
             profile, learned = learn_plan(profile, self.db)
-            if learned:
-                self.log(learned[0])
+            for note in tagged + learned:
+                self.log(note)
         rules = br.RULES[bracket]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds, profile)
         targets = plan_targets(targets, profile)
@@ -1708,9 +1797,10 @@ class Engine:
         profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
         self._profile_edhrec = profile["edhrec"]
         if themes is None:
+            profile, tagged = apply_edhrec_tags(profile, edhrec_tags(cmds, bracket))
             profile, learned = learn_plan(profile, self.db)
-            if learned:
-                self.log(learned[0])
+            for note in tagged + learned:
+                self.log(note)
         p_out = self.score(out, profile)
         rules = br.RULES[bracket]
         gcs = sum(c.game_changer for c in cards)
@@ -1828,9 +1918,10 @@ class Engine:
         profile["edhrec"], profile["edhrec_rates"] = edhrec_weights(cmds, bracket, self.log)
         self._profile_edhrec = profile["edhrec"]
         if themes is None:
+            profile, tagged = apply_edhrec_tags(profile, edhrec_tags(cmds, bracket))
             profile, learned = learn_plan(profile, self.db)
-            if learned:
-                self.log(learned[0])
+            for note in tagged + learned:
+                self.log(note)
         picks = [self.score(c, profile) for c in cards if c]
         nonland = [p for p in picks if not p.card.is_land]
         targets, cmd_notes = commander_targets(TARGETS[bracket], cmds, profile)

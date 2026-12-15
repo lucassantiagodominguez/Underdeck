@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import time
 
 from .carddb import CACHE_DIR, WEB, http_get
@@ -19,7 +20,8 @@ MIN_DECKS = 25  # a bracket page with fewer lists than this is noise: use the co
 def slug(names: list[str]) -> str:
     """EDHREC's page name: lower case, no punctuation, partners joined in alphabetical order."""
     def one(n):
-        n = n.split(" // ")[0].lower().replace("'", "").replace(",", "")
+        n = unicodedata.normalize("NFKD", n.split(" // ")[0]).encode("ascii", "ignore").decode()  # Éowyn -> eowyn
+        n = n.lower().replace("'", "").replace(",", "")
         return re.sub(r"[^a-z0-9]+", "-", n).strip("-")
     return "-".join(one(n) for n in sorted(names))
 
@@ -38,6 +40,13 @@ def _get(url: str) -> dict | None:
         return json.loads(http_get(url, headers={"User-Agent": "Mozilla/5.0 (Underdeck)"}, timeout=30))
     except Exception:
         return None
+
+
+def _tags(d: dict) -> dict:
+    """The page's themes (EDHREC tags: "mill", "clones", "myr"…) as the share of the commander's decks that use them."""
+    links = ((d or {}).get("panels") or {}).get("taglinks") or []
+    total = sum(t.get("count") or 0 for t in links)
+    return {t["slug"]: round((t.get("count") or 0) / total, 3) for t in links if t.get("slug") and total}
 
 
 def _parse(d: dict) -> tuple[dict, dict, int]:
@@ -63,13 +72,17 @@ def commander_cards(names: list[str], bracket: int, max_age_days: int = 7) -> di
     key = slug(names)
     cache = CACHE_DIR / "edhrec_cmd" / f"{key}_{bracket}.json"
     if not WEB and cache.exists() and time.time() - cache.stat().st_mtime < max_age_days * 86400:
-        return json.loads(cache.read_text())
-    out = {"synergy": {}, "rates": {}, "decks": 0, "confidence": 0.0}
+        cached = json.loads(cache.read_text())
+        if "tags" in cached:  # older caches have no themes: read the page again
+            return cached
+    out = {"synergy": {}, "rates": {}, "decks": 0, "confidence": 0.0, "tags": {}}
     base = f"https://json.edhrec.com/pages/commanders/{key}"
     for url in (f"{base}/{VARIANT.get(bracket, 'optimized')}.json", f"{base}.json"):
-        syn, rate, decks = _parse(_get(url))
+        page = _get(url)
+        syn, rate, decks = _parse(page)
         if syn and (decks >= MIN_DECKS or url.endswith(f"{key}.json")):
-            out = {"synergy": syn, "rates": rate, "decks": decks, "confidence": round(min(1.0, decks / 100), 2)}
+            out = {"synergy": syn, "rates": rate, "decks": decks, "confidence": round(min(1.0, decks / 100), 2),
+                   "tags": _tags(page)}
             break
     if out["synergy"] and not WEB:
         try:

@@ -393,3 +393,23 @@ En el Thrasios de Lucas el plan de juego marcaba como «sin rol» a Bloom Tender
 - `narrow_parts`: el texto tribal que cuenta o dispara sobre la propia carta («whenever one or more Pirates you control», «for each Elf on the battlefield») no es estrecho si la carta es de ese tipo. Malcolm hace Treasures solo y Priest of Titania da al menos {G}.
 - Análisis: un permanente que da maná todos los turnos (un Signet, Malcolm) no se cambia por un ritual de una vez (Dark Ritual), igual que un planeswalker no se cambia por un hechizo que hace lo mismo una vez (`one_shot_for_engine`).
 - `gameplan`: los hechizos de turno extra (`bracket.is_extra_turn`) y los cantrips de 1 maná con scry o «look at the top» y «draw a card» (`gameplan.cantrip`) no cuentan como «sin rol». Esto no les da el rol de robo, así que no cambia los cupos al armar.
+
+## Batería ciega y datos primero (15/12/2026)
+
+Lucas: «estamos trabajando mazo por mazo, carta por carta». Diagnóstico: casi no hay cartas con nombre en el código, pero
+cada caso nuevo se arreglaba con otra regla de texto o perilla de peso, medida solo contra comandantes ya conocidos.
+
+- **Batería ciega** (`tests/blind/`, `tests/test_bateria_ciega.py`, `tools/bateria_ciega.py`): 62 comandantes que las
+  reglas nunca vieron, armados en B4 con la colección de Lucas y medidos contra una copia congelada de su página de
+  EDHREC (`tools/blind_snapshot.py fetch` la renueva). Dos grupos: *ajuste* (los que se miran al arreglar) y *control*
+  (elegidos al azar, no se miran uno por uno). Un cambio vale si mejora en los dos. Métricas: cartas clave del comandante
+  que Lucas tiene y entran; cartas oscuras fuera de la página; porcentaje fuera de la página; líneas de combo propias
+  del comandante ofrecidas y armadas. Se mide con datos (como online) y solo con reglas (offline).
+- **Carta fuera de la página** (`score`, solo al armar): si el comandante tiene página en EDHREC y la carta no está, la
+  sinergia que leen las reglas queda en la mitad (un cuarto si además casi nadie la juega). Al analizar tus mazos no se
+  aplica: ahí es tu elección.
+- **Temas de EDHREC** (`apply_edhrec_tags`): los temas que usan los mazos del comandante (mill, clones, Myr…) entran al
+  plan como un tema aprendido; un tribal que leyeron las reglas y nadie arma se descarta (Volo).
+- **Combos**: con igual cantidad de piezas, primero la línea del propio comandante.
+
+Medido (clave / oscuras / fuera): ajuste 0.795/95/0.36 → 0.835/28/0.28; control 0.736/103/0.36 → 0.786/22/0.28.
