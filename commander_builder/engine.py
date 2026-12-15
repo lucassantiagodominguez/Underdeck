@@ -1252,9 +1252,13 @@ class Engine:
         almost: list[Combo] = []
         ok: list[Combo] = []
         try:
-            cand = [p.card.name for p in spells] + [p.card.name for p in lands]
+            # every nonland card, also the ones whose text does nothing alone (DUD_REASONS): a "narrow" card can be a
+            # piece of a combo with the commander (Wanderwine Prophets champions Inalla's token copy: infinite turns,
+            # Lucas 15/12). Only the combo path can add them; they never fill a role slot
+            nonland = sorted((p for p in picks_all.values() if not p.card.is_land), key=lambda p: -p.score)
+            cand = [p.card.name for p in nonland] + [p.card.name for p in lands]
             if len(cand) > 600 and not combos_offline():  # the online API takes 600 cards: keep the best ones
-                cand = [p.card.name for p in spells[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
+                cand = [p.card.name for p in nonland[:585]] + [p.card.name for p in lands if 'ramp' in p.card.tags['roles']][:15]
             # mana sinks that win with infinite mana (Faerie Mastermind, Walking Ballista): the best ones in the pool
             sinks = [p.card for p in spells if winning_sink(p.card) is not None][:5]
             res_c = find_combos(cand, [c.name for c in cmds])
