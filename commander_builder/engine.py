@@ -142,6 +142,9 @@ def combo_pieces(c: Combo, cmd_names) -> int:
     return sum(n not in cmd_names for n in c.cards) + len(c.requires)
 
 
+COMBO_OWN_EDGE = 2.5  # blind battery 15/12: Kenrith's line was 1.3 behind Thoracle, Tasigur's 4.0
+
+
 def combo_order(c: Combo, cmd_names, value: float) -> tuple:
     """Sort key (smaller first). Lucas's order: commander + 1 card, then 2 cards, then 3; winning lines first."""
     n = combo_pieces(c, cmd_names)
@@ -152,11 +155,11 @@ def combo_order(c: Combo, cmd_names, value: float) -> tuple:
                else f"{loop} cartas") + (" + payoff" if pay else "")
     # Sharuum + Metamorph + a drain is a commander + 1 line: right after the ones that need nothing else (Lucas)
     n = loop + (0.5 if on_cmd else 1.0) * pay  # elsewhere the payoff is one more card to find
-    # with the same number of pieces, the commander's own line goes first: it's the deck's plan and it's always there
-    # (Kenrith + Altar of Dementia + Peregrine Drake over Consultation + Oracle; Lucas 7/12: the win comes out of the
-    # plan, not the same Thoracle in every deck). Then the better line. Generic extra pieces count as pieces, so
-    # Thoracle + Consultation still beats Tasigur + Mind Over Matter + "four enchantments" (Lucas)
-    return (not c.wins, n, not on_cmd, -value)
+    # with the same number of pieces, the commander's own line gets an edge: it's the deck's plan and it's always there
+    # (Kenrith + Viscera Seer + Great Whale over Consultation + Oracle; Lucas 7/12: the win comes out of the plan, not the
+    # same Thoracle in every deck). A much cleaner line still wins: Thoracle + Consultation over Tasigur + Mind Over
+    # Matter + Sanctum Weaver (Lucas)
+    return (not c.wins, n, -(value + COMBO_OWN_EDGE * on_cmd), not on_cmd)
 
 
 def pick_alternatives(ranked: list[Combo], taken: list[Combo], cmd_names, short: int = 6, long: int = 4) -> list[Combo]:

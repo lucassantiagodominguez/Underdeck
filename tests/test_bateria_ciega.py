@@ -90,7 +90,7 @@ def test_edhrec_tags_set_the_plan_and_drop_false_typal():
 def test_commander_line_before_generic_line(db, combos_loaded):
     from commander_builder.combos import Combo
     from commander_builder.engine import combo_order
-    own = Combo("1", ("Kenrith, the Returned King", "Altar of Dementia", "Peregrine Drake"), ("Win the game",), 7, "", "")
+    own = Combo("1", ("Kenrith, the Returned King", "Viscera Seer", "Great Whale"), ("Win the game",), 7, "", "")
     generic = Combo("2", ("Demonic Consultation", "Thassa's Oracle"), ("Win the game",), 3, "", "")
     cmd = {"Kenrith, the Returned King"}
-    assert combo_order(own, cmd, 0.0) < combo_order(generic, cmd, 10.0)
+    assert combo_order(own, cmd, 9.06) < combo_order(generic, cmd, 10.38)  # values measured in the Kenrith build
