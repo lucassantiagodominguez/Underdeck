@@ -1074,7 +1074,7 @@ class Engine:
         if hay:
             reasons = reasons + ["haymaker"]
             if self.bracket < 5:
-                bonus += 1.0  # it wins or breaks the game: worth a slot even if it's expensive
+                bonus += 1.0 * keep  # it wins or breaks the game: worth a slot even if it's expensive
         if cheat_fits(card, cheat):
             b = bomb_score(card) + (1.0 if is_haymaker(card) else 0.0)
             if cheat.get("fixed_pt"):  # it comes back as a fixed-size body: only its abilities matter
@@ -1165,7 +1165,7 @@ class Engine:
                     and card.cmc <= 2 and len(set(card.produced_mana) & set(ident)) >= 2:
                 total += 0.6  # a Talisman or Signet fixes the colors a colorless rock doesn't
             if self.bracket >= 4 and "stax" in roles and effective_cmc(card, card.tags["roles"]) <= 5:
-                total += 1.2
+                total += 1.2 * keep  # off this commander's page, a lock piece is a generic push (blind battery)
             if (profile["themes"].get("permanent_recast") or {}).get("payoff") and re.search(r"Instant|Sorcery", card.type_line) \
                     and not roles & {"counter", "protection", "tutor"}:
                 total -= 0.5  # Muldrotha recasts permanents only: a spell is used once, a permanent again and again
@@ -1177,7 +1177,9 @@ class Engine:
             # optimized, ¿no debería prestarle atención a la curva?"). Not for bombs the commander cheats in or pays for.
             if self.bracket == 4 and not card.is_land and not hay and not (profile.get("cheat") and cheat_fits(card, profile.get("cheat"))) \
                     and not big.get("enabler"):
-                total -= 0.4 * max(0.0, min(3.0, effective_cmc(card, card.tags["roles"]) - 3))
+                # ... unless the commander's own players pay that cost (it's on its EDHREC page with synergy): blind
+                # battery 15/12, the curve didn't change and the commander's key cards stopped being cut
+                total -= (0.0 if (profile.get("edhrec") or {}).get(card.name) else 0.4) * max(0.0, min(3.0, effective_cmc(card, card.tags["roles"]) - 3))
         # what works against this commander's plan, in every bracket (cEDH too: Necropotence still exiles
         # Muldrotha's graveyard)
         if "wipe" in roles and profile.get("goad_damage") or profile.get("goad_damage") and re.search(

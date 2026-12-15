@@ -64,7 +64,8 @@ def measure(engine, db, owned: set, snap: dict, name: str, bracket: int = 4) -> 
                  if c.name in x.cards and x.wins and x.size <= 3 and allowed]
     shown = {frozenset(x.cards) for x in list(r.combos) + list(r.combo_alts)}
     return {"clave": len(key), "clave_ok": len(key & set(picks)), "faltan": sorted(key - set(picks), key=lambda n: -ref["synergy"][n]),
-            "spells": len(picks), "fuera": sum(n not in ref["rates"] for n in picks), "oscuras": obscure, "lineas_cmd": len(own_lines),
+            "spells": len(picks), "cmc": round(sum(p.card.cmc for p in picks.values()) / max(1, len(picks)), 2),
+            "top": sum(p.card.cmc >= 6 for p in picks.values()), "fuera": sum(n not in ref["rates"] for n in picks), "oscuras": obscure, "lineas_cmd": len(own_lines),
             "linea_ok": (not own_lines) or any(c.name in s for s in shown),
             # the commander has its own winning line in the collection: is the deck's built-in line one of the commander's?
             "linea_propia": (not own_lines) or any(c.name in x.cards for x in r.combos),
@@ -76,6 +77,8 @@ def summary(rows: dict) -> dict:
     k = sum(v["clave"] for v in rows.values())
     return {"comandantes": len(rows), "clave": round(sum(v["clave_ok"] for v in rows.values()) / max(1, k), 3),
             "oscuras": sum(len(v["oscuras"]) for v in rows.values()),
+            "cmc": round(sum(v["cmc"] for v in rows.values()) / max(1, len(rows)), 2),
+            "top": round(sum(v["top"] for v in rows.values()) / max(1, len(rows)), 1),
             "fuera": round(sum(v["fuera"] for v in rows.values()) / max(1, sum(v["spells"] for v in rows.values())), 3),
             "combos_sin_ofrecer": [n for n, v in rows.items() if not v["linea_ok"]],
             "combo_ajeno": [n for n, v in rows.items() if not v["linea_propia"]]}

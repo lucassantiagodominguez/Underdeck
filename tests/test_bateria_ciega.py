@@ -17,8 +17,10 @@ import pytest
 from blind import bench
 
 REAL = Path(__file__).parent / "real"
-# (clave >=, oscuras <=, fuera de la página <=)  —  measured 15/12: ajuste 0.835/28/0.278, control 0.786/22/0.277
-DATOS = {"ajuste": (0.815, 34, 0.30), "control": (0.765, 28, 0.30)}
+# (clave >=, oscuras <=, fuera de la página <=, curva media <=)
+# measured 15/12 (2nd round: curve/stax/haymaker pushes need data backing): ajuste 0.873/17/0.249/2.55,
+# control 0.838/12/0.248/2.57 (before the battery: 0.795/95/0.36 and 0.736/103/0.36)
+DATOS = {"ajuste": (0.85, 23, 0.27, 2.7), "control": (0.815, 18, 0.27, 2.7)}
 # rules alone (offline): measured ajuste 0.473/98, control 0.415/105. A floor, so the rules don't get worse
 REGLAS = {"ajuste": (0.45, 110), "control": (0.39, 115)}
 
@@ -53,10 +55,11 @@ def blind(db, combos_loaded):
 def test_blind_with_data(blind, which):
     r = blind[("datos", which)]
     print("DATOS", which, r)
-    clave, oscuras, fuera = DATOS[which]
+    clave, oscuras, fuera, cmc = DATOS[which]
     assert r["clave"] >= clave, r
     assert r["oscuras"] <= oscuras, r
     assert r["fuera"] <= fuera, r
+    assert r["cmc"] <= cmc, r  # letting the commander's key cards in mustn't make the curve heavier
     assert not r["combos_sin_ofrecer"], r  # a winning line of the commander you own complete is always offered
     assert len(r["combo_ajeno"]) <= 2, r   # ... and it's usually the line the deck is built on
 

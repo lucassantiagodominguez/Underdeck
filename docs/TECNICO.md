@@ -413,3 +413,10 @@ cada caso nuevo se arreglaba con otra regla de texto o perilla de peso, medida s
 - **Combos**: con igual cantidad de piezas, primero la línea del propio comandante.
 
 Medido (clave / oscuras / fuera): ajuste 0.795/95/0.36 → 0.835/28/0.28; control 0.736/103/0.36 → 0.786/22/0.28.
+
+Segunda tanda (15/12): se apagó uno por uno cada empujón general del puntaje y se midió en la batería. El castigo por
+curva en B4, el bono a piezas de stax y el bono a haymakers tapaban cartas clave del comandante: ahora la curva no
+castiga cartas que están en la página del comandante con sinergia, y stax/haymaker pesan como el resto de la sinergia
+fuera de la página (`keep`). Medido: ajuste 0.835/28 → 0.873/17, control 0.786/22 → 0.838/12 (clave/oscuras), curva
+media igual (2.55). Los demás (Talismanes, ramp verde de tierras, Pyroblast, hechizos en Muldrotha) no cambian nada en
+la batería y se dejaron. Scryfall Tagger (`tools/tagger_audit.py`) es demasiado amplio para dar roles; sirve de auditoría.
