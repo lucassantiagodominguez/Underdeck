@@ -355,7 +355,7 @@ def plan_targets(targets: dict, profile: dict, cards: list | None = None, cmds: 
         counters += 2 * sum(bool(re.search(r"can't attack you", c.text)) for c in nonland)  # Ghostly Prison shields you too
         if counters >= 6 and not any("wincon" in roles_of(c) for c in cmds or ()):
             out["protection"] = min(out.get("protection", 0), 1)
-    if (profile.get("goad_damage") or own_board_plan(profile)) and out.get("wipe", 0) > 1:
+    if (profile.get("goad_damage") or own_board_plan(profile)) and not profile.get("any_death") and out.get("wipe", 0) > 1:
         out["wipe"] = 1  # catalog F10: a deck that wins with its own board doesn't want three wraths
     return out
 
@@ -862,6 +862,8 @@ class DeckResult:
 
 
 B4_DOWN = 0.8  # B4: how much a generic card's low popularity pulls it down (only cards with no synergy)
+RAMP_SLACK = 3  # B3/B4 filler: generic ramp stops at the quota + this many (cEDH wants all the fast mana)
+OWN_MECHANIC_THEMES = {"face_down", "villainous", "dice", "untap_cmd", "vehicles", "bottom", "opp_search"}  # mechanics, not card types
 THEME_CAP, THEME_SAT = 20, 1.0  # B4: cards of one theme before more of it count less, and how much
 B4_FEEDS_FLOOR, B4_CORE_FLOOR, B4_QPOP = 0.4, 0.7, 1.0  # B4 synergy scaling floors and the pull of popularity on it
 STAX_CAP = 4  # B4: stax pieces in a deck whose commander doesn't pay off stax, before more of them count less
@@ -1139,6 +1141,11 @@ class Engine:
             core = core or any(t in reasons and (profile["themes"].get(t) or {}).get("payoff", 0) > 0 for t in OPPONENT_ACTION_THEMES)
             # a theme the player picked by hand IS the plan (catalog F12): its cards count in full, like typal
             core = core or any(t in reasons for t in profile.get("chosen", ()) if not t.startswith("typal:"))
+            # a card of the commander's own mechanic that its players back (EDHREC page) is a plan piece too: Ixidor and
+            # Etrata turn Missy's face-down Cybermen into the real cards (Lucas 16/12)
+            core = core or bool((profile.get("edhrec") or {}).get(card.name)) and any(
+                t in reasons and max(w.get("enabler", 0), w.get("payoff", 0)) >= 1.0
+                for t, w in profile["themes"].items() if t in OWN_MECHANIC_THEMES)
             # overlapping themes (graveyard + reanimator both see "mill") shouldn't stack without limit
             syn_eff = syn if syn <= 2.5 or core else 2.5 + 0.5 * (syn - 2.5)
             picked = any(t in reasons for t in profile.get("chosen", ()))
@@ -1201,7 +1208,7 @@ class Engine:
                 and re.search(r"creatures? with (power|mana value) \d+ or greater", card.text) and "anti_plan" not in reasons:
             total -= 1.0  # Vault 75 in Atla: it only exiles the bombs this deck puts into play
             reasons = reasons + ["anti_plan"]
-        if "wipe" in roles and own_board_plan(profile) and not ONE_SIDED_WIPE_RE.search(card.text) \
+        if "wipe" in roles and own_board_plan(profile) and not profile.get("any_death") and not ONE_SIDED_WIPE_RE.search(card.text) \
                 and "anti_plan" not in reasons:
             total -= 1.0  # catalog F10: a symmetric wrath kills the board this deck wins with
             reasons = reasons + ["own_board"]
@@ -1477,9 +1484,20 @@ class Engine:
                 # diminishing returns on a theme (reference lists, Lucas 6/12): past THEME_CAP cards of a theme, one more
                 # obscure equipment for Reyav or goad card for The Rani is worth less than a staple (Boots, a Talisman)
                 th = plan_of(p) - NOT_THEMES
-                if th and not th & set(profile.get("chosen", ())) and all(sum(t in q.reasons for q in chosen.values()) >= THEME_CAP for t in th):
+                # not for the commander's own cards (its EDHREC page): 20 mana rocks count as "artifacts" too, and
+                # they pushed Missy's Cybermen out (Lucas 16/12)
+                if th and not th & set(profile.get("chosen", ())) and not (profile.get("edhrec") or {}).get(p.card.name) and all(sum(t in q.reasons for q in chosen.values()) >= THEME_CAP for t in th):
                     v -= THEME_SAT * min(p.synergy, 3.0)
             return v
+        def ramp_full(p: Pick) -> bool:
+            # the ramp quota is met (+ slack): one more rock that does nothing else is a dead draw late (Missy B4 had
+            # 21 ramp for 11; blind battery 16/12: 52 of 62 commanders were 6+ over). The plan's own mana cards
+            # (synergy, its EDHREC page) and cards with another job still get in
+            # cheap ramp stays welcome (Farseek, a Signet: the reference lists run lots of it); the cap is for the clunky
+            # 3+ mana rocks that pile up as filler (Commander's Sphere, Unwinding Clock, Foundry Inspector)
+            return (bracket < 5 and effective_cmc(p.card) >= 3 and "ramp" in p.reasons and count("ramp") >= targets["ramp"] + RAMP_SLACK and p.synergy < 1.0
+                    and not (profile.get("edhrec") or {}).get(p.card.name)
+                    and not set(p.reasons) & (PICK_ROLES - {"ramp"}))
         remaining = [p for p in spells if p.card.name not in chosen]
         while len(chosen) < slots and remaining:
             remaining.sort(key=filler_value, reverse=True)
@@ -1500,6 +1518,8 @@ class Engine:
                     state["et"] -= br.is_extra_turn(worst.card)
                     state["tutor"] -= "tutor" in worst.card.tags["roles"]
                     state["mld"] -= br.is_mld(worst.card)
+            if ramp_full(p):
+                continue
             if can_add(p):
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
         # recompute land count with the final curve and trim/extend
@@ -1521,7 +1541,7 @@ class Engine:
         for p in spells:  # top up if we freed space
             if len(chosen) >= slots:
                 break
-            if can_add(p):
+            if not ramp_full(p) and can_add(p):
                 add(p, "sinergia" if p.synergy > 0 else "calidad")
 
         # 4b) role repair: swapping bombs or trimming can leave a role short (Atla cEDH ended with 4/8 draw)

@@ -16,6 +16,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 KEY_SYN = 0.25
 OBSCURE_RANK = 3000
+WIPE_RATE = 0.2
+RAMP_EXCESS = 6
 
 
 def load_set() -> dict:
@@ -43,6 +45,12 @@ def snapshot_tags(snap: dict):
     return tags
 
 
+def _roles(card) -> set:
+    from commander_builder.roles import tag_card
+    tag_card(card)
+    return card.tags["roles"]
+
+
 def measure(engine, db, owned: set, snap: dict, name: str, bracket: int = 4) -> dict:
     from commander_builder import combos as cb
     c = db.get(name)
@@ -58,6 +66,8 @@ def measure(engine, db, owned: set, snap: dict, name: str, bracket: int = 4) -> 
     key = {n for n, s in ref["synergy"].items() if s >= KEY_SYN and mine(n)}
     obscure = sorted(n for n, p in picks.items() if n not in ref["rates"] and p.forced_by not in ("combo", "repuesto de combo")
                      and (db.get(n).edhrec_rank or 10**6) > OBSCURE_RANK)
+    fill = [p.score for p in picks.values() if p.forced_by in ("sinergia", "calidad")]
+    floor = min(fill) if fill else 99.0
     pool = [n for n in owned if db.get(n).legal and db.get(n).color_identity <= ident]
     allowed = {3: False, 4: True, 5: True}[bracket]
     own_lines = [x for x in cb.find_combos(pool, [c.name])["included"]
@@ -70,6 +80,15 @@ def measure(engine, db, owned: set, snap: dict, name: str, bracket: int = 4) -> 
             # the commander has its own winning line in the collection: is the deck's built-in line one of the commander's?
             "linea_propia": (not own_lines) or any(c.name in x.cards for x in r.combos),
             "combos_armados": [" + ".join(x.cards) for x in r.combos],
+            # role balance (Lucas 16/12, Missy: 21 ramp for 11, one wipe that kills nothing, Cybermen pushed out)
+            "ramp": sum("ramp" in p.reasons for p in picks.values()), "ramp_obj": r.targets.get("ramp", 0),
+            "barridas": r.role_counts.get("wipe", 0),
+            # wipes its players run (>= WIPE_RATE of its decks) that Lucas owns: what the commander's table expects
+            "barridas_pagina": sorted(n for n, q in ref["rates"].items() if q >= WIPE_RATE and mine(n)
+                                      and "wipe" in _roles(db.get(n))),
+            # the commander's key cards left out although they score above the weakest filler that got in: the
+            # filler order (theme saturation, role excess) pushed them out, not their own value
+            "empujadas": sorted(n for n in key - set(picks) if n in r.scored and r.scored[n].score > floor),
             "lineas_ej": [" + ".join(x.cards) for x in own_lines[:3]]}
 
 
@@ -81,4 +100,8 @@ def summary(rows: dict) -> dict:
             "top": round(sum(v["top"] for v in rows.values()) / max(1, len(rows)), 1),
             "fuera": round(sum(v["fuera"] for v in rows.values()) / max(1, sum(v["spells"] for v in rows.values())), 3),
             "combos_sin_ofrecer": [n for n, v in rows.items() if not v["linea_ok"]],
-            "combo_ajeno": [n for n, v in rows.items() if not v["linea_propia"]]}
+            "combo_ajeno": [n for n, v in rows.items() if not v["linea_propia"]],
+            "ramp_de_mas": [n for n, v in rows.items() if v["ramp"] - v["ramp_obj"] >= RAMP_EXCESS],
+            "pocas_barridas": [n for n, v in rows.items() if v["barridas"] < min(2, len(v["barridas_pagina"]))],
+            "empujadas": sum(len(v["empujadas"]) for v in rows.values()),
+            "con_empujadas": [n for n, v in rows.items() if v["empujadas"]]}

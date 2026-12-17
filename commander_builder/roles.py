@@ -832,6 +832,15 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
                 r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|"
                 r"artifacts you control (get|have)|affinity for artifacts|improvise|metalcraft", pts):
             prof["artifacts"]["cast_only"] = True
+    # it counts artifact CREATURES (Missy: "each artifact creature you control deals 1 damage"): a mana rock or a
+    # Treasure is no Cyberman. Before (Lucas 16/12) 20 rocks read as Missy's plan and pushed her Cybermen out
+    if (prof.get("artifacts") or {}).get("payoff"):
+        pts = " ".join(plan_text(c) for c in filter(None, (commander, partner)))
+        if re.search(r"artifact creatures? you control", pts) and not re.search(
+                r"whenever (an|one or more|another) artifacts? (you control )?(enters|is put into|leaves)|for each artifact you control|"
+                r"(?<!creature )(?<!creatures )artifacts you control|affinity for artifacts|improvise|metalcraft|artifact spells? (you cast )?cost|"
+                r"whenever you cast an artifact spell|if you control an artifact\b", pts):
+            prof["artifacts"]["creature_only"] = True
     # "inverted voltron" (The Rani): the aura/equipment it hands out goads the creature it buffs, which is an
     # opponent's: that's goad, not a reason to load your own creatures with auras
     for c in filter(None, (commander, partner)):
@@ -940,6 +949,9 @@ def commander_profile(commander: Card, partner: Card | None = None) -> dict:
             "goad_damage": "goad" in prof and bool(re.search(GOAD_DAMAGE_RE, texts)),
             # it pays off "goaded" creatures specifically: real goad beats "attacks if able"
             "goaded_payoff": bool(re.search(r"\bgoaded creatures?\b", texts)),
+            # it cashes in on ANY creature dying, the opponents' too (Missy steals them, Syr Konrad and Elenda grow on
+            # them): a symmetric wrath is fuel, not a hit on its own board (Lucas 16/12, Missy)
+            "any_death": bool(re.search(r"whenever (another |a )?(non-?\w+ |nontoken )*creature dies", texts)),
             "big_power_types": big_types,
             "attack_not": {_singular(t.lower()).capitalize() for t in attack_not},
             "cheat": cheat_profile([c for c in (commander, partner) if c]),
@@ -1119,6 +1131,13 @@ def synergy(card: Card, profile: dict) -> tuple[float, list[str]]:
             continue  # a Treasure isn't a creature entering for Purphoros
         if t == "artifacts" and w.get("cast_only") and not ct["payoff"] and "Artifact" not in card.type_line:
             continue  # a Treasure maker isn't an artifact spell for Sai
+        if t == "artifacts" and w.get("creature_only") and not (
+                ct["payoff"] and re.search(r"artifact creature|whenever (an|one or more|another) artifacts? (you control )?"
+                                           r"(enters|is put into|leaves|dies)|sacrifice (an|another) artifact", _text(card))
+                or ct["enabler"] and (card.is_creature and "Artifact" in card.type_line
+                                      or re.search(r"artifact creature|(thopter|servo|construct|golem|myr|cyberman|dalek)[^.]*tokens?", _text(card)))):
+            # Missy counts artifact CREATURES: a rock, a Treasure or an artifact-spell payoff (Storm-Kiln Artist) is no Cyberman
+            continue  # a rock isn't an artifact creature for Missy
         if t == "big_power" and profile.get("big_power_types") and not ct["payoff"] \
                 and not (card.tags["types"] & profile["big_power_types"] or "Changeling" in card.keywords):
             continue  # Minn only cares about the power of its Illusions
