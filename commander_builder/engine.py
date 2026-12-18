@@ -39,15 +39,20 @@ TYPES = ("instant", "sorcery", "creature", "artifact", "enchantment", "planeswal
 
 def tutor_finds(tutor: Card, target: Card | None) -> bool:
     """Can this tutor fetch that card? target=None asks "is it a tutor for any card?"."""
+    from .carddb import CREATURE_TYPES
     for m in TUTOR_CLAUSE.finditer(tutor.text):
         what, rest = m.group(1), m.group(2)
         kinds = [t for t in TYPES if t in what]
+        # a creature type (Forerunner of the Legion: "a Vampire card", Goblin Matron) only finds that type or a changeling
+        subtypes = [w for w in re.findall(r"[a-z]+", what) if w.capitalize() in CREATURE_TYPES]
         if target is None:
-            if not kinds and not re.search(r"\d|power|toughness|named|legendary|green|blue|black|red|white", what + rest[:40]):
+            if not kinds and not subtypes and not re.search(r"\d|power|toughness|named|legendary|green|blue|black|red|white", what + rest[:40]):
                 return True
             continue
         tl = target.type_line.lower()
         if kinds and not any(k in tl for k in kinds):
+            continue
+        if subtypes and not (any(re.search(rf"\b{t}\b", tl) for t in subtypes) or "Changeling" in target.keywords):
             continue
         lim = re.search(r"mana value (\d+) or less", what + rest)
         if lim and target.cmc > int(lim.group(1)):
@@ -216,9 +221,12 @@ def tutor_kind(card: Card) -> str:
     """What a tutor finds: a creature (Chord, Neoform), an instant/sorcery (Mystical), an artifact, or anything."""
     m = re.search(r"search your library (?:and/or graveyard )?for ([^.]*?)cards?", card.text)
     t = m.group(1) if m else ""
-    for k in ("creature", "instant", "sorcery", "artifact", "enchantment", "land"):
+    for k in ("creature", "instant", "sorcery", "artifact", "enchantment", "planeswalker", "land"):
         if k in t:
             return k if k != "sorcery" else "instant"
+    from .carddb import CREATURE_TYPES
+    if any(w.capitalize() in CREATURE_TYPES for w in re.findall(r"[a-z]+", t)):
+        return "creature"  # Forerunners and Goblin Matron find a creature type, not anything
     return "any"
 
 
@@ -727,6 +735,9 @@ def deck_meets(need: tuple[str, str, float], deck: list, basics: Counter | None 
         return sum(1 for c in nonland if "Adventure" in c.type_line) >= n
     if kind == "tutor_targets":
         tutor = next((c for c in deck if c.name == what), None) or _TUTOR_CACHE.get(what)
+        if tutor is not None and tutor_kind(tutor) == "creature" and any(ALL_TYPES_OFF_BOARD.search(c.text) for c in deck):
+            # Maskwood Nexus, Arcane Adaptation, Conspiracy: every creature card in the library is that type too
+            return sum(c.is_creature for c in deck if c.name != what) >= n
         return tutor is None or sum(tutor_finds(tutor, c) for c in deck if c.name != what) >= n
     if kind == "cast_types":
         kinds = what.split("|")
@@ -742,6 +753,7 @@ def deck_meets(need: tuple[str, str, float], deck: list, basics: Counter | None 
 
 
 _TUTOR_CACHE: dict = {}
+ALL_TYPES_OFF_BOARD = re.compile(r"(every creature type|the chosen (creature )?type|creature type of your choice)[^.]*\. the same is true for [^.]*creature cards you own that aren't on the battlefield")
 
 
 def unmet_need(card: Card, deck: list, basics: Counter | None = None) -> str:

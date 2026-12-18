@@ -808,3 +808,46 @@ def test_winota_short_on_draw_gets_real_draw(analyses):
 def test_real_card_draw(db, name, real):
     from commander_builder.engine import real_draw
     assert real_draw(db.get(name)) is real
+
+
+# Lucas 18/12: "los forerunners (Forerunner of the Legion) son tutores, y Academy Rector también"
+@pytest.mark.parametrize("name", ["Academy Rector", "Arena Rector", "Forerunner of the Legion", "Forerunner of the Coalition",
+                                  "Forerunner of the Heralds", "Forerunner of the Empire", "Goblin Matron"])
+def test_death_and_creature_type_searches_are_tutors(db, name):
+    # dying is a cost you choose (a sac outlet, a chump block); a creature-type search still finds a card
+    from commander_builder.roles import tag_card
+    assert "tutor" in tag_card(db.get(name)).tags["roles"]
+
+
+def test_creature_type_tutor_finds_only_that_type(db):
+    from commander_builder.engine import tutor_finds, tutor_kind
+    from commander_builder.roles import tag_card
+    fore = tag_card(db.get("Forerunner of the Coalition"))
+    assert tutor_kind(fore) == "creature" and not tutor_finds(fore, None)  # not "any card": only Pirates
+    assert tutor_finds(fore, db.get("Admiral Beckett Brass")) and tutor_finds(fore, db.get("Changeling Outcast"))
+    assert not tutor_finds(fore, db.get("Llanowar Elves"))
+    assert tutor_kind(tag_card(db.get("Academy Rector"))) == "enchantment"
+    assert tutor_kind(tag_card(db.get("Arena Rector"))) == "planeswalker"
+
+
+def test_dying_removal_still_is_not_removal(db):
+    from commander_builder.roles import tag_card
+    assert "removal" not in tag_card(db.get("Sinister Concierge")).tags["roles"]
+
+
+def test_creature_type_tutor_with_all_types_enabler(db):
+    # Forerunner of the Legion in a non-Vampire deck: Maskwood Nexus makes every creature card in the library a Vampire
+    from commander_builder.engine import deck_meets as needs_met
+    from commander_builder.roles import tag_card
+    fore = tag_card(db.get("Forerunner of the Legion"))
+    bodies = [tag_card(db.get(n)) for n in ("Llanowar Elves", "Elvish Mystic", "Fyndhorn Elves", "Wall of Roots",
+                                             "Sakura-Tribe Elder", "Eternal Witness", "Craterhoof Behemoth")]
+    assert not needs_met(("tutor_targets", fore.name, 6), [fore] + bodies)
+    assert needs_met(("tutor_targets", fore.name, 6), [fore] + bodies + [tag_card(db.get("Maskwood Nexus"))])
+
+
+def test_atla_forerunner_and_rector_tutor_combo_pieces(analyses):
+    # Lucas' Atla line: Forerunner of the Legion finds Mirror Entity (a changeling), Academy Rector finds Impact Tremors
+    prot = analyses["atla_palani", 4]["protected"]
+    assert "Mirror Entity" in prot.get("Forerunner of the Legion", "")
+    assert "Impact Tremors" in prot.get("Academy Rector", "")

@@ -503,13 +503,13 @@ def tag_card(card: Card) -> Card:
                          r"exile (another )?target [^.]*\. return (that card|it|the exiled card|that creature)[^.]* to the battlefield[^.]*\.")
         if re.search(r"as an additional cost to cast this spell, sacrifice a land", text):
             roles.discard("ramp")
-        # removal that only happens when this creature dies (Sinister Concierge) isn't an answer you can cast
-        far = re.compile(far.pattern + r"|(^|\n)when (this creature|~) dies[^\n]*")
-        if far.search(text):
-            near = far.sub("\n", text)
-            for role in ("tutor", "removal", "wipe"):
-                if role in roles and not any(p.search(near) for p in ROLE_PATTERNS[role]):
-                    roles.discard(role)
+        # removal that only happens when this creature dies (Sinister Concierge) isn't an answer you can cast; a tutor
+        # that does is still one (Academy Rector, Arena Rector): a sac outlet or a chump block cashes it in when you want
+        dies = re.compile(far.pattern + r"|(^|\n)when (this creature|~) dies[^\n]*")
+        for role in ("tutor", "removal", "wipe"):
+            cut = far if role == "tutor" else dies
+            if role in roles and cut.search(text) and not any(p.search(cut.sub("\n", text)) for p in ROLE_PATTERNS[role]):
+                roles.discard(role)
     themes = theme_tags(card, text)
     # text that only works for one creature type or a niche mechanic (Kinjalli's Caller: "Dinosaur spells cost {1} less",
     # Tavern Scoundrel: "whenever you win a coin flip"): its roles and value only count if the commander cares about that
